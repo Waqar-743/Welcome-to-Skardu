@@ -5,8 +5,8 @@ const PATCH := 32
 const SECTORS := 8
 const PEBBLES := 200.0          ## loose rocks are not drawn beyond this distance
 const Q := [
-	{flora = 300.0, flora_near = 40.0, roads = 700.0, split = 0.85},
-	{flora = 520.0, flora_near = 70.0, roads = 1100.0, split = 1.1},
+	{flora = 300.0, flora_near = 40.0, roads = 700.0, split = .76},
+	{flora = 520.0, flora_near = 70.0, roads = 1100.0, split = .84},
 	{flora = 850.0, flora_near = 140.0, roads = 1700.0, split = 1.9},
 ]
 const AROUND: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
@@ -31,7 +31,7 @@ var _contact := preload("res://world/contact.gd").new()
 func _ready() -> void:
 	var detail: Texture2D = load("res://world_data/detail.png")
 	_terrain_mat = _mat("terrain", {
-		height_tex = World.height_texture(), color_tex = load("res://world_data/ground_color.png"),
+		drift = load("res://world_data/drift.png"), height_tex = World.height_texture(), color_tex = load("res://world_data/ground_color.webp"),
 		data_tex = load("res://world_data/terrain_data.png"), splat_tex = load("res://world_data/splat.png"),
 		detail_tex = detail})
 	_terrain_mat.set_shader_parameter("fine_tex", World.fine_texture())
@@ -39,6 +39,8 @@ func _ready() -> void:
 	_terrain_mat.set_shader_parameter("rally_mask", Track.mask_texture())
 	_road_mat = _mat("road", {detail_tex = detail})
 	var water_mat := _mat("water", {detail_tex = detail})
+	Weather.bind_panorama(water_mat)
+	Weather.bind_panorama(_terrain_mat)
 	_build_patch()
 	_build_minmax()
 	_add_horizon()
@@ -56,6 +58,7 @@ func _ready() -> void:
 		m.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(m)
 		_trees.append(m)
+	_scatter()
 	_trunk.radius = 0.28
 	_trunk.height = 4.0
 	_roads = TileStreamer.new().setup("roads", 512, Q[1].roads, _build_road, _attach_mesh.bind(_road_mat))
@@ -422,6 +425,40 @@ func _update_trees(p: Vector2, reach: float) -> void:
 			_trees[t].multimesh.instance_count = rows[t].size() / 16
 			_trees[t].multimesh.buffer = rows[t]
 		(_meshes[t][1] as Mesh).surface_get_material(0).set_shader_parameter("swapped", Vector3(p.x, p.y, reach))
+
+
+# Local clumps on the cold plain. Keep the parched dune faces sparser.
+func _scatter() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9507
+	var shrub := load("res://props/nature/buckthorn_far.res") as Mesh
+	for start in range(0,5000,100):
+		for kind in 2:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = shrub if kind == 0 else _meshes[3 + rng.randi_range(0,1)][0]
+			var instances: Array[Transform3D] = []
+			for group in (43 if kind == 0 else 16):
+				var s := start + rng.randf()*100.
+				if rng.randf() < .68 * Track.sand_at(s):
+					continue
+				var t := Track.pose_at(s, rng.randf_range(10.,66.) * (-1 if rng.randf()<.5 else 1))
+				for j in rng.randi_range(2,6):
+					var p := t.origin + Vector3(rng.randfn()*3.,0,rng.randfn()*3.)
+					if absf(Track.lateral_at(p.x,p.z)) < 11. or World.is_water(p.x,p.z):
+						continue
+					var scale_factor := rng.randf_range(.09,.4) if kind == 0 else rng.randf_range(.07,.51)
+					p.y = World.height_at(p.x,p.z)-.06*scale_factor
+					var b := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_factor)
+					instances.append(Transform3D(b,p))
+			mm.instance_count = instances.size()
+			for i in instances.size():
+				mm.set_instance_transform(i,instances[i])
+			var batch := MultiMeshInstance3D.new()
+			batch.multimesh = mm
+			batch.visibility_range_end = 165. if kind == 0 else 108.
+			batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(batch)
 
 
 # --- ground collision ------------------------------------------------------

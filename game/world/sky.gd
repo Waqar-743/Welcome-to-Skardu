@@ -42,11 +42,12 @@ func _ready() -> void:
 	env.adjustment_color_correction = correction
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
-	env.fog_density = 0.000063
+	env.fog_density = 0.000034
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	World.quality_changed.connect(_quality)
+	Weather.changed.connect(func(_mode: StringName) -> void: _apply())
 	_quality(World.quality)
 	_apply()
 
@@ -91,4 +92,11 @@ func _apply() -> void:
 	env.fog_light_color = hor.lerp(zen, 0.25)
 	env.ambient_light_color = Color(0.20, 0.27, 0.45).lerp(Color(0.78, 0.85, 0.96), day)
 	env.ambient_light_energy = lerpf(1.6, 1.48, day)
+	var storm := Weather.wetness
+	var cloud := storm + Weather.snow
+	env.fog_density = .000034 + .000084 * storm + .000085 * Weather.snow
+	env.fog_light_color = env.fog_light_color.lerp(Color(.62,.68,.73), storm).lerp(Color(.83,.86,.91), Weather.snow)
+	sun.light_energy *= 1.0 - cloud * .82
+	sun.light_color = sun.light_color.lerp(Color(.91,.94,1), cloud)
+	env.ambient_light_energy = 1.18 + .03 * storm + .12 * Weather.snow
 	night_changed.emit(1.0 - smoothstep(-0.02, 0.10, up))

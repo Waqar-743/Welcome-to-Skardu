@@ -1,0 +1,69 @@
+extends SceneTree
+
+var failed := false
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func check(ok: bool, msg: String) -> void:
+	if not ok:
+		if not failed:
+			push_error(msg)
+		failed = true
+
+func _run() -> void:
+	await process_frame
+	var w := root.get_node("World")
+	var track := root.get_node("Track")
+	var weather := root.get_node("Weather")
+	var rim := 0.0
+	for i in 1537:
+		for p: Vector2 in [Vector2(i,0),Vector2(0,i),Vector2(i,1536),Vector2(1536,i)]:
+			var q: Vector2 = w.FINE.position + p * 2
+			var outside := q + (p - Vector2(768,768)) * .000001
+			rim = maxf(rim, absf(w.fine[int(p.y)*1537+int(p.x)] - w.height_at(outside.x,outside.y)))
+	check(rim < .01, "Fine rim height discontinuity %f" % rim)
+	check(track.length == 5000 and track.checkpoints.size() >= 2 and track.checkpoints[0] == 0, "Track dimensions")
+	var prev := -1.0
+	for s: float in track.checkpoints:
+		check(s > prev and s < track.length, "Checkpoint ordering")
+		prev = s
+	var grade := 0.0
+	for i in 5000:
+		var p: Vector3 = track.pose_at(i).origin
+		var next: Vector3 = track.pose_at(i+1).origin
+		grade = maxf(grade, absf(next.y-p.y)/Vector2(p.x-next.x,p.z-next.z).length())
+		check(not w.is_water(p.x,p.z), "Water at %d" % i)
+		var uv: Vector2 = (Vector2(p.x,p.z)-w.FINE.position)*.5
+		var j := int(uv.y)*1537+int(uv.x)
+		var f := uv-uv.floor()
+		var upper := f.x+f.y>1
+		var y: float = w.fine[j+1538 if upper else j]*absf(1-f.x-f.y) + w.fine[j+1]*minf(f.x,1-f.y) + w.fine[j+1537]*minf(f.y,1-f.x)
+		check(absf(y-p.y)<.001, "Drawn triangle mismatch at %d" % i)
+		if i%17 == 0:
+			var offset := float(i%9-4)
+			var hit: Dictionary = track.locate(track.pose_at(i,offset).origin)
+			check(absf(wrapf(hit.s-i,-2500,2500))<.5 and absf(hit.lateral-offset)<.2,"Pose round trip at %d" % i)
+	check(grade < .28, "Maximum grade %f" % grade)
+	var probe := ColorRect.new()
+	probe.size = Vector2(32,32)
+	var material := ShaderMaterial.new()
+	material.shader = Shader.new()
+	material.shader.code = """shader_type canvas_item;
+global uniform float wetness;
+global uniform float snow_cover;
+void fragment(){ COLOR=vec4(wetness,snow_cover,0.,1.); }"""
+	probe.material = material
+	root.add_child(probe)
+	for mode in [&"rain",&"snow",&"clear"]:
+		weather.set_mode(mode)
+		check(weather.wetness==float(mode==&"rain") and weather.snow==float(mode==&"snow"),"Weather values")
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			var sample := root.get_texture().get_image().get_pixel(8,8)
+			check(absf(sample.r-weather.wetness)<.01 and absf(sample.g-weather.snow)<.01,"Shader globals for %s" % mode)
+		else:
+			for key in ["wetness","snow_cover"]:
+				check(ProjectSettings.get_setting("shader_globals/"+key,{}).get("type")=="float","Global declaration")
+	print("terrain rim=",rim," grade=",grade," failed=",failed)
+	quit(int(failed))

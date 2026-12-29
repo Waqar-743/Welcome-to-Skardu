@@ -3,6 +3,8 @@ uniform vec3 zenith : source_color;
 uniform vec3 horizon_col : source_color;
 uniform vec3 sun_col : source_color;
 uniform vec3 cloud_col : source_color;
+global uniform float wetness;
+global uniform float snow_cover;
 uniform float stars = 0.0;
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 
@@ -31,7 +33,7 @@ void sky() {
 			vec2 ray = LIGHT0_DIRECTION.xz * .052;
 			float b = cloud(p + ray);
 			float far_body = texture(detail_tex,p+ray*2.5).r;
-			float cover = mix(.623, .698, smoothstep(.05,.50,y));
+			float cover = mix(.565, .625, smoothstep(.05,.50,y));
 			float density = smoothstep(cover-.085,cover+.15,a);
 			float shade = smoothstep(cover-.13,cover+.13,b*.74+far_body*.26);
 			float sunward = smoothstep(-.055,.14,a-b+.035);
@@ -47,6 +49,13 @@ void sky() {
 				c += stars * step(0.988, h) * smoothstep(0.35, 0.0, length(fract(g) - 0.5)) * fract(h * 91.0);
 			}
 		}
+	}
+	if (wetness + snow_cover > .0) {
+		vec2 q = EYEDIR.xz * (.17 / (y + .12)) + TIME * vec2(.0016,.00037);
+		float body = cloud(q);
+		vec3 grey = mix(vec3(.49,.55,.62),vec3(.24,.28,.325),smoothstep(.26,.72,body));
+		grey = mix(vec3(.49,.55,.61),grey,smoothstep(.0,.42,y));
+		c = mix(grey, vec3(.55,.6,.66) + .31 * (.55-body), snow_cover);
 	}
 	COLOR = c;
 }

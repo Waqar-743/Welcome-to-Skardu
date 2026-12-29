@@ -3,6 +3,8 @@ render_mode cull_disabled;
 #include "res://world/lamps.gdshaderinc"
 uniform sampler2D albedo : source_color, filter_linear_mipmap;
 uniform sampler2D detail : filter_linear_mipmap;
+global uniform float snow_cover;
+global uniform float wetness;
 uniform bool distant;
 uniform vec3 base;
 uniform vec3 autumn;
@@ -65,6 +67,8 @@ void fragment(){
  vec3 up=VIEW_MATRIX[1].xyz;
  NORMAL=normalize(n+up*.32);
  ALBEDO=c.rgb*col;
+ if (radius<1.5) ALBEDO=mix(ALBEDO,vec3(dot(ALBEDO,vec3(.333)))*vec3(.83,.79,.64),.66);
+ ALBEDO = mix(ALBEDO*(1.-.2*wetness),vec3(.56,.61,.66),snow_cover*.57*smoothstep(.3,.9,n.y));
  ALPHA=c.a;
  ALPHA_SCISSOR_THRESHOLD=distant?.31:.405;
  ROUGHNESS=.91;

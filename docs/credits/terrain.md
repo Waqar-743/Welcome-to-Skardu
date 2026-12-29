@@ -1,0 +1,1 @@
+Terrain, scans, vegetation, and map are derived from the existing Baltistan assets credited in ../CREDITS.md. Reflection captures and procedural weather and ground patterns were made for Sarfaranga Rally.

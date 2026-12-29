@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled;
 // Real 240 m relief out to 30 km. Gullies and rock bands finer than the grid are painted and lit here.
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
+global uniform float wetness;
+global uniform float snow_cover;
 varying vec3 wp;
 varying vec3 wn;
 void vertex() { wp = VERTEX; wn = NORMAL; }
@@ -20,9 +22,9 @@ void fragment() {
 	n = normalize(n + (vec3(along.x, 0.0, along.y) * (a - b) * 3.4 + vec3(0.0, a - c, 0.0) * 2.0) * steep);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec3 col = COLOR.rgb * COLOR.rgb;
-	float drift = smoothstep(2120.,2870., wp.y + 850.*(a-.5) - 570.*steep);
+	float drift = smoothstep(1690.,2380., wp.y + 850.*(a-.5) - 570.*steep);
 	float snow = max(drift, smoothstep(.50,.78,dot(col,vec3(.333))));
 	vec3 stone = mix(vec3(.143,.129,.119),col*.51,.61);
 	col = mix(stone,vec3(.49,.53,.57), snow*(1.-steep*smoothstep(.49,.69,a)*.66));
-	ALBEDO = col * (.81 + a * .38);
+	ALBEDO = mix(col,vec3(.43,.48,.53),snow_cover*smoothstep(.46,.93,n.y)) * (.68 + a * .42) * (1.-.15*wetness);
 }
