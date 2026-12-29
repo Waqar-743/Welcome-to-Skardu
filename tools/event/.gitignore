@@ -1,0 +1,7 @@
+out/
+output/
+check.jpg
+*.png
+!input/*.png
+__pycache__/
+

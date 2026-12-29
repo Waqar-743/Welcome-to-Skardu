@@ -1,0 +1,275 @@
+"""Body sections in Godot axes, dimensions measured from the tyre contact plane."""
+def crown(c,z0,z1,w0,w1,y0,y1,depth=.126,bulge=.061):
+    # Rolled edges, changing width and convex front and side elevations.
+    sections=[]
+    for t,h,trim in [(0,-.047,.06),(.023,-.013,.023),(.082,0,0),(.4,.021,0),(.8,.011,0),(.98,0,.009),(1,-.03,.035)]:
+        w=w0+(w1-w0)*t-trim
+        y=y0+(y1-y0)*t+h
+        z=z0+(z1-z0)*t
+        sections.append([(x*w,y+u,z) for x,u in [(-1,-depth),(-1,-.042),(-.987,-.011),(-.95,.009),(-.77,bulge*.61),(-.42,bulge*.91),(0,bulge),(.42,bulge*.91),(.77,bulge*.61),(.95,.009),(.987,-.011),(1,-.042),(1,-depth)]])
+    loft(c,sections)
+
+def arch(side,z):
+    # Dark return under the lip runs back to the wheel well liner.
+    sections=[]
+    lining=[]
+    for i in range(19):
+        t=(i-9)*pi/18
+        def arc(x,r):return (side*(w+x),.39+r*cos(t),z+r*sin(t))
+        sections.append([arc(x,r) for x,r in [(-.12,.479),(.138,.479),(.171,.489),(.18,.511),(.164,.544),(.128,.565),(.028,.589),(.018,.52)]])
+        lining.append([arc(-.29,.474),arc(.146,.474)])
+    loft(K if jeep or small else P,sections)
+    panel("17181a",lining)
+    plate("19191b",[row[0] for row in lining])
+    if jeep or small:
+        for i in (3,6,9,12,15):
+            x,y,b=sections[i][3]
+            tube(W,(x,y,b),(x+side*.006,y,b),.009,6)
+
+def flank(side):
+    # Stations sampled around both wheel openings, with a rolled top shoulder.
+    stations=[-l+.115,-l+.175,-l+.228]
+    for z in [-a,a]:
+        stations.extend(z+.505*sin(t*pi/16) for t in range(-8,9))
+    stations.extend([-.62,-.5,-.395,.16,.29,.48,.59,l-.20,l-.108,l-.069])
+    sections=[]
+    for z in sorted(set(stations)):
+        dist=abs(abs(z)-a)
+        base=max(.495,.39+sqrt(max(0,.505**2-dist**2)))
+        shoulder=1.207
+        if jeep:
+            if z<-.77: shoulder=.995
+            elif -.49<z<.29: shoulder=.957
+            elif z<.49 and z>=.29: shoulder=1.042
+        elif z<front:shoulder-=((z-front)/(l+front))**2*(.185 if pick else .105)
+        if pick and z>1.16:shoulder=1.238
+        x=w+.084-max(0,abs(z)-l+.205)**2*4.4
+        h=shoulder-base
+        profile=[(x-.127,base),(x-.042,base),(x-.01,base+h*.14),(x,base+h*.47),(x-.008,base+h*.75),(x-.018,base+h*.91),(x-.045,shoulder-.012),(x-.094,shoulder),(w-.102,shoulder-.018),(w-.12,base+.028)]
+        sections.append([(side*u,y,z) for u,y in profile])
+    loft(P,sections)
+    x=side*(w+.09)
+    for z in [-a,a]:arch(side,z)
+    # Step rail and a turned-down anti-slip top.
+    tube(K,(x,.46,-a+.51),(x,.46,a-.51),.046,10)
+    box(W,x,.495,0,.15,.02,2*a-1.08)
+    for i in range(3):box(D,x+side*.035*i,.508,0,.012,.011,2*a-1.09)
+    for z in ([-.5,.43] if jeep or small else [-.76,.295,1.147]):
+        z2=z if z<.6 else a-.54
+        line(D,[(x-side*.022,.548,z2),(x,.68,z2),(x,.93,z),(x-side*.026,1.17 if not jeep else 1.04,z)],.007)
+        if z>0:
+            y=.876 if jeep else 1.087
+            box(D,x,y,z-.135,.027,.064,.165,.01)
+            box(S if not small else K,x+side*.024,y+.008,z-.135,.03,.025,.147,.009)
+        if z<0 and (jeep or small):
+            for y in [.629,.895]:
+                box(P,x+side*.012,y,z,.03,.057,.124,.01)
+                cyl(W,x+side*.033,y,z,.013,.078)
+                for d in [-1,1]:tube(S,(x,y,z+d*.041),(x+side*.035,y,z+d*.041),.008,6)
+    # Door decal sits below the open jeep's shoulder.
+    size=.348 if jeep else .437
+    decal(j,(x,.743 if jeep else .832,-.115),(0,0,-side*size),size)
+    if not jeep:
+        for y,c,h in [(.635,P,.084),(.689,K,.009)]:
+            box(c,x,y,0,.023,h,2*a-1.13,.005)
+    if pick:
+        box(D,x,1.017,1.219,.011,.393,.024)
+    if jeep:
+        # Stamped flat wings project well beyond the engine compartment.
+        crown_wing=side*(w-.022)
+        box(P,crown_wing,1.008,-1.37,.472,.064,1.127,.029)
+        box(O,crown_wing,1.064,-1.78,.125,.049,.104,.019)
+        box(P,side*.553,.808,-1.239,.094,.465,1.23,.022)
+        for z in [-1.732,-.831]:
+            line(K,[(side*.605,1.023,z),(side*.61,1.137,z)],.015)
+            box(S,side*.606,1.13,z,.028,.061,.036)
+
+def light(x,y,z,r):
+    # Recess and stepped reflector, fluted glass cover.
+    tube(D,(x,y,z+.068),(x,y,z),r*1.19,20)
+    tube(S,(x,y,z+.011),(x,y,z-.009),r*1.07,20)
+    tube(K,(x,y,z-.009),(x,y,z-.013),r*.97,20)
+    tube("d1cbb7",(x,y,z-.012),(x,y,z-.024),r*.901,20,r*.78)
+    tube(G,(x,y,z-.021),(x,y,z-.03),r*.944,20,r*.76)
+    for k in range(-3,4):
+        h=r*sqrt(.63-(k*.206)**2)
+        box(L,x+r*k*.206,y,z-.026,.004,h*2,.004)
+    ball("f9edcc",x,y,z-.033,.026,.019,.009,8)
+
+def nose():
+    z=-l+.073
+    box(P,0,.844,z+.087,1.17 if jeep else 2*w+.062,.534,.18,.055)
+    if jeep:
+        # Rolled metal surround with a narrow, recessed radiator.
+        box(D,0,.886,z-.018,.642,.414,.055,.023)
+        for i in range(-3,4):box(P,i*.093,.889,z-.055,.046,.436,.045,.017)
+        for d in [-1,1]:
+            light(d*.444,.984,z-.041,.101)
+            light(d*.261,.714,z-.198,.087)
+            tube(K,(d*.261,.58,z-.15),(d*.261,.744,z-.15),.031)
+            tube(O,(d*.441,.802,z+.013),(d*.441,.802,z-.022),.044,12)
+    elif small:
+        box(D,0,.952,z-.016,1.376,.305,.074,.02)
+        for i in range(-4,5):box(W,i*.09,.945,z-.057,.023,.196,.013)
+        for d in [-1,1]:light(d*.535,.944,z-.054,.102)
+    else:
+        box(D,0,.932,z-.012,.94,.305,.102,.046)
+        for i in range(5):
+            box(S if pick else "595754",0,.815+i*.058,z-.075,.787+i*.037 if pick else .894,.031 if pick else .019,.047,.009)
+        for side in [-1,1]:
+            x=side*.663
+            box(K,x,.977,z-.011,.439,.227,.112,.044)
+            box("c2bdb3",x,.977,z-.07,.39,.175,.033,.014)
+            for d in [-1,1]:
+                tube("ece5d3",(x+d*.073,.98,z-.071),(x+d*.073,.98,z-.095),.068,12,.043)
+            for k in range(10):box(L,x+(k-5)*.03,.98,z-.094,.006,.145,.008)
+            box(G,x,.976,z-.098,.376,.16,.009)
+            box(O,side*.833,.974,z-.087,.067,.147,.035,.012)
+            box(O if not pick else D,x,.804,z-.055,.277,.069,.056,.022)
+            if pick:
+                tube(K,(side*.452,.49,z-.18),(side*.499,1.,z-.20),.038)
+                light(side*.684,.549,z-.179,.063)
+        if pick:
+            tube(K,(-.49,1.,z-.20),(.49,1.,z-.20),.044,10)
+            box(P,0,1.226,-1.647,.603,.097,.492,.041)
+            box(D,0,1.228,-1.893,.502,.053,.028,.01)
+    box(W,0,.397,z+.087,1.,.192,.088,0,-.43)
+    for i in range(5):box(D,(i-2)*.135,.381,z+.023,.079,.055,.021)
+    for d in [-1,1]:
+        zb=d*(l-.036)
+        box(S if pick and d==1 else K,0,.54,zb,2*w+.244,.176,.214,.044)
+        box(D,0,.535,zb+d*.11,.49,.145,.027,.009)
+        decal(j,(0,.537,zb+d*.129),(.46*d,0,0),.119,True)
+        for side in [-1,1]:
+            box(D,side*(w+.033),.543,zb-d*.074,.214,.184,.306,.044)
+            if jeep:
+                x=side*.56
+                line("b54529",[(x-.039,.535,zb+d*.1),(x-.027,.461,zb+d*.143),(x+.027,.461,zb+d*.143),(x+.039,.535,zb+d*.1)],.017,8)
+
+
+def greenhouse():
+    tw=w-(.046 if jeep else .106)
+    bw=w+.012
+    low=1.203
+    high=height-.052
+    screen=[(-bw,low,front),(bw,low,front),(tw,high,top),(-tw,high,top)]
+    plate(G,screen)
+    line(D,screen+[screen[0]],.021,8)
+    for y,z,u in [(low,front,bw),(high,top,tw)]:
+        box(P,0,y+(.031 if y==high else -.031),z,2*u+.082,.062,.075,.019)
+    for side in (-1,1):
+        x=side*bw
+        tx=side*tw
+        tube(P,(x,1.166,front),(tx,height,top),.043,10)
+        tube(D,(x,1.21,front+.107),(x*1.253,1.354,front+.09),.022)
+        box(D,x*1.25,1.382,front+.079,.189,.149,.084,.03)
+        box("929fa4",x*1.25,1.382,front+.126,.158,.119,.012,.005)
+        box(D,side*.391,1.195,.557,.478,.601,.183,.061,.148)
+        box("484440",side*.391,1.201,.452,.324,.445,.06,.018,.148)
+        box(K,side*.391,1.584,.615,.28,.211,.149,.055)
+        for z in [front-.166,front-.249]:
+            box(W,side*.364,1.289,z,.064,.016,.084,.005)
+        tube(K,(side*.323,1.307,front-.206),(side*.404,1.307,front-.206),.012)
+        if jeep:
+            tube(K,(x,1.073,.638),(tx,height,.604),.047,10)
+            tube(K,(tx,height,.604),(x,1.156,l-.228),.044,10)
+            tube(K,(tx,height,.604),(tx,height,top),.038)
+            tube("423833",(tx,high,.55),(tx,high,top+.054),.05)
+            tube(K,(side*.719,1.16,front+.093),(side*.675,high,top+.093),.041)
+            for y in [1.268,1.671]:
+                cyl("a17649",side*.697,y,front+.126,.048,.025)
+            box(S,x,1.174,front,.079,.113,.095,.013)
+        else:
+            # Each door light has its own sloping sides and inset rubber gasket.
+            splits=[(front,top),(.325,.325)]
+            if j==1:splits.append((1.224,1.21))
+            splits.append((end,end-(.043 if pick else .103)))
+            for i,(bottom,upper) in enumerate(splits[1:]):
+                b,t=splits[i]
+                pts=[(x,low,b+.036),(x,low,bottom-.036),(tx,high,upper-.037),(tx,high,t+.037)]
+                plate(G,pts)
+                line(D,pts+[pts[0]],.021)
+                tube(P,(x,low-.046,bottom),(tx,height,upper),.06 if i==len(splits)-2 else .048,8)
+                tube(D,(x+side*.033,low,bottom),(tx+side*.033,high,upper),.026)
+            if pick:
+                tube(S,(x,1.209,1.34),(x,1.806,1.34),.043)
+                tube(S,(x,1.778,1.34),(x,1.212,1.961),.043)
+            if j==1:
+                tube(D,(tx,height+.134,-.05),(tx,height+.134,1.994),.028)
+                for z in [.045,1.902]:box(K,tx,height+.083,z,.061,.113,.16,.019)
+    if jeep:
+        tube(K,(-tw,height,.604),(tw,height,.604),.045)
+        tube(K,(-bw,1.14,.653),(tw,height,.653),.032)
+        tube(D,(-.848,.982,-.859),(-.848,1.939,-.753),.057)
+        box(K,-.848,1.946,-.807,.143,.109,.19,.032)
+        for i in range(3):box(D,-.848,1.92+i*.023,-.902,.111,.009,.016)
+    else:
+        back=end-(.043 if pick else .103)
+        pts=[(-bw,low,end),(bw,low,end),(tw,high,back),(-tw,high,back)]
+        plate(G,pts)
+        line(D,pts+[pts[0]],.029)
+        crown(P,top-.047,back+.061,tw+.078,tw+.079,height,height,.073,.044)
+        box(P,0,1.184,end,2*bw,.094,.13,.031)
+        if pick:
+            tube(S,(-bw,1.806,1.34),(bw,1.806,1.34),.044)
+            box(P,0,.93,1.145,2*w,.541,.113,.033)
+            box(K,0,.866,1.81,2*w,.083,1.311)
+            for i in range(-5,6):box(D,.122*i,.914,1.806,.039,.025,1.235)
+        else:
+            tube(K,(0,1.264,end+.038),(.456,1.297,end+.038),.012)
+            box(D,.444,1.308,end+.04,.548,.021,.014)
+            for side in [-1,1]:
+                box(K,side*.393,1.271,1.292,.529,.451,.177,.05)
+                box(D,side*.393,1.544,1.292,.267,.214,.143,.05)
+
+def rear():
+    z=l-.078
+    box(P,0,.887,z-.084,w*2+.089,.611,.196,.052)
+    box(K,0,1.028,z+.016,.262,.072,.035,.012)
+    box(W,0,1.052,z+.041,.215,.023,.032,.008)
+    for side in [-1,1]:
+        x=side*(w-.056)
+        if small:
+            box(D,side*.53,.535,l+.086,.367,.126,.04,.013)
+            for k,c in enumerate([L,"f60907",O]):box(c,side*(.421+k*.109),.536,l+.11,.1,.098,.013,.004)
+        else:
+            box(D,x,.916,z+.024,.191,.385,.091,.035)
+            for i,c in enumerate(["f60907",L,"f60907",O]):
+                box(c,x,.784+i*.087,z+.066,.166,.081,.057,.017)
+            for d in [-1,1]:
+                box("761c14",x+d*.058,.91,z+.097,.006,.322,.006)
+        line(K,[(side*(w-.168),.624,z+.018),(side*(w-.155),1.178,z+.018)],.007)
+        for y in [.678,1.125]:box(W,side*(w-.167),y,z+.028,.092,.031,.022)
+    if small or jeep:
+        box(D,.114,.956,z+.08,.257,.261,.204,.031)
+        mount_spare(.139,1.062,l+.127)
+        if jeep:
+            box("676a4a",-.458,1.102,l+.029,.306,.482,.161,.032)
+            for d in [-1,1]:
+                tube("363828",(-.458+d*.11,1.274,l+.114),(-.458-d*.11,.927,l+.114),.016)
+                box(K,-.458+d*.103,1.102,l+.127,.024,.506,.021)
+            box("50543c",-.458,1.367,l+.022,.23,.049,.082,.013)
+    elif pick:
+        box(S,0,.692,z+.021,1.287,.061,.017,.005)
+    else:
+        box(D,0,.901,z+.015,1.296,.014,.021)
+
+for j,(name,P,w,a,l) in enumerate([("jeep","b48347",.78,1.18,1.913),("wagon","ded5bd",.82,1.43,2.39),("pickup","496878",.81,1.54,2.58),("compact","7a8966",.69,1.08,1.731)]):
+    jeep,pick,small=j==0,j==2,j==3
+    end=1.139 if pick else l-.113
+    front=-.65 if jeep else -.855
+    top=front+(.09 if jeep else (.507 if pick else .351))
+    height=[1.854,1.894,1.837,1.928][j]
+    chassis(w,a,l)
+    for side in [-1,1]:flank(side)
+    box(K,0,.721,0,2*w-.18,.13,1.3,.042)
+    box(K,0,.892,0,.17,.238,1.13,.028)
+    box("34312d",0,.803,.864,1.262,.161,.591)
+    box(P,0,.861,(-l+front+.1)*.5,1.151 if jeep else 2*w-.272,.563,l+front-.123,.059)
+    crown(P,-l+.039,front+.015,.568 if jeep else w+.042,.643 if jeep else w+.026,1.134 if jeep else (1.069 if pick else 1.114),1.211)
+    for side in [-1,1]:
+        tube(K,(side*(.565 if jeep else w-.155),1.138,-l+.121),(side*(.628 if jeep else w-.145),1.221,front-.041),.007)
+    nose()
+    greenhouse()
+    rear()
+    save(name,2740)

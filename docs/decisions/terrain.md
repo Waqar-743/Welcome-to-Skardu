@@ -25,3 +25,5 @@
 | Split the river reflection and the moving sun facets | A tight specular material or a second water pass | Preserve a coherent mountain image while breaking up glare |
 | Tilt the horizon rock bands and shade from the real mesh normals | Finite differences of isotropic noise | Stops repeated pits from appearing on a whole mountainside |
 | Adjust storm fog, overcast ambient colour and precipitation in the existing batch | Post-process each weather mode | Wet sand and snow need different response, with no extra screen reads |
+| Skip the valley scans in the near race area at full sand coverage | Sample cliffs and distant fields before overwriting them | Saves texture and shading work in the largest part of a driving frame |
+| Measure the left, centre and right foreground in fixed camera views | Tune by eye from the review montage alone | The existing centre varies from 71 red in the dune cut to 147 red at the start, so a uniform boost risks clipping the plain |
