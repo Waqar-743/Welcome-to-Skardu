@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$GODOT_PROJECT_NAME</title>
+$GODOT_HEAD_INCLUDE
+<style>
+html,body{margin:0;height:100%;background:#11181c;color:#f1e9d8;font:400 17px/1.5 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+#canvas{display:block;position:absolute;inset:0;width:100%;height:100%;outline:none}
+#load{position:absolute;inset:0;background:#11181c url(loading.jpg) center/cover;display:flex;align-items:flex-end;transition:opacity .8s}
+#load.off{opacity:0;pointer-events:none}
+.card{width:100%;padding:90px 6vw 5vh;box-sizing:border-box;background:linear-gradient(transparent,rgba(12,17,20,.88) 55%)}
+h1{margin:0;font-weight:300;font-size:clamp(34px,6vw,68px);letter-spacing:.06em;line-height:1.1}
+.ur{font-size:clamp(20px,2.6vw,30px);direction:rtl;unicode-bidi:isolate;display:inline-block;opacity:.92}
+.bar{height:4px;background:rgba(241,233,216,.22);margin:22px 0 10px;max-width:720px}
+.bar i{display:block;height:100%;width:0;background:#e2b25c;transition:width .3s}
+.keys{opacity:.85;margin:14px 0 0;font-size:15px}
+b{font-weight:600;color:#ffd890}
+#msg.bad{color:#ffb9a0;max-width:720px}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">This game needs a browser with canvas support.</canvas>
+<div id="load"><div class="card">
+<h1>Baltistan</h1><span class="ur" lang="ur">بلتستان، گھر کا سفر</span>
+<div class="bar"><i id="fill"></i></div>
+<div id="msg" role="status">Loading Skardu…</div>
+<p class="keys"><b>WASD</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Mouse</b> look &nbsp; <b>E</b> talk or ride &nbsp; <b>M</b> map &nbsp; <b>Esc</b> pause</p>
+</div></div>
+<script src="$GODOT_URL"></script>
+<script>
+// The engine always prepares a do-everything version of each surface shader (lightmaps plus four kinds of lamps at once).
+// This game never draws with it, yet Windows browsers need over two seconds for each one. Give them empty ones instead.
+{
+  const P = WebGL2RenderingContext.prototype, set = P.shaderSource;
+  P.shaderSource = function (shader, code) {
+    const unused = code.includes('#define BASE_PASS') && !/#define (DISABLE_LIGHTMAP|DISABLE_LIGHT_\w+|MODE_RENDER_DEPTH)\b/.test(code);
+    if (unused) { shader.stub = true; code = '#version 300 es\nprecision mediump float;\nvoid main() {}'; }
+    return set.call(this, shader, code);
+  };
+}
+const cfg = $GODOT_CONFIG, dev = new URLSearchParams(location.search).getAll('a'), el = id => document.getElementById(id);
+const fail = t => { el('msg').textContent = t; el('msg').className = 'bad'; };
+const phone = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches;
+const gl = document.createElement('canvas').getContext('webgl2');
+if (phone) fail('This game needs a computer with a keyboard and mouse. Please open this link on a laptop or PC.');
+else if (!gl) fail('Your browser has 3D graphics (WebGL 2) turned off. Please use a current Chrome, Edge or Firefox and turn on hardware acceleration in its settings.');
+else if (!gl.getExtension('WEBGL_compressed_texture_s3tc')) fail('This graphics chip does not support the texture format the game uses. Please try another computer.');
+else {
+  if (dev.length) cfg.args = ['--', ...dev.map(a => '--' + a)];   // developer flags: ?a=perf&a=play&a=quality=0
+  const mb = n => (n / 1048576).toFixed(0);
+  new Engine(cfg).startGame({ onProgress(now, all) {
+    if (!all) return;
+    el('fill').style.width = 100 * now / all + '%';
+    el('msg').textContent = now < all ? `Loading Skardu… ${mb(now)} of ${mb(all)} MB` : 'Building the valley… the first visit takes up to half a minute';
+  }}).then(() => setTimeout(() => { el('load').classList.add('off'); setTimeout(() => el('load').remove(), 1000); }, 1200), e => fail('The game could not start: ' + (e.message || e)));
+}
+</script>
+</body>
+</html>

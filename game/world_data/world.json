@@ -1,0 +1,181 @@
+{
+ "size": 16384.0,
+ "cell": 8.0,
+ "n": 2049,
+ "base": 2180.0,
+ "origin_utm": [
+  560740,
+  3905960
+ ],
+ "origin_lonlat": [
+  75.668,
+  35.295
+ ],
+ "landmarks": [
+  {
+   "id": "kharpocho_fort",
+   "name": "Kharpocho Fort",
+   "name_ur": "کھرپوچو قلعہ",
+   "kind": "fort",
+   "lat": 35.30411,
+   "lon": 75.63975,
+   "x": -2578.2,
+   "y": 171.5,
+   "z": -996.2
+  },
+  {
+   "id": "yadgar_chowk",
+   "name": "Yadgar Chowk",
+   "name_ur": "یادگار چوک",
+   "kind": "monument",
+   "lat": 35.3009925,
+   "lon": 75.630176,
+   "x": -3446.4,
+   "y": 67.8,
+   "z": -644.9
+  },
+  {
+   "id": "skardu_bazaar",
+   "name": "Skardu Bazaar",
+   "name_ur": "سکردو بازار",
+   "kind": "bazaar",
+   "lat": 35.29869,
+   "lon": 75.63345,
+   "x": -3147.1,
+   "y": 60.6,
+   "z": -391.4
+  },
+  {
+   "id": "polo_ground",
+   "name": "Polo Ground",
+   "name_ur": "پولو گراؤنڈ",
+   "kind": "sport",
+   "lat": 35.30034,
+   "lon": 75.63727,
+   "x": -2800.9,
+   "y": 46.6,
+   "z": -576.7
+  },
+  {
+   "id": "mendoq_khar",
+   "name": "Mendoq Khar",
+   "name_ur": "میندوق کھر",
+   "kind": "ruins",
+   "lat": 35.30324,
+   "lon": 75.64026,
+   "x": -2531.2,
+   "y": 59.5,
+   "z": -900.0
+  },
+  {
+   "id": "nangsoq",
+   "name": "Nangsoq Organic Village",
+   "name_ur": "ننگ ژھوق",
+   "kind": "village",
+   "lat": 35.32078,
+   "lon": 75.62844,
+   "x": -3618.1,
+   "y": 33.3,
+   "z": -2838.4
+  },
+  {
+   "id": "manthal_buddha",
+   "name": "Manthal Buddha Rock",
+   "name_ur": "منٹھل بدھا راک",
+   "kind": "heritage",
+   "lat": 35.26881,
+   "lon": 75.63365,
+   "x": -3107.7,
+   "y": 191.1,
+   "z": 2922.2
+  },
+  {
+   "id": "k2_museum",
+   "name": "K2 Museum",
+   "name_ur": "کے ٹو میوزیم",
+   "kind": "museum",
+   "lat": 35.29589,
+   "lon": 75.64828,
+   "x": -1796.7,
+   "y": 65.1,
+   "z": -89.6
+  },
+  {
+   "id": "city_park",
+   "name": "City Park",
+   "name_ur": "سٹی پارک",
+   "kind": "park",
+   "lat": 35.2798,
+   "lon": 75.64138,
+   "x": -2412.5,
+   "y": 115.4,
+   "z": 1698.9
+  },
+  {
+   "id": "katpana_dunes",
+   "name": "Katpana Cold Desert",
+   "name_ur": "کتپناہ صحرا",
+   "kind": "desert",
+   "lat": 35.31283,
+   "lon": 75.59,
+   "x": -7106.9,
+   "y": 50.6,
+   "z": -1935.2
+  },
+  {
+   "id": "satpara_lake",
+   "name": "Satpara Lake",
+   "name_ur": "سدپارہ جھیل",
+   "kind": "lake",
+   "lat": 35.2445,
+   "lon": 75.633,
+   "x": -3149.7,
+   "y": 493.0,
+   "z": 5618.7
+  },
+  {
+   "id": "hussainabad",
+   "name": "Hussainabad",
+   "name_ur": "حسین آباد",
+   "kind": "village",
+   "lat": 35.29935,
+   "lon": 75.69866,
+   "x": 2781.4,
+   "y": 110.1,
+   "z": -504.5
+  },
+  {
+   "id": "sarfaranga",
+   "name": "Sarfaranga Cold Desert",
+   "name_ur": "سرفرنگا صحرا",
+   "kind": "desert",
+   "lat": 35.31287,
+   "lon": 75.75284,
+   "x": 7696.0,
+   "y": 65.9,
+   "z": -2040.0
+  },
+  {
+   "id": "shigar_desert",
+   "name": "Sarfaranga Dunes",
+   "name_ur": "سرفرنگا ٹیلے",
+   "kind": "desert",
+   "lat": 35.33356,
+   "lon": 75.72464,
+   "x": 5115.7,
+   "y": 42.5,
+   "z": -4315.5
+  },
+  {
+   "id": "thorgu",
+   "name": "Thorgu",
+   "name_ur": "تھورگو",
+   "kind": "village",
+   "lat": 35.3015,
+   "lon": 75.74286,
+   "x": 6798.3,
+   "y": 63.8,
+   "z": -772.1
+  }
+ ]
+}

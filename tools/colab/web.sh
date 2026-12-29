@@ -1,0 +1,3 @@
+# Browser build on the rig -> /content/web.zip
+D=~/.local/share/godot/export_templates/4.8.stable; mkdir -p $D; [ -f $D/web_nothreads_release.zip ] || { curl -sSfL https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz -o /content/t.tpz && unzip -qjo /content/t.tpz templates/web_nothreads_release.zip templates/version.txt -d $D; rm -f /content/t.tpz; }; cd /content/p; rm -rf build/web; mkdir -p build/web
+/content/godot --headless --path game --export-release Web /content/p/build/web/index.html 2>&1 | grep -iE "error|warn" | sort | uniq -c | head; cp docs/images/loading.jpg build/web/; ls -la build/web; cd build/web && rm -f /content/web.zip && zip -q9r /content/web.zip . ; ls -la /content/web.zip

@@ -1,0 +1,15 @@
+| Chosen | Other options | Why |
+|---|---|---|
+| Stay on Godot 4.8 and export to the browser | Three.js rewrite; Unity; Unreal (cannot run in a browser or on this laptop) | All terrain, cars and tools already work in it and speed on this laptop is known |
+| "One jeep" is the default car; a few extra local 4x4s can also be picked | Strictly one car; a large garage | You first asked for one jeep, later for several local cars. The jeep stays the hero |
+| Clear, rain and snow are three conditions on the same 5 km track | Clear only; three separate tracks | You asked for version 1 and also for rain and snow |
+| Snow and rain are daytime too | Dark storm; night | You asked for daytime |
+| Track placed on the plain between the Indus bend and the dunes | At the "Sarfaranga" map pin on the flat gravel plain; along the real road | Only spot with river, cliffs and dunes inside 5 km |
+| Closed loop, start = finish | Point to point like many real rallies | Quick retries, one crowd area, a fair ghost |
+| New 2 m ground grid, 3 x 3 km, only for the race area | Keep 8 m ground (lumpy at speed); 1 m (four times the memory) | Dune crests and berms need it; the rest of the map stays 8 m |
+| Dunes reshaped by hand: long windward back, steep lee, up to 8-10 m | Keep the old rounder dunes; flat, as in the elevation data | Real 30 m data cannot show them; placed only where the satellite shows sand |
+| Dune field extended 100-200 m south-west so the track runs through it | Move the track and lose the river view | Both river and dunes within 5 km |
+| Five gentle crests, two washboard sections, banked bends | Flat piste; big jumps | Rhythm without stunt-game jumps |
+| 10 m wide piste, tightest bend 33 m radius | Narrow single track; wide highway | Room for mistakes, still needs braking |
+| Sun fixed at 15:45, late October | 10:00 as in the old game; noon; sunset | Low light makes dunes and mountains readable |
+| Town of Skardu, story, walking removed | Keep them | Smaller download, more speed |

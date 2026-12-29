@@ -1,0 +1,500 @@
+class_name WorldView extends Node3D
+## Draws and collides the real map around the camera / focus.
+
+const PATCH := 32
+const SECTORS := 8
+const PEBBLES := 200.0          ## loose rocks are not drawn beyond this distance
+const Q := [
+	{flora = 300.0, flora_near = 40.0, roads = 700.0, split = 0.85},
+	{flora = 520.0, flora_near = 70.0, roads = 1100.0, split = 1.1},
+	{flora = 850.0, flora_near = 140.0, roads = 1700.0, split = 1.9},
+]
+const AROUND: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
+const FLORA := [["poplar", 16.0], ["apricot", 5.0], ["willow", 7.0], ["rock_a", 0.8], ["rock_b", 0.8]]
+
+var _patch: ArrayMesh
+var _terrain_mat: ShaderMaterial
+var _road_mat: ShaderMaterial
+var _sectors: Array[MultiMeshInstance3D] = []      ## ground patches grouped by direction from the camera
+var _minmax: Array[PackedVector2Array] = []
+var _last := Vector3.INF
+var _roads: TileStreamer
+var _flora: TileStreamer
+var _ground: Dictionary = {}
+var _meshes: Array = []
+var _trunk := CylinderShape3D.new()
+var _trees: Array[MultiMeshInstance3D] = []        ## detailed trees around the player; the tiles hold flat far copies
+var _trees_at := Vector2.INF
+var _contact := preload("res://world/contact.gd").new()
+
+
+func _ready() -> void:
+	var detail: Texture2D = load("res://world_data/detail.png")
+	_terrain_mat = _mat("terrain", {
+		height_tex = World.height_texture(), color_tex = load("res://world_data/ground_color.png"),
+		data_tex = load("res://world_data/terrain_data.png"), splat_tex = load("res://world_data/splat.png"),
+		detail_tex = detail})
+	_terrain_mat.set_shader_parameter("fine_tex", World.fine_texture())
+	_terrain_mat.set_shader_parameter("rally_surface", load("res://world_data/rally_surface.png"))
+	_terrain_mat.set_shader_parameter("rally_mask", Track.mask_texture())
+	_road_mat = _mat("road", {detail_tex = detail})
+	var water_mat := _mat("water", {detail_tex = detail})
+	_build_patch()
+	_build_minmax()
+	_add_horizon()
+	add_child(_contact)
+	for n: Array in FLORA:
+		var near_mesh: Mesh = load("res://props/nature/%s.res" % n[0])
+		var far_path := "res://props/nature/%s_far.res" % n[0]
+		_meshes.append([near_mesh, load(far_path) if ResourceLoader.exists(far_path) else near_mesh])
+	for t in 3:
+		var m := MultiMeshInstance3D.new()
+		m.multimesh = MultiMesh.new()
+		m.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		m.multimesh.use_colors = true
+		m.multimesh.mesh = _meshes[t][0]
+		m.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(m)
+		_trees.append(m)
+	_trunk.radius = 0.28
+	_trunk.height = 4.0
+	_roads = TileStreamer.new().setup("roads", 512, Q[1].roads, _build_road, _attach_mesh.bind(_road_mat))
+	_add_water(water_mat)
+	_flora = TileStreamer.new().setup("flora", 256, Q[1].flora, _build_flora, _attach_flora)
+	for s: TileStreamer in [_roads, _flora]:
+		add_child(s)
+	World.quality_changed.connect(_on_quality)
+	_on_quality(World.quality)
+
+
+func _on_quality(q: int) -> void:
+	_flora.set_radius(Q[q].flora)
+	_roads.set_radius(Q[q].roads)
+	_last = Vector3.INF
+	_trees_at = Vector2.INF
+
+
+func _process(_dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var eye := cam.global_position
+	var f := World.focus.global_position if is_instance_valid(World.focus) else eye
+	var p := Vector2(f.x, f.z)
+	for s: TileStreamer in [_roads, _flora]:
+		s.update(p)
+	if eye.distance_squared_to(_last) > 24.0 * 24.0:
+		_last = eye
+		_update_terrain(eye)
+	_update_ground(p)
+	_update_flora_lod(p)
+
+
+# --- terrain ---------------------------------------------------------------
+func _build_patch() -> void:
+	var v := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var w := PATCH + 1
+	for z in w:
+		for x in w:
+			v.append(Vector3(x, 0, z))
+	for z in PATCH:
+		for x in PATCH:
+			var a := z * w + x
+			idx.append_array([a, a + 1, a + w, a + 1, a + w + 1, a + w])
+	for side in 4:                                    # skirts hide cracks between detail levels
+		for k in PATCH:
+			var c: Array = [
+				[Vector3(k, 0, 0), Vector3(k + 1, 0, 0)], [Vector3(k + 1, 0, PATCH), Vector3(k, 0, PATCH)],
+				[Vector3(0, 0, k + 1), Vector3(0, 0, k)], [Vector3(PATCH, 0, k), Vector3(PATCH, 0, k + 1)]][side]
+			var o := v.size()
+			v.append_array([c[0], c[1], c[0] + Vector3.UP, c[1] + Vector3.UP])
+			idx.append_array([o, o + 2, o + 1, o + 1, o + 2, o + 3])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_INDEX] = idx
+	_patch = ArrayMesh.new()
+	_patch.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+
+
+func _build_minmax() -> void:
+	var base := PackedVector2Array()
+	base.resize(64 * 64)
+	var h := World.heights
+	for bz in 64:
+		for bx in 64:
+			var lo := INF
+			var hi := -INF
+			for z in range(0, 33, 4):
+				var row := (bz * 32 + z) * World.N + bx * 32
+				for x in range(0, 33, 4):
+					var y := h[row + x]
+					lo = minf(lo, y)
+					hi = maxf(hi, y)
+			base[bz * 64 + bx] = Vector2(lo - 30.0, hi + 30.0)
+	_minmax = [base]
+	var n := 64
+	for l in 3:
+		n >>= 1
+		var up := PackedVector2Array()
+		up.resize(n * n)
+		var src := _minmax[l]
+		for z in n:
+			for x in n:
+				var m := Vector2(INF, -INF)
+				for k in 4:
+					var s := src[(z * 2 + (k >> 1)) * n * 2 + x * 2 + (k & 1)]
+					m = Vector2(minf(m.x, s.x), maxf(m.y, s.y))
+				up[z * n + x] = m
+		_minmax.append(up)
+
+
+func _update_terrain(eye: Vector3) -> void:
+	var want := {}
+	for z in 8:
+		for x in 8:
+			_visit(3, x, z, eye, want)
+	var rows: Array[PackedFloat32Array] = []
+	var boxes: Array[AABB] = []
+	rows.resize(SECTORS)
+	boxes.resize(SECTORS)
+	for k: Vector3i in want:
+		var step := World.CELL * pow(2.0, k.z)
+		var w := step * PATCH
+		var o := Vector2(k.x * w - World.HALF, k.y * w - World.HALF)
+		var up := maxi(0, -k.z)
+		var l := maxi(0, k.z)
+		var mm := _minmax[l][(k.y >> up) * (64 >> l) + (k.x >> up)]
+		var box := AABB(Vector3(o.x, mm.x - step * 5, o.y), Vector3(w, mm.y - mm.x + step * 5, w))
+		var s := posmod(int(floor((Vector2(o.x + w * 0.5 - eye.x, o.y + w * 0.5 - eye.z).angle() / TAU) * SECTORS)), SECTORS)
+		boxes[s] = box if rows[s].is_empty() else boxes[s].merge(box)
+		rows[s].append_array([step, 0, 0, o.x, 0, 1, 0, 0, 0, 0, step, o.y])
+	for s in SECTORS:
+		if _sectors.size() <= s:
+			_sectors.append(_new_sector())
+		var m := _sectors[s]
+		@warning_ignore("integer_division")
+		var n := rows[s].size() / 12
+		m.visible = n > 0
+		if n > 0:
+			m.multimesh.instance_count = n
+			m.multimesh.buffer = rows[s]
+			m.custom_aabb = boxes[s]
+
+
+func _new_sector() -> MultiMeshInstance3D:
+	var m := MultiMeshInstance3D.new()
+	m.multimesh = MultiMesh.new()
+	m.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	m.multimesh.mesh = _patch
+	m.material_override = _terrain_mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(m)
+	return m
+
+
+func _visit(level: int, x: int, z: int, eye: Vector3, want: Dictionary) -> void:
+	var s := 256.0 * pow(2.0, level)
+	var up := maxi(0, -level)
+	var l := maxi(0, level)
+	var mm := _minmax[l][(z >> up) * (64 >> l) + (x >> up)]
+	var lo := Vector3(x * s - World.HALF, mm.x, z * s - World.HALF)
+	var d := eye.distance_to(eye.clamp(lo, Vector3(lo.x + s, mm.y, lo.z + s)))
+	if (level > 0 or (level > -2 and World.FINE.encloses(Rect2(lo.x, lo.z, s, s)))) and d < s * Q[World.quality].split:
+		for k in 4:
+			_visit(level - 1, x * 2 + (k & 1), z * 2 + (k >> 1), eye, want)
+	else:
+		want[Vector3i(x, z, level)] = true
+
+
+func _add_horizon() -> void:
+	var f := FileAccess.get_file_as_bytes("res://world_data/horizon.bin")
+	var b := f.slice(4).decompress(f.decode_s32(0), FileAccess.COMPRESSION_DEFLATE)
+	var mat := _mat("horizon", {detail_tex = load("res://world_data/detail.png")})
+	var o := 0
+	while o < b.size():                               # one piece per direction, so the mountains behind you are skipped
+		var n := b.decode_s32(o)
+		var ni := b.decode_s32(o + 4)
+		o += 8
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = b.slice(o, o + n * 12).to_vector3_array()
+		o += n * 12
+		arr[Mesh.ARRAY_NORMAL] = b.slice(o, o + n * 12).to_vector3_array()
+		o += n * 12
+		arr[Mesh.ARRAY_COLOR] = b.slice(o, o + n * 16).to_color_array()
+		o += n * 16
+		arr[Mesh.ARRAY_INDEX] = b.slice(o, o + ni * 4).to_int32_array()
+		o += ni * 4
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		add_child(_attach_mesh(Vector2i.ZERO, [mesh, null], mat))
+
+
+# --- mesh tiles (build functions run on worker threads) ----------------------
+func _arrays(b: PackedByteArray, has_uv: bool, has_plane := false) -> Array:
+	var n := b.decode_s32(0)
+	var ni := b.decode_s32(4)
+	var o := 8
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = b.slice(o, o + n * 12).to_vector3_array()
+	o += n * 12
+	if has_uv:
+		arr[Mesh.ARRAY_TEX_UV] = b.slice(o, o + n * 8).to_vector2_array()
+		o += n * 8
+	arr[Mesh.ARRAY_CUSTOM0] = b.slice(o, o + n * 4)
+	o += n * 4
+	if has_plane:
+		arr[Mesh.ARRAY_CUSTOM1] = b.slice(o, o + n * 4)
+		o += n * 4
+	arr[Mesh.ARRAY_INDEX] = b.slice(o, o + ni * 4).to_int32_array()
+	return arr
+
+
+func _to_mesh(arr: Array) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	var fmt := Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	if arr[Mesh.ARRAY_CUSTOM1] != null:
+		fmt |= Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fmt)
+	return m
+
+
+func _solid(faces: PackedVector3Array) -> ConcavePolygonShape3D:
+	var s := ConcavePolygonShape3D.new()
+	s.backface_collision = true
+	s.set_faces(faces)
+	return s
+
+
+## The whole river and lake surface is small enough to keep.
+func _add_water(mat: Material) -> void:
+	var file := TileFile.new("water")
+	for k: Vector2i in file.index:
+		add_child(_attach_mesh(k, [_to_mesh(_arrays(file.read(k), false)), null], mat))
+
+
+func _build_road(_k: Vector2i, b: PackedByteArray) -> Array:
+	var bridge := b.decode_s32(8)
+	var body := b.slice(0, 8)
+	body.append_array(b.slice(12))
+	var shape: ConcavePolygonShape3D = null
+	if bridge > 0:
+		shape = _solid(b.slice(b.size() - bridge * 12).to_vector3_array())
+	return [_to_mesh(_arrays(body, true)), shape]
+
+
+func _attach_mesh(_k: Vector2i, built: Array, mat: Material) -> Node:
+	var m := MeshInstance3D.new()
+	m.mesh = built[0]
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if built[1]:
+		m.add_child(_body(2, built[1]))
+	return m
+
+
+func _body(layer: int, shape: Shape3D = null) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = layer
+	body.collision_mask = 0
+	if shape:
+		var c := CollisionShape3D.new()
+		c.shape = shape
+		body.add_child(c)
+	return body
+
+
+# --- trees and rocks -------------------------------------------------------
+func _build_flora(_k: Vector2i, b: PackedByteArray) -> Array:
+	var out := []
+	var o := 20
+	for t in 5:
+		var n := b.decode_s32(t * 4)
+		out.append(_reseat(b.slice(o, o + n * 64).to_float32_array(), t))
+		o += n * 64
+	return out
+
+
+## Trees and stones were placed on the 8 m ground: put them on the 2 m ground and keep them off the piste.
+func _reseat(a: PackedFloat32Array, kind: int) -> PackedFloat32Array:
+	if a.is_empty() or not World.FINE.grow(256.0).has_point(Vector2(a[3], a[11])):
+		return a
+	var out := PackedFloat32Array()
+	for i in range(0, a.size(), 16):
+		if World.FINE.has_point(Vector2(a[i + 3], a[i + 11])):
+			if absf(Track.lateral_at(a[i + 3], a[i + 11])) < (22.0 if kind < 3 else 9.0):
+				continue
+			a[i + 7] = World.height_at(a[i + 3], a[i + 11]) - 0.05
+		out.append_array(a.slice(i, i + 16))
+	return out
+
+
+func _attach_flora(k: Vector2i, built: Array) -> Node:
+	var root := Node3D.new()
+	var trunks := PackedFloat32Array()
+	var ends := []
+	for t in 5:
+		var buf: PackedFloat32Array = built[t]
+		if t < 3:
+			trunks.append_array(buf)
+			ends.append(trunks.size())
+		if buf.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _meshes[t][1]
+		@warning_ignore("integer_division")
+		mm.instance_count = buf.size() / 16
+		mm.buffer = buf
+		var i := MultiMeshInstance3D.new()
+		i.multimesh = mm
+		i.set_meta("kind", t)
+		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		i.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		root.add_child(i)
+	var body := _body(2)
+	root.add_child(body)
+	root.set_meta("trunks", trunks)
+	root.set_meta("ends", ends)
+	root.set_meta("body", body)
+	root.set_meta("near", false)
+	root.set_meta("pebbles", true)
+	root.set_meta("center", (Vector2(k) + Vector2(0.5, 0.5)) * 256.0 - Vector2.ONE * World.HALF)
+	return root
+
+
+func _update_flora_lod(p: Vector2) -> void:
+	for k: Vector2i in _flora.live:
+		var root: Node3D = _flora.live[k]
+		var off: Vector2 = (root.get_meta("center") - p).abs()
+		var gap := maxf(off.x, off.y) - 128.0
+		var near: bool = gap < Q[World.quality].flora_near
+		var pebbles := gap < PEBBLES
+		if pebbles != root.get_meta("pebbles"):
+			root.set_meta("pebbles", pebbles)
+			for c in root.get_children():
+				if c is MultiMeshInstance3D and c.get_meta("kind") > 2:
+					c.visible = pebbles
+		if near == root.get_meta("near"):
+			continue
+		root.set_meta("near", near)
+		_trees_at = Vector2.INF
+		var rid: RID = root.get_meta("body").get_rid()
+		PhysicsServer3D.body_clear_shapes(rid)
+		if near:
+			var b: PackedFloat32Array = root.get_meta("trunks")
+			for i in range(0, b.size(), 16):
+				PhysicsServer3D.body_add_shape(rid, _trunk.get_rid(), Transform3D(Basis(), Vector3(b[i + 3], b[i + 7] + 2.0, b[i + 11])))
+
+
+	if p.distance_squared_to(_trees_at) > 100.0:
+		_trees_at = p
+		_update_trees(p, Q[World.quality].flora_near)
+
+
+func _update_trees(p: Vector2, reach: float) -> void:
+	var rows: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+	for k: Vector2i in _flora.live:
+		var root: Node3D = _flora.live[k]
+		if not root.get_meta("near"):
+			continue
+		var b: PackedFloat32Array = root.get_meta("trunks")
+		var ends: Array = root.get_meta("ends")
+		var i := 0
+		for t in 3:
+			while i < ends[t]:
+				var dx := b[i + 3] - p.x
+				var dz := b[i + 11] - p.y
+				if dx * dx + dz * dz < reach * reach:
+					rows[t].append_array(b.slice(i, i + 16))
+				i += 16
+	_contact.trees = rows
+	for t in 3:
+		_trees[t].visible = not rows[t].is_empty()
+		if _trees[t].visible:
+			@warning_ignore("integer_division")
+			_trees[t].multimesh.instance_count = rows[t].size() / 16
+			_trees[t].multimesh.buffer = rows[t]
+		(_meshes[t][1] as Mesh).surface_get_material(0).set_shader_parameter("swapped", Vector3(p.x, p.y, reach))
+
+
+# --- ground collision ------------------------------------------------------
+func _update_ground(p: Vector2) -> void:
+	var c := Vector2i(((p + Vector2.ONE * World.HALF) / 256.0).floor())
+	for o: Vector2i in AROUND:                        # own tile first, then one neighbour per frame
+		var k := c + o
+		if k.x < 0 or k.y < 0 or k.x > 63 or k.y > 63 or _ground.has(k):
+			continue
+		_ground[k] = _fine_ground(k) if World.FINE.encloses(Rect2(Vector2(k) * 256.0 - Vector2.ONE * World.HALF, Vector2(256, 256))) else _body(1, _solid(_ground_faces(k)))
+		add_child(_ground[k])
+		break
+	for k: Vector2i in _ground.keys():
+		if maxi(absi(k.x - c.x), absi(k.y - c.y)) > 2:
+			_ground[k].queue_free()
+			_ground.erase(k)
+	if World.focus_pending and is_instance_valid(World.focus) and _roads.has_tile_at(p):
+		World.focus_pending = false
+		World.focus_ready.emit()
+
+
+## 2 m height field. Its diagonals can differ from the drawn ones by a few centimetres, so wheels must use World.height_at.
+func _fine_ground(k: Vector2i) -> StaticBody3D:
+	var shape := HeightMapShape3D.new()
+	shape.map_width = 129
+	shape.map_depth = 129
+	var corner := Vector2(k) * 256.0 - Vector2.ONE * World.HALF
+	var o := Vector2i((corner - World.FINE.position) / World.FINE_CELL)
+	var data := PackedFloat32Array()
+	for z in 129:
+		var row := (o.y + z) * World.FINE_N + o.x
+		data.append_array(World.fine.slice(row, row + 129))
+	shape.map_data = data
+	var body := _body(1, shape)
+	(body.get_child(0) as Node3D).scale = Vector3(World.FINE_CELL, 1.0, World.FINE_CELL)
+	body.position = Vector3(corner.x + 128.0, 0.0, corner.y + 128.0)
+	return body
+
+
+## Triangles rather than HeightMapShape3D, so the diagonals match the drawn terrain exactly.
+func _ground_faces(k: Vector2i) -> PackedVector3Array:
+	var f := PackedVector3Array()
+	f.resize(32 * 32 * 6)
+	var h := World.heights
+	var n := World.N
+	var ox := k.x * 256.0 - World.HALF
+	var oz := k.y * 256.0 - World.HALF
+	var w := 0
+	for z in 32:
+		var row := (k.y * 32 + z) * n + k.x * 32
+		for x in 32:
+			var i := row + x
+			var x0 := ox + x * 8.0
+			var z0 := oz + z * 8.0
+			var b := Vector3(x0 + 8.0, h[i + 1], z0)
+			var d := Vector3(x0, h[i + n], z0 + 8.0)
+			f[w] = Vector3(x0, h[i], z0)
+			f[w + 1] = b
+			f[w + 2] = d
+			f[w + 3] = b
+			f[w + 4] = Vector3(x0 + 8.0, h[i + n + 1], z0 + 8.0)
+			f[w + 5] = d
+			w += 6
+	return f
+
+
+# --- helpers ---------------------------------------------------------------
+func _mat(shader: String, params: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://world/%s.gdshader" % shader)
+	if shader in ["terrain", "road"]:
+		m.set_shader_parameter("scan_color", load("res://materials/scan_color.png"))
+		m.set_shader_parameter("scan_normal", load("res://materials/scan_normal.png"))
+	for k: String in params:
+		m.set_shader_parameter(k, params[k])
+	return m

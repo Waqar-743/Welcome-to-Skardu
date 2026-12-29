@@ -1,0 +1,8 @@
+// Times every shader program the browser prepares; loaded before the page by bench.mjs when COMPILE=1.
+(() => {
+  const P = WebGL2RenderingContext.prototype, src = new WeakMap(), info = new WeakMap(); window.__c = []; window.__stubs = { made: 0, drawn: 0 }; let cur; const up = P.useProgram; P.useProgram = function (p) { cur = p; return up.call(this, p); }; for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const o = P[k]; P[k] = function (...a) { if (cur?.stub) __stubs.drawn++; return o.apply(this, a); }; }
+  const ss = P.shaderSource; P.shaderSource = function (s, t) { src.set(s, t); return ss.call(this, s, t); };
+  const at = P.attachShader; P.attachShader = function (p, s) { (info.get(p) ?? info.set(p, []).get(p)).push(src.get(s) || ''); if (s.stub) { p.stub = true; __stubs.made++; } return at.call(this, p, s); };
+  const lp = P.linkProgram; P.linkProgram = function (p) { info.get(p).t = performance.now(); return lp.call(this, p); };
+  for (const k of ['getProgramParameter', 'getProgramInfoLog', 'getUniformLocation', 'getShaderParameter']) { const o = P[k]; P[k] = function (p, ...a) { const t = performance.now(), r = o.call(this, p, ...a), d = performance.now() - t; if (d > 20) { const i = info.get(p) || [src.get(p) || '']; const all = i.join('\n'); __c.push([k, Math.round(d), Math.round(t), all.length, (all.match(/uniform \w+ (?:highp |mediump )?m_\w+|m_\w+/g) || []).filter((v, j, l) => l.indexOf(v) === j).slice(0, 4).join(','), (all.match(/#define \w+/g) || []).slice(0, 30).map(s => s.slice(8)).join(' ')]); } return r; }; }
+})();

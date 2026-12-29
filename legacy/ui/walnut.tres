@@ -1,0 +1,32 @@
+[gd_resource type="Theme" format=3]
+
+[ext_resource type="FontFile" path="res://ui/Plex.ttf" id="sans"]
+
+[sub_resource type="StyleBoxFlat" id="wood"]
+bg_color = Color(0.045, 0.062, 0.071, 0.92)
+content_margin_left = 18.0
+content_margin_right = 18.0
+content_margin_top = 12.0
+content_margin_bottom = 12.0
+
+[sub_resource type="StyleBoxFlat" id="button"]
+bg_color = Color(0.16, 0.19, 0.2, 0.8)
+content_margin_left = 16.0
+content_margin_right = 16.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="hover"]
+bg_color = Color(0.30, 0.34, 0.34, 0.9)
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[resource]
+default_font = ExtResource("sans")
+default_font_size = 16
+PanelContainer/styles/panel = SubResource("wood")
+Button/styles/normal = SubResource("button")
+Button/styles/hover = SubResource("hover")
+Button/styles/pressed = SubResource("hover")
+Label/colors/font_color = Color(1, 0.96, 0.89, 1)
+VBoxContainer/constants/separation = 8
