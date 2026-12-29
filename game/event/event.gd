@@ -68,8 +68,10 @@ func instances(mesh,mat,n,limit=0):
 	var mm=MultiMesh.new()
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.use_custom_data=true
+	mm.use_colors=true # Compatibility multiplies vertex colours by stale data without this
 	mm.mesh=mesh
 	mm.instance_count=n
+	for i in n: mm.set_instance_color(i,Color.WHITE)
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
 	node.visibility_range_end=limit

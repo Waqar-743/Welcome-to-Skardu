@@ -10,8 +10,7 @@ void vertex(){
 }
 void fragment(){
 	if(!FRONT_FACING) NORMAL=-NORMAL;
-	// Convert the legacy linear vertex paint for the Compatibility renderer.
-	vec3 paint=pow(max(vec3(0.),COLOR.rgb),vec3(.49));
+	vec3 paint=COLOR.rgb*1.25;
 	if(truck>.5){
 		if(UV.x>=0.) paint=texture(enamel,UV).rgb;
 		else if(loc.y>1.42 && loc.z>-.97 && abs(loc.x)>1.08){
@@ -21,6 +20,6 @@ void fragment(){
 	}
 	paint*=.66+.19*texture(wear,loc.xy+loc.z*.3).r;
 	ALBEDO=min(vec3(.6),paint);
-	EMISSION=paint*.16;
+	EMISSION=paint*.06;
 	ROUGHNESS=.64;
 }
