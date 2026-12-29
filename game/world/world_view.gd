@@ -20,6 +20,8 @@ var _minmax: Array[PackedVector2Array] = []
 var _last := Vector3.INF
 var _roads: TileStreamer
 var _flora: TileStreamer
+var far_detail := 1.0           ## less than 1 draws distant ground with bigger triangles
+var near_detail := 1.0
 var _warm: Node3D
 var _warm_frames := 0
 var _ground: Dictionary = {}
@@ -41,8 +43,11 @@ func _ready() -> void:
 	_terrain_mat.set_shader_parameter("rally_surface", load("res://world_data/rally_surface.png"))
 	_terrain_mat.set_shader_parameter("rally_mask", Track.mask_texture())
 	_road_mat = _mat("road", {detail_tex = detail})
+	# Car, people and props first, then ground, then far mountains, so covered ground is never shaded.
+	_terrain_mat.render_priority = 10
 	var water_mat := _mat("water", {detail_tex = detail})
 	Weather.bind_panorama(water_mat)
+	water_mat.render_priority = 11
 	Weather.bind_panorama(_terrain_mat)
 	_build_patch()
 	_build_minmax()
@@ -77,6 +82,10 @@ func _ready() -> void:
 func _on_quality(q: int) -> void:
 	_flora.set_radius(Q[q].flora)
 	_roads.set_radius(Q[q].roads)
+	far_detail = [.6, .8, 1.0][q]
+	near_detail = [.7, 1.0, 1.0][q]
+	# The second cliff layer costs 6 ms on Intel UHD 620 and hardly shows from the track.
+	_terrain_mat.set_shader_parameter("fine", 1.0 if q == 2 else 0.0)
 	_last = Vector3.INF
 	_trees_at = Vector2.INF
 
@@ -191,7 +200,16 @@ func _update_terrain(eye: Vector3) -> void:
 	var boxes: Array[AABB] = []
 	rows.resize(SECTORS)
 	boxes.resize(SECTORS)
+	# Nearest patches first: the graphics chip then skips the costly sand shader wherever a dune hides the ground behind it.
+	var order := []
 	for k: Vector3i in want:
+		var size := World.CELL * pow(2.0, k.z) * PATCH
+		var corner := Vector2(k.x * size - World.HALF, k.y * size - World.HALF)
+		var at := Vector2(eye.x, eye.z)
+		order.append([at.distance_squared_to(at.clamp(corner, corner + Vector2(size, size))), k])
+	order.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for entry: Array in order:
+		var k: Vector3i = entry[1]
 		var step := World.CELL * pow(2.0, k.z)
 		var w := step * PATCH
 		var o := Vector2(k.x * w - World.HALF, k.y * w - World.HALF)
@@ -234,7 +252,7 @@ func _visit(level: int, x: int, z: int, eye: Vector3, want: Dictionary) -> void:
 	var mm := _minmax[l][(z >> up) * (64 >> l) + (x >> up)]
 	var lo := Vector3(x * s - World.HALF, mm.x, z * s - World.HALF)
 	var d := eye.distance_to(eye.clamp(lo, Vector3(lo.x + s, mm.y, lo.z + s)))
-	if (level > 0 or (level > -2 and World.FINE.encloses(Rect2(lo.x, lo.z, s, s)))) and d < s * Q[World.quality].split:
+	if (level > 0 or (level > -2 and World.FINE.encloses(Rect2(lo.x, lo.z, s, s)))) and d < s * Q[World.quality].split * (far_detail if level > 0 else near_detail):
 		for k in 4:
 			_visit(level - 1, x * 2 + (k & 1), z * 2 + (k >> 1), eye, want)
 	else:
@@ -245,6 +263,7 @@ func _add_horizon() -> void:
 	var f := FileAccess.get_file_as_bytes("res://world_data/horizon.bin")
 	var b := f.slice(4).decompress(f.decode_s32(0), FileAccess.COMPRESSION_DEFLATE)
 	var mat := _mat("horizon", {detail_tex = load("res://world_data/detail.png")})
+	mat.render_priority = 20
 	var o := 0
 	while o < b.size():                               # one piece per direction, so the mountains behind you are skipped
 		var n := b.decode_s32(o)
