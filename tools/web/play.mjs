@@ -1,0 +1,29 @@
+// Plays the browser build in a real Chrome with real key presses. Server on 8070. node tools/web/play.mjs [outdir]
+// Env: ARGS="&a=weather=rain"  SECS=40 (seconds of driving)  AUTOPILOT=1 (full lap)  CPU=1  HEADLESS=1
+import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(f => fs.existsSync(f));
+const out = process.argv[2] || 'build/webplay'; fs.mkdirSync(out, { recursive: true });
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sar-')), port = 9344, wait = ms => new Promise(r => setTimeout(r, ms));
+const p = spawn(exe, [`--user-data-dir=${dir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', '--window-size=1366,768', '--window-position=0,0', ...(process.env.HEADLESS ? ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : []), 'about:blank'], { stdio: 'ignore' });
+try {
+  let tab; for (let i = 0; i < 40 && !tab; i++) { await wait(500); try { tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page'); } catch {} }
+  const ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); let id = 0; const on = {}, log = [];
+  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) on[d.id]?.(d); else if (d.method === 'Runtime.consoleAPICalled') log.push(d.params.args.map(a => a.value).join(' ')); };
+  const cdp = (method, params = {}) => new Promise(r => { on[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
+  const js = async e => (await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result.result?.value;
+  const gd = code => js(`gd(${JSON.stringify(code)})`);
+  const shot = async n => { const s = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 85 }); fs.writeFileSync(path.join(out, n + '.jpg'), Buffer.from(s.result.data, 'base64')); };
+  const send = (type, code, key, vk) => cdp('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: vk });
+  const tap = async (code, key, vk, ms = 90) => { await send('rawKeyDown', code, key, vk); await wait(ms); await send('keyUp', code, key, vk); await wait(300); };
+  const frames = async s => js(`new Promise(d=>{const t=[];let l=performance.now(),e=l+${s * 1000};const f=n=>{t.push(n-l);l=n;if(n<e)requestAnimationFrame(f);else{t.shift();const q=[...t].sort((a,b)=>a-b),m=t.reduce((a,b)=>a+b,0);d((1000*t.length/m).toFixed(1)+' fps, median '+q[t.length>>1].toFixed(1)+' ms, p95 '+q[t.length*.95|0].toFixed(1)+', p99 '+q[t.length*.99|0].toFixed(1)+', worst '+q.at(-1).toFixed(0)+', over 100 ms: '+t.filter(x=>x>100).length)}};requestAnimationFrame(f)})`);
+  const car = async () => gd('var c=tree.get_first_node_in_group("vehicle")\nif c==null: return "no car"\nvar l=main.get_node("/root/Track").locate(c.global_position)\nreturn "s=%.0f lateral=%.1f speed=%.0f gear=%d" % [l.s,l.lateral,c.speed_kmh(),c.gear]');
+  await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Page.bringToFront'); await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const t0 = Date.now(); await cdp('Page.navigate', { url: `http://127.0.0.1:8070/index.html?a=perf${process.env.ARGS || ''}` });
+  while (!log.some(l => l.startsWith('PERF')) && Date.now() - t0 < 180000) await wait(300);
+  console.log('running after', ((Date.now() - t0) / 1000).toFixed(1), 's'); await wait(3000); await shot('1_menu'); console.log('menu', await frames(4));
+  await tap('Enter', 'Enter', 13); await wait(1500); await shot('2_after_enter'); await wait(9000); await shot('3_start'); console.log(await car());
+  if (process.env.AUTOPILOT) await gd('tree.get_first_node_in_group("vehicle").autopilot=true\nreturn 1'); else await send('rawKeyDown', 'KeyW', 'w', 87);
+  const secs = +process.env.SECS || 40; for (let i = 0; i < secs / 10; i++) { console.log('drive', await frames(10), '|', await car()); await shot('drive' + i); if (i < 3) await tap('KeyC', 'c', 67); }
+  if (!process.env.AUTOPILOT) await send('keyUp', 'KeyW', 'w', 87);
+  console.log(log.filter(l => l.startsWith('PERF')).slice(-2).join('\n')); console.log('errors:', [...new Set(log.filter(l => /error/i.test(l)))].slice(0, 12).join('\n') || 'none');
+} finally { spawn('taskkill', ['/F', '/T', '/PID', p.pid]); await wait(1500); try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} process.exit(0); }

@@ -13,3 +13,5 @@
 | 10 m wide piste, tightest bend 33 m radius | Narrow single track; wide highway | Room for mistakes, still needs braking |
 | Sun fixed at 15:45, late October | 10:00 as in the old game; noon; sunset | Low light makes dunes and mountains readable |
 | Town of Skardu, story, walking removed | Keep them | Smaller download, more speed |
+| Three teams by subject: ground, cars, event | One feature each in turn | They can work at the same time without touching each other's files |
+| Co-driver pace notes and a stage announcer as "voices" | Crowd noise only; recorded local voices (need your recordings) | Fits rally, useful while driving; can be switched off |
