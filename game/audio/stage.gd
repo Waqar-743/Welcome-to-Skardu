@@ -70,7 +70,7 @@ func _process(dt):
 			variant=i%3
 	var near=1.0-smoothstep(10,90,dist)
 	var gain={"theme":.75 if r.screen=="menu" else 0.0,"crowd":0,"cheer2":0,"cheer3":0,
-		"murmur":near*.58,"flags":near*.5,"river":.75*(1-smoothstep(130,280,absf(r.progress-468))),
+		"murmur":near*.58,"flags":near*.5,"river":.75*(1-smoothstep(150,300,absf(r.progress-545))),
 		"rain":Weather.wetness,"snow":Weather.snow*.76,"wind":minf(1,.18+speed*.028)}
 	gain[["crowd","cheer2","cheer3"][variant]]=near*minf(1,speed*.065)
 	for key in beds:

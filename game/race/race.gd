@@ -31,6 +31,7 @@ var penalty = 0
 var gate = 1
 var missed = false
 var off_course = false
+var in_river = false
 var outside = 0.0
 var wrong = false
 var reversing = 0.0
@@ -74,6 +75,13 @@ func _ready():
 	if not testing and cfg.load("user://rally.cfg")==OK:
 		for i in prefs.size():
 			prefs[i]=clampi(int(cfg.get_value("options",str(i),prefs[i])),0,OPTIONS[i].size()-1)
+	if not testing:
+		for i in vehicles.size():
+			if str(vehicles[i].id)==str(cfg.get_value("last","car","jeep")): index=i
+		if not "--weather" in " ".join(OS.get_cmdline_user_args()):
+			weather=clampi(int(cfg.get_value("last","weather",weather)),0,2)
+			if Weather.mode!=Weather.MODES[weather]: Weather.set_mode(Weather.MODES[weather])
+		if preview: preview.select(index)
 	apply()
 	read_best()
 	if capture=="settings":
@@ -84,9 +92,16 @@ func _ready():
 func apply():
 	if testing: return
 	if World.quality!=prefs[0]: World.apply_quality(prefs[0])
+	get_viewport().msaa_3d=Viewport.MSAA_2X if prefs[0]==2 else Viewport.MSAA_DISABLED
 	get_viewport().scaling_3d_scale=[.70,.85,1.0][prefs[1]]
 	AudioServer.set_bus_volume_db(0,linear_to_db(prefs[2]*.25))
+	remember()
+
+func remember():
+	if testing: return
 	var cfg=ConfigFile.new()
+	cfg.set_value("last","car",str(vehicles[index].id))
+	cfg.set_value("last","weather",weather)
 	for i in prefs.size(): cfg.set_value("options",str(i),prefs[i])
 	cfg.save("user://rally.cfg")
 
@@ -125,6 +140,7 @@ func switch(page):
 	get_tree().paused=screen=="pause" or (screen=="settings" and back!="menu")
 
 func start():
+	remember()
 	switch("loading")
 	if car:
 		car.free()
@@ -173,6 +189,7 @@ func retry():
 	wrong=false
 	missed=false
 	off_course=false
+	in_river=false
 	record=false
 	diff=0
 	ghost.hide()
@@ -193,6 +210,7 @@ func reset_car():
 	outside=0
 	missed=false
 	off_course=false
+	in_river=false
 	reversing=0.0
 	wrong=false
 	run.record(elapsed,progress,car.ghost_state())
@@ -205,7 +223,8 @@ func advance(s: float,lateral: float,dt: float):
 	var old=progress
 	var delta=wrapf(s-progress,-Track.length*.5,Track.length*.5)
 	progress+=delta
-	if abs(lateral)>Track.half_width+25: outside+=dt
+	in_river="wading" in car and car.wading
+	if in_river or abs(lateral)>Track.half_width+25: outside+=dt
 	else: outside=0
 	if outside>=4.999999:
 		missed=true
@@ -298,6 +317,12 @@ func _process(_dt):
 	if "shake_enabled" in camera: camera.shake_enabled=bool(prefs[4])
 	
 
+func _notification(what):
+	# A hidden or unfocused window stops the clock and the engine.
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not testing and not auto and screen in ["count","drive"]:
+		back=screen
+		switch("pause")
+
 func _input(e):
 	if (e is InputEventMouseMotion or e is InputEventMouseButton) and screen in hud.LAYOUT:
 		var pos=hud.get_global_transform_with_canvas().affine_inverse()*e.position
@@ -335,7 +360,8 @@ func handle(k):
 	var n=hud.LAYOUT[screen][2]
 	if k==KEY_DOWN or k==KEY_UP: row=posmod(row+(1 if k==KEY_DOWN else -1),n)
 	var d=-1 if k==KEY_LEFT else 1
-	var ok=k in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]
+	# The handbrake key may still be down at the finish, so it does not confirm there.
+	var ok=k in [KEY_ENTER,KEY_KP_ENTER] or (k==KEY_SPACE and screen!="result")
 	if not ok and k not in [KEY_LEFT,KEY_RIGHT]: return
 	match screen:
 		"menu":

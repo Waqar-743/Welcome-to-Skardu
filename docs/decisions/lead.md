@@ -20,3 +20,11 @@
 | Draw car and people first, near ground next, far mountains last | Engine default order | Hidden sand is never shaded; the picture is identical |
 | Prepare cockpit, bonnet and every plant behind the loading card | Shorter loading, with a freeze of over a second at the first trees | A freeze during a timed run is worse than waiting before it |
 | Codex 2 and 3 ran out of credits; the lead finished their last small points | Move their work to another account; wait for a refill | The rest was small, and moving accounts was not agreed |
+| The river bend runs along the edge of the bluff, with the shoulder cut down between 420 and 690 m | Leave the piste 110 m inland, where the river cannot be seen; move the river | The driver must see the water. The river itself stays where the map has it |
+| Driving into the Indus stops the car: it floats to the doors, R costs 5 s | Sink and restart the run; an invisible wall at the bank | Clear, forgiving, and nobody drives on water |
+| Gate, tents, parked vehicles, rocks and the crowd area are solid; people are never hit | Drive through them; people who can be knocked over | Believable, and no violence |
+| The game pauses when the window loses focus | Keep running in the background | The clock should not run while you are elsewhere |
+| After the finish the car brakes by itself and still follows the road | Lock the wheels; let the player drive on | Looks natural behind the result card |
+| Ghost is a clear pale teal shell | Dotted (dithered) shell; solid second car | The dots looked like picture noise |
+| Menu photo is a real picture from the game | The generated painting | The painting showed a car that is not in the game |
+| Last chosen car and weather are remembered | Always start with the jeep in clear weather | Fewer clicks for returning players |

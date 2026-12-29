@@ -38,9 +38,8 @@ base = base + dunes.astype(np.float32) * field
 flat = np.clip(1 - (slope - .12) / .15, 0, 1) * (water < .02)
 base = base + flat * (.16 * noise(11) + .30 * noise(34)) * (1 - field) * np.clip(1 - water * 9, 0, 1)      # the plain is never table flat
 # --- the piste
-CTRL = [(4270,-2690),(4110,-2670),(3970,-2585),(3830,-2560),(3700,-2650),(3640,-2790),(3700,-2960),(3790,-3110),(3720,-3290),(3710,-3480),(3870,-3640),(3850,-3830),(4000,-3990),(4110,-4170),(4260,-4270),
-        (4330,-4430),(4470,-4590),(4640,-4560),(4675,-4475),(4590,-4395),(4590,-4310),(4740,-4210),(4740,-4080),(4600,-3990),(4430,-3890),(4330,-3700),(4110,-3560),(3965,-3400),(4060,-3200),(4240,-3190),(4310,-3110),(4270,-3010),(4370,-2935),(4520,-2925),(4590,-2830),(4540,-2720),(4400,-2690)]
-ANCHOR = np.array([3830., -2560.])      # the river bend stays put while the loop is scaled to its length
+CTRL = [(4179,-2663),(4052,-2647),(3941,-2572),(3815,-2505),(3672,-2566),(3573,-2699),(3672,-2872),(3798,-2996),(3743,-3139),(3735,-3290),(3862,-3417),(3846,-3568),(3965,-3695),(4052,-3838),(4171,-3917),(4227,-4044),(4338,-4171),(4473,-4147),(4501,-4080),(4433,-4016),(4433,-3949),(4552,-3869),(4552,-3766),(4441,-3695),(4306,-3616),(4227,-3465),(4052,-3354),(3937,-3227),(4013,-3068),(4155,-3060),(4211,-2996),(4179,-2917),(4259,-2858),(4378,-2850),(4433,-2774),(4393,-2687),(4282,-2663)]   # world metres
+ANCHOR = np.array([3672., -2566.])      # the cliff-top bend above the Indus stays put while the loop is scaled to its length
 def curve(scale):
     c = np.array(CTRL, float); c = ANCHOR + (c - ANCHOR) * scale; c = np.vstack([c, c[:1]])
     t, _ = splprep(c.T, s=0, per=True); q = np.array(splev(np.linspace(0, 1, 40001), t)).T; l = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]; return q, l
@@ -73,6 +72,9 @@ road = hp - bk * np.clip(lat, -9, 9)
 berm = (.22 + .75 * out) * np.exp(-((al - HALF_W - 2.2) / 1.7) ** 2)                                                        # sand thrown out by earlier cars
 rut = -.10 * np.exp(-((al - 1.0) / .8) ** 2)
 t = np.clip((al - HALF_W - 1.0) / 15, 0, 1); t = t * t * (3 - 2 * t); h = np.where(hit, (road + berm + rut) * (1 - t) + base * t, base)
+# Cliff-top road: beyond the left shoulder the ground may not rise above a line down towards the river, so the water shows
+cliff = np.interp(who / 4 * STEP, [415, 455, 640, 690], [0, 1, 1, 0]); left = np.where(sg < 0, dist, 0); limit = hp - .30 * np.maximum(left - 8.5, 0)
+cut = nd.gaussian_filter(np.where((left > 8.5) & (left < 90) & hit, np.minimum(0, limit - h) * cliff, 0) * np.clip((90 - left) / 25, 0, 1), 1.2); h = h + cut
 plaza = np.exp(-(((gx - P[0, 0] + 10) / 95) ** 2 + ((gz - P[0, 1] + 42) / 34) ** 2) ** 3); h = h * (1 - plaza * t) + (hp[0, 0] * 0 + prof[0]) * plaza * t        # level ground for the paddock and crowd
 h = (tri * (1 - k) + h * k).astype(np.float32)
 (W / "rally_height.bin").write_bytes(zlib.compress(h.tobytes(), 9))

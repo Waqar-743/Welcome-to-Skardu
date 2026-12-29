@@ -46,6 +46,24 @@ b{font-weight:600;color:#ffd890}
   P.disable = function (c) { if (c === SCISSOR) this.scissorOn = false; off.call(this, c); };
   P.getParameter = function (c) { return c === SCISSOR ? !!this.scissorOn : ask.call(this, c); };
 }
+// Everything the game plays goes through a filter against a standing offset (clicks on pause) and a limiter against clipping.
+// A hidden tab is silent.
+{
+  const C = AudioNode.prototype.connect, all = new Set();
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (!(to instanceof AudioDestinationNode)) return C.call(this, to, ...rest);
+    const x = to.context;
+    if (!x.gameBus) {
+      const high = x.gameBus = x.createBiquadFilter(), lim = x.createDynamicsCompressor(), out = x.createGain();
+      high.type = 'highpass'; high.frequency.value = 18;
+      lim.threshold.value = -8; lim.knee.value = 4; lim.ratio.value = 20; lim.attack.value = .003; lim.release.value = .16;
+      out.gain.value = .66;   // the limiter adds make-up gain of its own
+      C.call(high, lim); C.call(lim, out); C.call(out, to); all.add(x);
+    }
+    C.call(this, x.gameBus); return to;
+  };
+  document.addEventListener('visibilitychange', () => all.forEach(x => document.hidden ? x.suspend() : x.resume()));
+}
 const cfg = $GODOT_CONFIG, dev = new URLSearchParams(location.search).getAll('a'), el = id => document.getElementById(id);
 const fail = t => { el('msg').textContent = t; el('msg').className = 'bad'; };
 const phone = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches;

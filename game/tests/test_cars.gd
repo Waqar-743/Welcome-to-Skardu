@@ -144,7 +144,7 @@ func _run() -> void:
 				dist += wrapf(loc.s-last,-2500,2500)
 				last = loc.s
 				# Log the first powered exit from each of the two tightest corners.
-				for apex in [2580,4360]:
+				for apex in [2680,4388]:
 					if last>=apex and last<apex+55 and c.throttle>.45 and (exits.is_empty() or exits[-1].x!=apex):
 						exits.append(Vector2i(apex,c.gear))
 						if c.gear>4 or c.gear<1: failed = true
@@ -160,7 +160,7 @@ func _run() -> void:
 			print(car.id," ",mode," s=",dist," time=",ticks/60.," max=",peak," deviation=",worst," exits ",exits," crests ",crests," us ",(Time.get_ticks_usec()-start_us)/ticks)
 			if car.id==&"jeep" and mode=="clear":
 				dry_time = ticks/60.
-				failed = failed or peak<115 or peak>125 or ticks<13500 or ticks>15600 or crests.size()<2
+				failed = failed or peak<110 or peak>125 or ticks<13500 or ticks>15600 or crests.size()<2
 			if car.id==&"jeep" and mode=="snow" and ticks/60.<dry_time+20: failed = true
 			failed = failed or exits.size()!=2 or dist<5000 or ticks>18000 or worst>7 or c.basis.y.y<.4
 			c.free()

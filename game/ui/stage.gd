@@ -109,6 +109,7 @@ func _draw():
 		box(1029,674,203,6,Color("445962"))
 		box(1029,674,203*clampf(r.car.rpm/r.car.redline,0,1),6,SUN)
 		var warning=("Off course    Press R  (+5 s)" if r.off_course else "Missed gate    Press R  (+5 s)") if r.missed else ("WRONG WAY" if r.wrong else ("RETURN TO COURSE" if r.outside>0 else ""))
+		if r.in_river: warning="In the river    Press R  (+5 s)"
 		if warning:
 			box(958,28,292,50)
 			label(975,61,warning,20,SUN)
@@ -116,8 +117,8 @@ func _draw():
 			box(958,28,292,50)
 			label(975,61,"CP %02d    "%(r.gate-1)+stamp(r.run.splits[-1]),22)
 		if page=="count" or r.elapsed<.65:
-			box(575,70,130,90)
-			label(601 if page=="drive" else 622,139,"GO" if page=="drive" else str(ceili(r.countdown)),60,SUN)
+			box(575,166,130,90)
+			label(601 if page=="drive" else 622,235,"GO" if page=="drive" else str(ceili(r.countdown)),60,SUN)
 	elif page!="sweep":
 		if page=="menu" and r.preview and r.row in [1,2]:
 			if r.row==1: vehicle_card()
@@ -139,7 +140,7 @@ func _draw():
 			item(3,"Settings","","settings")
 			label(76,552,r.vehicles[r.index].get("description",""),15,MUTED)
 			label(76,582,"WASD   Drive      SPACE   Handbrake",18)
-			label(76,611,"C   Camera      M   Gearbox      Q / E   Shift",17)
+			label(76,611,"C  Camera     M  Gearbox     Q/E  Shift     H  Horn",17)
 		elif page=="settings":
 			for i in 8:
 				item(i,["Quality","Resolution","Volume","Speed","Camera shake","Ghost","FPS","Voices"][i],r.OPTIONS[i][r.prefs[i]],["","","volume","","camera","ghost","",""][i])

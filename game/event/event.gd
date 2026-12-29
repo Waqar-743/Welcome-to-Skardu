@@ -94,6 +94,8 @@ func park():
 				var seat=t.translated_local(Vector3(.41*i,1.998,.20))
 				rows.append([seat,15 if i==1 else 17,-1.0,true])
 		parked.append([t,Vector2(1.45,3)])
+		var hull=load("res://vehicles/"+("pickup" if j==1 else "jeep")+"_lod.res").get_aabb()
+		solid(t,hull.get_center(),hull.size)
 	for key in poses:
 		var mat=ShaderMaterial.new()
 		mat.shader=load("res://vehicles/finish.gdshader")
@@ -115,6 +117,8 @@ func park():
 			if not truck: t=t.rotated_local(Vector3.BACK,.145)
 			mm.set_instance_transform(i,t)
 			mm.set_instance_custom_data(i,Color(float(truck),0,0))
+			var hull=load("res://event/"+key+".res").get_aabb()
+			solid(t,hull.get_center(),hull.size)
 			parked.append([t,Vector2(2,5) if truck else Vector2(.5,1.6)])
 
 func weather(mode):
@@ -130,6 +134,7 @@ func cluster(g):
 	var s=GROUPS[g][0]
 	var side=GROUPS[g][1]
 	var n=GROUPS[g][2]
+	solid(Track.pose_at(s,15*side),UP*.4,Vector3(6.9,3,17.5)) # fence and everyone behind it
 	for j in range(-8,9,4):
 		var a=Track.pose_at(s+j,11.6*side).origin
 		beam(a,a+UP*1.23,.025,BAMBOO)

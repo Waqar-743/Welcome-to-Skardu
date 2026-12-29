@@ -9,6 +9,20 @@ const BLACK=Color(.045,.058,.065)
 const UP=Vector3.UP
 var batch=SurfaceTool.new()
 var tris=0
+var body
+
+## An unseen box that stops cars. Centre and size are in the frame of t.
+func solid(t,centre,size):
+	if not body:
+		body=StaticBody3D.new()
+		body.collision_layer=2
+		body.collision_mask=0
+		add_child(body)
+	var c=CollisionShape3D.new()
+	c.shape=BoxShape3D.new()
+	c.shape.size=size
+	body.add_child(c)
+	c.transform=Transform3D(t.basis.orthonormalized(),t*centre)
 
 func quad(a,b,c,d,color,kind=0,u=0.0,v=1.0):
 	var normal=(b-a).cross(c-a).normalized()
@@ -71,6 +85,9 @@ func gate():
 	var a=Track.pose_at(0,-10).origin
 	var b=Track.pose_at(0,10).origin
 	for foot in [a,b]:
+		var frame=Transform3D(t.basis,foot)
+		solid(frame,Vector3(0,3,0),Vector3(.3,7,1.1))
+		for k in [-1,1]: solid(frame,Vector3(0,.2,k*3.7),Vector3(.9,.8,1))
 		for k in [-1,1]:
 			var p=foot+z*k*.48
 			tube(ground(p)-UP*.08,p+UP*7.1,.055,STEEL)
@@ -93,11 +110,11 @@ func gate():
 	for i in 3:
 		var offset=UP*4.84+z*.55
 		banner(a.lerp(b,i/3.)+offset,a.lerp(b,(i+1)/3.)+offset,1.96,[3,1,4][i],.19)
-	var middle=(a+b)*.5+UP*3.74+z*.59
+	var middle=(a+b)*.5+UP*4.12+z*.59
 	for k in [-1,1]:
-		var p=middle+x*1.83*k
-		beam(p,p+UP*1.43,.032,BLACK)
-	panel(middle-x*1.83,middle+x*1.83,.94,BLACK,22)
+		var p=middle+x*1.2*k
+		beam(p,p+UP*1.0,.032,BLACK)
+	panel(middle-x*1.2,middle+x*1.2,.62,BLACK,22)
 
 func flag(t,h,side,kind):
 	var a=t.origin
@@ -118,8 +135,14 @@ func tent(t,style):
 	var x=t.basis.x
 	var z=t.basis.z
 	var up=t.basis.y
+	solid(t,Vector3(0,.5,2),Vector3(4.3,1.1,1))
+	solid(t,Vector3(0,1.2,-3),Vector3(8,2.6,.2))
+	solid(t,Vector3(2.85,.3,.96),Vector3(.9,.8,2.2))
+	solid(t,Vector3(-3.15,.5,.56),Vector3(.8,1,1.6))
+	solid(t,Vector3(5.4,.4,1),Vector3(1.2,.9,.8))
 	for side in [-1,1]:
 		for end in [-1,1]:
+			solid(t,Vector3(side*4,1.3,end*3),Vector3(.12,3,.12))
 			var p=t*Vector3(side*4,0,end*3)
 			tube(ground(p)-UP*.08,p+up*2.86,.038,BAMBOO)
 			beam(p+up*2.77,ground(p+x*side*.85+z*end*.85),.012,WHITE)

@@ -12,11 +12,12 @@ Double-click **`Play Sarfaranga Rally.bat`**. It starts a small local server and
 | C | Camera: chase, far, driver's seat, bonnet |
 | X | Look back |
 | M, then Q / E | Automatic or manual gears, shift down / up |
+| H | Horn |
 | R | Back to the track (+5 s) |
 | Backspace | Restart the run |
 | Esc | Pause |
 
-Menus also work with the mouse. If it runs slowly, use Settings: a lower render scale helps first. Best times and ghosts are stored in the browser, one for each car and weather.
+Menus also work with the mouse. The game pauses when its window loses focus. If it runs slowly, use Settings: Quality Low helps most. Best times and ghosts are stored in the browser, one for each car and weather.
 
 ## Work on it
 - Godot 4.8 (GL Compatibility), project in `game/`. Contracts and folder ownership: `docs/ARCHITECTURE.md`. Decisions: `docs/decisions/`. Sources and licences: `docs/CREDITS.md`.

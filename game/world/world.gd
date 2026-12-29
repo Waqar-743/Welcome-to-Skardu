@@ -25,6 +25,7 @@ var time_of_day := DAY          ## hours 0..24, advanced by the sky
 var day_length_minutes := 0.0  ## real minutes per game day; 0 freezes time
 var quality := 1                ## 0 low, 1 medium, 2 high
 var focus: Node3D
+var water_level := {}             ## 32 m cells, filled by WorldView
 var focus_pending := true         ## WorldView clears this and emits focus_ready once the ground is solid
 
 var _height_tex: ImageTexture
@@ -106,6 +107,11 @@ func surface_at(x: float, z: float) -> StringName:
 
 func is_water(x: float, z: float) -> bool:
 	return surface_at(x, z) == &"water"
+
+
+## Height of the river or lake surface near here, or a very low number on dry land.
+func water_y(x: float, z: float) -> float:
+	return water_level.get(Vector2i(floori(x / 32.0), floori(z / 32.0)), -1000.0)
 
 
 func in_bounds(x: float, z: float, margin := 150.0) -> bool:

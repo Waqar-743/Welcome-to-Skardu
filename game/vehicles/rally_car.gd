@@ -31,6 +31,7 @@ var spin := 0.
 var sand := 0.
 var s := 0.
 var hand := false
+var wading := false
 var clutch := 0.
 var shift_timer := 0.
 var air := 0.
@@ -137,7 +138,8 @@ func ground_grip() -> float:
 func drive(v: float,dt: float) -> float:
 	var input := Vector3(Input.get_axis("steer_left","steer_right"),Input.get_action_strength("accelerate"),Input.get_action_strength("brake"))
 	if autopilot: input = pilot(v)
-	hand = not controls_enabled or (not autopilot and Input.is_action_pressed("handbrake"))
+	if not controls_enabled: input = Vector3(pilot(v).x,0,.8) if v>1.5 else Vector3.BACK
+	hand = (not controls_enabled and v<1.5) or (not autopilot and Input.is_action_pressed("handbrake"))
 	if not autopilot and Input.is_action_just_pressed("toggle_gearbox"): manual = not manual
 	shift_timer = maxf(0,shift_timer-dt)
 	if manual and not autopilot:
@@ -180,6 +182,13 @@ func _physics_process(dt: float) -> void:
 	steer_angle = .56/(1+.052*absf(v))
 	var force := drive(v,dt)
 	var speed := linear_velocity.length()
+	var river := World.water_y(global_position.x,global_position.z)
+	wading = World.is_water(global_position.x,global_position.z) and global_position.y<maxf(river,World.height_at(global_position.x,global_position.z))+1.2
+	if wading:
+		# The river takes hold of the car and stops it within a few lengths.
+		force *= .25
+		apply_central_force(-linear_velocity*mass*1.9)
+		apply_torque((b.y.cross(Vector3.UP)*22.-angular_velocity*7.)*mass)
 	if (linear_velocity-previous_speed).length()>3.5: hit.emit((linear_velocity-previous_speed).length())
 	previous_speed = linear_velocity
 	sand = Track.sand_at(s)
@@ -193,8 +202,11 @@ func _physics_process(dt: float) -> void:
 	var normals := PackedVector3Array()
 	for i in 4:
 		var p := global_transform*wheels[i]
-		travel[i] = clampf(World.height_at(p.x,p.z)-p.y,-.25,.32)
-		normals.append(World.normal_at(p.x,p.z))
+		var ground := World.height_at(p.x,p.z)
+		# In the river the car floats with the water up to its doors instead of vanishing.
+		var afloat := wading and river-.75>ground
+		travel[i] = clampf((river-.75 if afloat else ground)-p.y,-.25,.32)
+		normals.append(Vector3.UP if afloat else World.normal_at(p.x,p.z))
 	for i in 4:
 		if travel[i]<=-.25: continue
 		var arm := b*wheels[i]
@@ -221,7 +233,7 @@ func _physics_process(dt: float) -> void:
 		wheel_speed[i] = 0. if locked else tread
 		var ratio := (wheel_speed[i]-along)/ref
 		var tyre := Vector2(ratio*9.,-angle*(2. if locked else (10. if i<2 else 12.)))*load
-		skid = maxf(skid,tyre.length()/maxf(1.,cap)-.8)
+		skid = maxf(skid,maxf(smoothstep(.10,.42,absf(angle)),smoothstep(.10,.60,absf(ratio)))*smoothstep(1.,5.,speed))
 		# Rounded friction peak, then progressive sliding on loose material.
 		var use := tyre.length()/maxf(cap,1.)
 		var slide := smoothstep(.11,.45,absf(angle))

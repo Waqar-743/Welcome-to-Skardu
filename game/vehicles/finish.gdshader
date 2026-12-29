@@ -10,6 +10,7 @@ uniform float rake = .135;
 varying float moving;
 varying float mirror;
 varying float upward;
+varying float bonnet;
 uniform vec4 instruments;
 uniform float sweep;
 uniform bool sloped;
@@ -19,6 +20,7 @@ void vertex(){
 	moving=step(1.5,UV.x);
 	mirror=step(7.5,UV.x);
 	upward=max(0.,NORMAL.y);
+	bonnet=rubber?0.:smoothstep(.55,.85,NORMAL.y)*(1.-smoothstep(-.8,-.72,VERTEX.z))*smoothstep(.75,.85,VERTEX.y);
 	if(UV.x>1.5){
 		float tag=round(UV.x);
 		vec2 pivot=vec2(.39,1.08);
@@ -56,13 +58,25 @@ void fragment(){
 	// Powder caught in panel edges and scratches.
 	float edge_wear=smoothstep(.74,.86,abs(local.x))*smoothstep(.87,.975,grain_value);
 	ALBEDO+=vec3(.066,.055,.038)*edge_wear*(1.-label)*(.16+.84*mud);
+	// Pressed ribs, shut lines and settled dust give the bonnet a shape from the driver's side.
+	if(bonnet>.01){
+		float x=abs(local.x);
+		float rib=(x-.27)/.045;
+		float press=exp(-rib*rib);
+		NORMAL=normalize(NORMAL+(VIEW_MATRIX*MODEL_MATRIX*vec4(sign(local.x)*rib*press*.55,0.,0.,0.)).xyz*bonnet);
+		float line=1.-smoothstep(.004,.004+max(.003,1.5*fwidth(x)),abs(x-.565));
+		float film=.30+.55*smoothstep(.60,.95,1.6-1.05*grain_value);
+		ALBEDO=mix(ALBEDO,ALBEDO*(.60-.12*press)*(1.-.75*line)+vec3(.045,.036,.026),bonnet);
+		ALBEDO=mix(ALBEDO,vec3(.40,.32,.235),bonnet*.42*film);
+		dirt=mix(dirt,.62+.38*film,bonnet);
+	}
 	ROUGHNESS=.39+.54*dirt+.23*moving;
 	SPECULAR=mix(.29,.053,moving);
 	if(rubber) ALBEDO+=vec3(.034,.029,.026);
 	vec3 r=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
 	float fresnel=pow(1.-clamp(dot(VIEW,NORMAL),0.,1.),3.);
 	EMISSION=panorama(r,ROUGHNESS)*(.075+.29*fresnel)*(1.-dirt)*(1.-label);
-	EMISSION+=paint*(.14+.56*moving+.32*label);
+	EMISSION+=paint*(.14*(1.-.7*bonnet)+.56*moving+.32*label);
 	if(mirror>.5){
 		// In a planar mirror the stationary world turns with the car.
 		vec3 back=mat3(MODEL_MATRIX)*vec3(.475,-.335,.92);

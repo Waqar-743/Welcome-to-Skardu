@@ -1,5 +1,6 @@
 class_name CarCamera extends Camera3D
 
+const BONNET := Vector3(0,.99,-.82)
 var target: Node3D
 var mode := 0
 var heading := Vector3.ZERO
@@ -41,8 +42,8 @@ func _process(dt: float) -> void:
 		if target.model.cabin.mesh!=dashboard: target.model.cabin.mesh=dashboard
 	fov = (75 if mode==2 else 62)+minf(10,v*.32)
 	if mode>=2 and not back:
-		global_transform = t.translated_local(Vector3(.39,.844,.355) if mode==2 else Vector3(0,.799,-.933))
-		rotate_object_local(Vector3.RIGHT,-.22 if mode==2 else -.06)
+		global_transform = t.translated_local(Vector3(.39,.844,.355) if mode==2 else BONNET)
+		rotate_object_local(Vector3.RIGHT,-.22 if mode==2 else -.105)
 		return
 	var dir := t.basis.z
 	dir.y = 0
@@ -58,5 +59,6 @@ func _process(dt: float) -> void:
 	for f: float in [.4,.7,1.]:
 		var point := p.lerp(wanted,f)
 		wanted.y += maxf(0,World.height_at(point.x,point.z)+.48-point.y)/f
+	wanted.y = maxf(wanted.y,World.water_y(wanted.x,wanted.z)+.9)
 	global_position = wanted
 	look_at(p-d*3.7+Vector3.UP*.31)

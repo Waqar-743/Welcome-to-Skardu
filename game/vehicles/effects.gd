@@ -50,11 +50,12 @@ func _process(dt: float) -> void:
 	elapsed += dt
 	aerosol.set_shader_parameter("clock",elapsed)
 	aerosol.set_shader_parameter("rain",Weather.wetness)
-	aerosol.set_shader_parameter("powder",Vector3(.785,.667,.525) if Weather.mode==&"clear" else (Vector3(.799,.796,.785) if Weather.snow>0 else Vector3(.64,.694,.734)))
+	var spray: bool = not ghost and car.wading
+	aerosol.set_shader_parameter("powder",Vector3(.86,.91,.93) if spray else (Vector3(.785,.667,.525) if Weather.mode==&"clear" else (Vector3(.799,.796,.785) if Weather.snow>0 else Vector3(.64,.694,.734))))
 	var movement: Vector3 = car.global_position-last_pose
 	var speed: float = movement.length()/maxf(dt,.001)*3.6 if ghost else car.speed_kmh()
 	var slide: float = absf(car.basis.x.dot(movement.normalized())) if ghost else car.slip
-	var grounded: bool = car.position.y-World.height_at(car.position.x,car.position.z)<.93 if ghost else car.on_ground
+	var grounded: bool = car.position.y-World.height_at(car.position.x,car.position.z)<.93 if ghost else car.on_ground and not car.wading
 	var teleport := movement.length_squared()>64.
 	last_pose = car.global_position
 	var intensity := minf(speed/76.,1.)*(.82+slide*.64)
@@ -71,11 +72,11 @@ func _process(dt: float) -> void:
 		var side := i*2-1
 		var rear := Vector3(side*car.model.width,-.64,car.model.axle)
 		var at: Vector3 = car.global_transform*rear
-		at.y = World.height_at(at.x,at.z)+.043
+		at.y = (World.water_y(at.x,at.z) if spray else World.height_at(at.x,at.z))+.043
 		var distance := previous[i].distance_to(at)
 		if distance>.48 or warm>0:
 			var steps := clampi(ceili(distance/.64),1,9) if distance<8 else 1
-			if warm>0 or (grounded and speed>6):
+			if warm>0 or ((grounded or spray) and speed>6):
 				for j in steps:
 					var f := float(j+1)/steps
 					var point := previous[i].lerp(at,f)

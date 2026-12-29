@@ -3,6 +3,7 @@ extends Node3D
 var wheels := MultiMesh.new()
 var shell := MeshInstance3D.new()
 var ghost_materials: Array[ShaderMaterial] = []
+var ghost_masks: Array[ShaderMaterial] = []
 var paint: Material
 var driver: MeshInstance3D
 var cabin: MeshInstance3D
@@ -41,7 +42,13 @@ func build(id: StringName, ghost := false) -> void:
 				mat=mat.duplicate()
 				mat.set_shader_parameter("tyre",true)
 			ghost_materials.append(mat)
-			node.material_override = mat
+			mat.render_priority = 13
+			var mask := ShaderMaterial.new()
+			mask.shader = preload("res://vehicles/ghost_mask.gdshader")
+			mask.render_priority = 12
+			mask.next_pass = mat
+			ghost_masks.append(mask)
+			node.material_override = mask
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:
 		paint = finish(preload("res://vehicles/finish.gdshader"))
@@ -74,7 +81,7 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array) -> void:
 			b=b.scaled(Vector3.ONE*1.106)
 			p.y+=.041
 		wheels.set_instance_transform(i,Transform3D(b,p))
-	for mat in ghost_materials:
+	for mat in ghost_materials+ghost_masks:
 		if is_inside_tree():mat.set_shader_parameter("centre",global_position)
 	if paint:
 		var car = get_parent()

@@ -27,6 +27,7 @@ var _warm_frames := 0
 var _ground: Dictionary = {}
 var _meshes: Array = []
 var _trunk := CylinderShape3D.new()
+var _stones := {}
 var _trees: Array[MultiMeshInstance3D] = []        ## detailed trees around the player; the tiles hold flat far copies
 var _trees_at := Vector2.INF
 var _contact := preload("res://world/contact.gd").new()
@@ -324,7 +325,10 @@ func _solid(faces: PackedVector3Array) -> ConcavePolygonShape3D:
 func _add_water(mat: Material) -> void:
 	var file := TileFile.new("water")
 	for k: Vector2i in file.index:
-		add_child(_attach_mesh(k, [_to_mesh(_arrays(file.read(k), false)), null], mat))
+		var mesh := _to_mesh(_arrays(file.read(k), false))
+		for v: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			World.water_level[Vector2i(floori(v.x / 32.0), floori(v.z / 32.0))] = v.y
+		add_child(_attach_mesh(k, [mesh, null], mat))
 
 
 func _build_road(_k: Vector2i, b: PackedByteArray) -> Array:
@@ -410,6 +414,10 @@ func _attach_flora(k: Vector2i, built: Array) -> Node:
 		root.add_child(i)
 	var body := _body(2)
 	root.add_child(body)
+	var stones := PackedFloat32Array()
+	stones.append_array(built[3])
+	stones.append_array(built[4])
+	root.set_meta("stones", [stones, built[3].size()])
 	root.set_meta("trunks", trunks)
 	root.set_meta("ends", ends)
 	root.set_meta("body", body)
@@ -417,6 +425,22 @@ func _attach_flora(k: Vector2i, built: Array) -> Node:
 	root.set_meta("pebbles", true)
 	root.set_meta("center", (Vector2(k) + Vector2(0.5, 0.5)) * 256.0 - Vector2.ONE * World.HALF)
 	return root
+
+
+## Rocks a wheel cannot roll over stop the car. Smaller ones stay scenery.
+func _add_stone(rid: RID, kind: int, t: Transform3D) -> void:
+	var box: AABB = (_meshes[kind][1] as Mesh).get_aabb()
+	var size := box.size * t.basis.get_scale()
+	if size.y < 0.42:
+		return
+	var i := clampi(roundi((size.x + size.z) * 0.25 / 0.2), 2, 12)
+	if not _stones.has(i):
+		_stones[i] = SphereShape3D.new()
+		_stones[i].radius = i * 0.2
+	var p := t * box.get_center()
+	# The top reaches the chassis, which rides 0.37 m above the ground.
+	p.y = maxf(p.y + size.y * 0.42, World.height_at(p.x, p.z) + 0.56) - i * 0.2
+	PhysicsServer3D.body_add_shape(rid, _stones[i].get_rid(), Transform3D(Basis(), p))
 
 
 func _update_flora_lod(p: Vector2) -> void:
@@ -441,6 +465,10 @@ func _update_flora_lod(p: Vector2) -> void:
 			var b: PackedFloat32Array = root.get_meta("trunks")
 			for i in range(0, b.size(), 16):
 				PhysicsServer3D.body_add_shape(rid, _trunk.get_rid(), Transform3D(Basis(), Vector3(b[i + 3], b[i + 7] + 2.0, b[i + 11])))
+			var pack: Array = root.get_meta("stones")
+			b = pack[0]
+			for i in range(0, b.size(), 16):
+				_add_stone(rid, 3 if i < pack[1] else 4, Transform3D(Basis(Vector3(b[i], b[i + 4], b[i + 8]), Vector3(b[i + 1], b[i + 5], b[i + 9]), Vector3(b[i + 2], b[i + 6], b[i + 10])), Vector3(b[i + 3], b[i + 7], b[i + 11])))
 
 
 	if p.distance_squared_to(_trees_at) > 100.0:
@@ -492,7 +520,11 @@ func _scatter() -> void:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_custom_data = kind == 0
-			mm.mesh = shrub if kind == 0 else _meshes[3 + rng.randi_range(0,1)][0]
+			var stone := 0 if kind == 0 else 3 + rng.randi_range(0,1)
+			mm.mesh = shrub if kind == 0 else _meshes[stone][0]
+			var body := _body(2) if kind == 1 else null
+			if body:
+				add_child(body)
 			var instances: Array[Transform3D] = []
 			var cards: Array[Color] = []
 			if kind == 0:
@@ -529,6 +561,8 @@ func _scatter() -> void:
 			mm.instance_count = instances.size()
 			for i in instances.size():
 				mm.set_instance_transform(i,instances[i])
+				if body:
+					_add_stone(body.get_rid(), stone, instances[i])
 				if kind == 0:
 					mm.set_instance_custom_data(i,cards[i])
 			var batch := MultiMeshInstance3D.new()

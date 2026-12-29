@@ -1,15 +1,15 @@
 shader_type spatial;
-render_mode unshaded, cull_back;
+render_mode unshaded, cull_back, blend_mix, depth_draw_never, fog_disabled;
 uniform bool tyre;
 uniform vec3 centre;
 varying float fade;
 void vertex(){
 	fade=smoothstep(2.8,6.,distance(CAMERA_POSITION_WORLD,centre));
+	if(fade<=0.) VERTEX=vec3(0.);
 }
 void fragment(){
-	// Opaque coverage samples keep the depth test and avoid transparency sorting.
 	float rim=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),2.);
-	float coverage=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711056,.00583715))));
-	if(coverage>=fade*((tyre?.19:.055)+.81*rim)) discard;
-	ALBEDO=mix(tyre?vec3(.49,.55,.57):vec3(.78,.86,.88),vec3(.97,.99,1.),rim);
+	vec3 up=(INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz;
+	ALBEDO=mix(tyre?vec3(.12,.30,.33):vec3(.24,.56,.60)*(.78+.32*up.y),vec3(.86,1.,1.),rim);
+	ALPHA=fade*((tyre?.46:.34)+.52*rim);
 }

@@ -10,7 +10,7 @@ func snap(label: String,car) -> void:
 	var relative: Vector3 = car.get_global_transform_interpolated().affine_inverse()*root.get_camera_3d().position
 	print(label," km/h ",car.speed_kmh()," relative ",relative)
 	if label.begins_with("eye") or label.begins_with("bonnet"):
-		var expected := Vector3(.39,.844,.355) if label.begins_with("eye") else Vector3(0,.799,-.933)
+		var expected := Vector3(.39,.844,.355) if label.begins_with("eye") else Vector3(0,.99,-.82)
 		if relative.distance_to(expected)>.01 or absf(car.speed_kmh()-100.)>2.:
 			push_error("Moving camera outside tolerance")
 			failed=true
