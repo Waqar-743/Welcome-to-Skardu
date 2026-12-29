@@ -18,7 +18,7 @@ def sheet(filename,files,w,h,cols):
     out.save(shots/filename,quality=92)
 names=['jeep','wagon','pickup','compact']
 def still(name,j):return shots/f"{name}{j}.jpg"
-sheet("refs.jpg",sorted(photos.glob("*.jpg")),320,192,4)
+if list(photos.glob("*.jpg")): sheet("refs.jpg",sorted(photos.glob("*.jpg")),320,192,4)
 sheet("cars.jpg",[still(name,j) for name in names for j in [1,5,2]],542,305,3)
 sheet("cabs.jpg",[still("jeep",j) for j in [0,3,4]],832,468,1)
 sheet("motion.jpg",[shots/f"{name}.jpg" for name in ['dust','slide','rain','snow','chase','ghost']],694,390,2)

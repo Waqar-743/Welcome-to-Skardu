@@ -72,19 +72,19 @@ for d in [-1,1]:
         angle=.024+i*.126
         # Roll each cross-section from the back of the hand around the outside.
         rings=[]
-        for t,r in [(-.85,.012),(-.36,.012),(0,.011),(.52,.011),(1.09,.011),
+        for t,rr in [(-.85,.012),(-.36,.012),(0,.011),(.52,.011),(1.09,.011),
                     (1.61,.011),(2.17,.010),(2.82,.010),(3.4,.009),(3.57,.005)]:
-            rings.append([(.39+d*((.18+(.034+r*cos(u))*sin(t))*cos(angle)-r*sin(u)*sin(angle)),
-                1.08+(.18+(.034+r*cos(u))*sin(t))*sin(angle)+r*sin(u)*cos(angle),
-                -.112+(.038+r*cos(u))*cos(t)) for u in [k*tau/8 for k in range(8)]])
+            rings.append([(.39+d*((.18+(.034+rr*cos(u))*sin(t))*cos(angle)-rr*sin(u)*sin(angle)),
+                1.08+(.18+(.034+rr*cos(u))*sin(t))*sin(angle)+rr*sin(u)*cos(angle),
+                -.112+(.038+rr*cos(u))*cos(t)) for u in [k*tau/8 for k in range(8)]])
         loft(leather,rings)
     tube(leather,(x-d*.008,1.101,-.063),(x-d*.045,1.131,-.086),.022,10,.014)
     tube(leather,(x-d*.045,1.131,-.086),(x-d*.042,1.146,-.111),.014,10,.012)
     ball(leather,x-d*.042,1.146,-.111,.012,.012,.012,8)
     tube(leather,(x,1.096,-.066),(x+d*.026,1.057,-.01),.032,12,.039)
     tube("292827",(x+d*.013,1.076,-.039),(x+d*.026,1.056,-.011),.041,12,.044)
-    loft("696459",[[(x+d*(.023+.063*t)+r*cos(i*tau/12),1.061-.107*t+r*sin(i*tau/12),-.016+t*.212) for i in range(12)]
-        for t,r in [(0,.042),(.09,.056),(.14,.051),(.22,.058),(.51,.061),(.57,.056),(.68,.066),(1,.068)]])
+    loft("696459",[[(x+d*(.023+.063*t)+rr*cos(i*tau/12),1.061-.107*t+rr*sin(i*tau/12),-.016+t*.212) for i in range(12)]
+        for t,rr in [(0,.042),(.09,.056),(.14,.051),(.22,.058),(.51,.061),(.57,.056),(.68,.066),(1,.068)]])
 mark(first,2)
 box(D,0,1.705,-.396,.279,.091,.043,.018)
 box(S,0,1.705,-.37,.26,.076,.012,.005)
