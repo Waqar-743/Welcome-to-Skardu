@@ -54,7 +54,7 @@ def decal(j,p,dx,h,plate=False):
     sticker(p,dx,(0,h,0),(j*256+1,257 if plate else 1,j*256+254,322 if plate else 249))
 def line(c,points,r=.006,n=5):
     for a,b in zip(points,points[1:]): tube(c,a,b,r,n)
-def panel(c,sections,close=False):
+def panel(c,sections):
     n=len(sections[0])
     part(c,sum(sections,[]),[(a+i,a+i+1,a+n+i+1,a+n+i) for a in range(0,n*(len(sections)-1),n) for i in range(n-1)])
 def plate(c,pts):part(c,pts,[tuple(range(len(pts)))])
@@ -92,7 +92,7 @@ def save(name,lod=2600):
                 data=bytearray()
                 for tri in m.loop_triangles:
                     if (tri.material_index==2)!=glass:continue
-                    
+
                     for l in reversed(tri.loops):
                         nx,nz,ny=m.corner_normals[l].vector
                         i=m.loops[l].vertex_index

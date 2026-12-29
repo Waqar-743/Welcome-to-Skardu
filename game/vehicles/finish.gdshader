@@ -5,7 +5,11 @@ uniform sampler2D grain : source_color, filter_linear_mipmap;
 uniform float brakes;
 uniform bool rubber;
 varying vec3 local;
+uniform float axle = 1.18;
+uniform float rake = .135;
 varying float moving;
+varying float mirror;
+varying float upward;
 uniform vec4 instruments;
 uniform float sweep;
 uniform bool sloped;
@@ -13,6 +17,8 @@ mat2 turn(float a){return mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)));}
 void vertex(){
 	local=VERTEX;
 	moving=step(1.5,UV.x);
+	mirror=step(7.5,UV.x);
+	upward=max(0.,NORMAL.y);
 	if(UV.x>1.5){
 		float tag=round(UV.x);
 		vec2 pivot=vec2(.39,1.08);
@@ -26,22 +32,44 @@ void vertex(){
 			VERTEX.z+=.035*mod(instruments.w,2.);
 			a=0.;
 		}
-		if(tag>=6.){pivot=vec2(tag==6.?-.526:.144,1.24); a=sweep;}
+		if(tag==8.) a=0.;
+		if(tag==6. || tag==7.){pivot=vec2(tag==6.?-.526:.144,1.24); a=sweep;}
 		VERTEX.xy=pivot+turn(a)*(VERTEX.xy-pivot);
-		if(tag>=6.) VERTEX.z=(sloped?-.78:-.626)+(VERTEX.y-1.19)*(sloped?.55:.135);
+		NORMAL.xy=turn(a)*NORMAL.xy;
+		if(tag==6. || tag==7.) VERTEX.z=(sloped?-.872:-.668)+(VERTEX.y-1.203)*rake;
 		UV.x=.5;
 	}
 }
 void fragment(){
 	if(!FRONT_FACING) NORMAL=-NORMAL;
-	vec3 grain_rgb=texture(grain,UV).rgb;
-	float label=1.-step(.32,UV.y);
-	vec3 paint=COLOR.rgb*grain_rgb;
-	float dirt=(1.-label)*smoothstep(.2,.97,(rubber?.5:1.15-local.y)+grain_rgb.r*.32);
-	ALBEDO=mix(paint,vec3(.37,.255,.155)*grain_rgb,dirt*.54);
-	ROUGHNESS=.31+.5*dirt;
+	float label=1.-step(.64,UV.y);
+	vec2 plane=upward>.63?local.xz:local.zy+vec2(.54,.53)*local.x;
+	float grain_value=texture(grain,vec2(fract(plane.x*.66),.66+fract(plane.y*1.93)*.33)).r;
+	float caster=local.z+(local.z<0.?axle:-axle);
+	float fan=(1.-smoothstep(.05,.4,abs(caster-.64-(local.y-.65)*.54)))*smoothstep(.68,.87,abs(local.x));
+	float mud=smoothstep(.18,.89,1.14-local.y+fan*.39+(.76-grain_value)*.73);
+	float dirt=(1.-label)*(rubber?.3:mud);
+	vec3 paint=mix(COLOR.rgb,texture(grain,UV).rgb,label);
+	paint=mix(paint,vec3(.66,.57,.45),.063*upward*(1.-label));
+	float chip=smoothstep(.05,.37,.61-grain_value)*smoothstep(.73,.89,abs(local.x))*(1.-label);
+	ALBEDO=mix(paint,vec3(.41,.32,.236)*grain_value,dirt*.55+chip*.29);
+	// Powder caught in panel edges and scratches.
+	float edge_wear=smoothstep(.74,.86,abs(local.x))*smoothstep(.87,.975,grain_value);
+	ALBEDO+=vec3(.066,.055,.038)*edge_wear*(1.-label)*(.16+.84*mud);
+	ROUGHNESS=.39+.54*dirt+.23*moving;
+	SPECULAR=mix(.29,.053,moving);
+	if(rubber) ALBEDO+=vec3(.034,.029,.026);
 	vec3 r=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
-	EMISSION=panorama(r,ROUGHNESS)*(.04+.13*pow(1.-max(dot(VIEW,NORMAL),0.),3.))*(1.-dirt)*(1.-label);
-	EMISSION+=moving*(.135+COLOR.rgb*.46)+COLOR.rgb*.082;
-	if(COLOR.r>.7 && COLOR.g<.01) EMISSION+=vec3(1.,.038,.008)*brakes;
+	float fresnel=pow(1.-clamp(dot(VIEW,NORMAL),0.,1.),3.);
+	EMISSION=panorama(r,ROUGHNESS)*(.075+.29*fresnel)*(1.-dirt)*(1.-label);
+	EMISSION+=paint*(.14+.56*moving+.32*label);
+	if(mirror>.5){
+		// In a planar mirror the stationary world turns with the car.
+		vec3 back=mat3(MODEL_MATRIX)*vec3(.475,-.335,.92);
+		vec3 ray=normalize(r+back*.61);
+		ALBEDO=vec3(.014,.018,.023);
+		EMISSION=panorama(ray,.015)*vec3(.51,.61,.66);
+		ROUGHNESS=1.;
+	}
+	if(COLOR.r>.695 && COLOR.g<.01) EMISSION+=vec3(1.,.038,.008)*brakes;
 }

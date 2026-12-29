@@ -26,14 +26,14 @@ func run():
 		car.place(stage)
 		camera.target=car
 		camera.set_process(false)
-		for angle in ([0,1,2,3,4] if id=="jeep" else [1]):
+		for angle in ([0,1,2,5,3,4] if id=="jeep" else [1,2,5]):
 			camera.mode=0
 			camera.heading=Vector3.ZERO
 			if angle==0: camera._process(.05)
-			if angle==1 or angle==2:
-				var pos: Vector3 = stage*Vector3(3.65,1.83,-4.32 if angle==1 else 4.32)
+			if angle in [1,2,5]:
+				var pos: Vector3 = stage*(Vector3(5.,1.22,0) if angle==5 else Vector3(3.29,1.48,-3.766 if angle==1 else 3.766))
 				camera.look_at_from_position(pos,stage.origin+Vector3.UP*.95)
-				camera.fov=48.
+				camera.fov=46. if id=="pickup" else 41.
 			if angle==3:
 				camera.mode=2
 				camera._process(.05)
@@ -43,9 +43,13 @@ func run():
 				camera._process(.05)
 				car.rpm=4100
 				car.model.animate(.12,0.,car.travel)
+				car.set_physics_process(false)
+				car.model.paint.set_shader_parameter("sweep",1.05)
 			for i in 4: await process_frame
 			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_jpg("/content/"+id+str(angle)+".jpg",.93)
+			root.get_texture().get_image().save_jpg("/content/review/"+id+str(angle)+".jpg",.93)
 		root.get_node("Weather").set_mode(&"clear")
 		car.free()
+	camera.target=null
+	for i in 6: await process_frame
 	quit()

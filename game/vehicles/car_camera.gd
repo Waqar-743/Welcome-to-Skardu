@@ -9,6 +9,10 @@ var orbit_frame := -1
 
 func _ready() -> void:
 	preload("controls.gd").ensure()
+	# The target is sampled at render time. A second interpolation here
+	# would delay the eye by another frame relative to the dashboard.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	process_priority = 50
 	near = .035
 	far = 40000
 
@@ -30,9 +34,14 @@ func _process(dt: float) -> void:
 	var t := target.get_global_transform_interpolated()
 	var v := (target as RigidBody3D).linear_velocity.length() if target is RigidBody3D else 0.
 	var back := Input.is_action_pressed("look_back")
+	if "model" in target and is_instance_valid(target.model.driver):
+		var inside := mode==2 and not back
+		target.model.driver.visible = not inside
+		var dashboard: Mesh = target.model.interior if inside else target.model.exterior
+		if target.model.cabin.mesh!=dashboard: target.model.cabin.mesh=dashboard
 	fov = (75 if mode==2 else 62)+minf(10,v*.32)
 	if mode>=2 and not back:
-		global_transform = t.translated_local(Vector3(.39,.844,.355) if mode==2 else Vector3(0,.70,-.86))
+		global_transform = t.translated_local(Vector3(.39,.844,.355) if mode==2 else Vector3(0,.799,-.933))
 		rotate_object_local(Vector3.RIGHT,-.22 if mode==2 else -.06)
 		return
 	var dir := t.basis.z

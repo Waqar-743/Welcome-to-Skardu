@@ -5,7 +5,7 @@ signal landed(strength: float)
 signal hit(strength: float)
 
 const DATA := [
-	["jeep","Kesar 17","Open jeep","Short wheelbase, quick turn-in and strong low gears.","bc7528",147,102,1460,121,.78,1.18,2.0],
+	["jeep","Kesar 17","Open jeep","Short wheelbase, quick turn-in and strong low gears.","b48347",147,102,1460,121,.78,1.18,2.0],
 	["wagon","Shigar 42","Station wagon","Heavy and planted across the fast plain.","d8ccb0",196,100,2080,124,.82,1.43,2.39],
 	["pickup","Braldu 63","Double cab","Long travel and a lively unladen rear axle.","496978",181,96,1850,125,.81,1.54,2.58],
 	["compact","Kacho 28","Three-door","A light, narrow truck for the tight sections.","7c886a",99,99,1080,115,.69,1.08,1.77]]
@@ -119,17 +119,20 @@ func pilot(v: float) -> Vector3:
 	var ahead := 5.0+maxf(v,0)*.52
 	var delta := global_basis.transposed()*(Track.pos_at(s+ahead)-global_position)
 	var turn := atan2(delta.x,-delta.z)
-	var grip := Weather.grip()
+	var grip := ground_grip()
 	var target := 33.5
 	if s>4090 and s<4280: target = 15.5
 	if id==&"compact":
 		for crest in [620,1290,1780,3560]:
 			if s>crest-90 and s<crest+55: target = minf(target,20.)
-	for j in range(0,121,5):
+	for j in range(0,181,6):
 		var curve := absf(Track.curvature_at(s+j))
-		var limit := 4.85*grip/maxf(curve,.001)+maxf(j-v*.6,0)*8.7*grip
+		var limit := (4.12+.48*Weather.snow)*grip/maxf(curve,.001)+maxf(j-v*.6,0)*8.4*grip
 		target = minf(target,sqrt(limit))
 	return Vector3(clampf(turn*1.35/steer_angle,-1,1),clampf((target-v)*.85,0,1),clampf((v-target)*.55,0,1))
+
+func ground_grip() -> float:
+	return Weather.grip()*(1.-.068*Weather.wetness-.105*Weather.snow)
 
 func drive(v: float,dt: float) -> float:
 	var input := Vector3(Input.get_axis("steer_left","steer_right"),Input.get_action_strength("accelerate"),Input.get_action_strength("brake"))
@@ -144,7 +147,7 @@ func drive(v: float,dt: float) -> float:
 		if gear <= 0 and (input.y > .1 or autopilot) and v > -1: shift(1)
 		elif controls_enabled and not autopilot and input.z > .2 and input.y < .1 and absf(v)<.6: shift(-1)
 		elif gear > 0 and rpm > 4880 and v > 6 and controls_enabled: shift(gear+1)
-		elif gear > 1 and rpm < 2650: shift(gear-1)
+		elif gear > 1 and rpm < 2780: shift(gear-1)
 		if gear == -1: input = Vector3(input.x,input.z,input.y)
 	steer = move_toward(steer,input.x,dt*(6 if absf(input.x)<.1 else 4))
 	throttle = move_toward(throttle,input.y,dt*5)
@@ -155,7 +158,7 @@ func drive(v: float,dt: float) -> float:
 	var revs := lerpf(950+throttle*4560,maxf(950+throttle*850,coupled),clutch)
 	rpm = lerpf(rpm,minf(redline+80,revs),dt*12)
 	var torque := float(spec[5])*1.64*(1.-.32*pow((rpm-3400.)/2800.,2))
-	var power := torque*ratio*12.6*clutch*throttle if rpm < redline else 0.
+	var power := torque*ratio*12.6*clutch*throttle*lerpf(.65,1.,smoothstep(10.,23.,absf(v))) if rpm < redline else 0.
 	return power-signf(v)*clutch*mass*(1.-throttle)*absf(ratio)*.42
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -183,9 +186,9 @@ func _physics_process(dt: float) -> void:
 	var off := smoothstep(4.5,7.,absf(loc.lateral))
 	var wet := Weather.wetness*smoothstep(.45,.95,sin(s*.093))
 	var resistance := .24+sand*.28+off*(1.2+3.*sand)/(1.+speed*.055)+wet*.85
-	var drag := float(spec[5])*340./pow(float(spec[8])/3.6,3)
+	var drag := float(spec[5])*270./pow(float(spec[8])/3.6,3)
 	apply_central_force(-linear_velocity*(drag*speed+mass*resistance/maxf(1,speed)))
-	var count := 0
+	var support := 0.
 	var skid := 0.
 	var normals := PackedVector3Array()
 	for i in 4:
@@ -199,13 +202,13 @@ func _physics_process(dt: float) -> void:
 		var n := normals[i]
 		var load := mass*clampf(2.4525+travel[i]*42.-vel.dot(n)*4.7+(travel[i]-travel[i^1])*6.,0,19)
 		if load <= 0: continue
-		count += 1
+		support += load
 		var forward := (-b.z).rotated(b.y,-steer*steer_angle if i<2 else 0.).slide(n).normalized()
 		var right := forward.cross(n)
 		var along := vel.dot(forward)
 		var side := vel.dot(right)
 		var locked := hand and i>=2
-		var mu := Weather.grip()*float(spec[6])*.0108*(1.-.26*off-.08*sand)
+		var mu := ground_grip()*float(spec[6])*.0065*(1.-.26*off-.08*sand)
 		var cap := load*mu
 		var angle := atan2(side,maxf(absf(along),4.))
 		var brake := maxf(brake_amount,1 if locked else 0)
@@ -219,23 +222,31 @@ func _physics_process(dt: float) -> void:
 		var ratio := (wheel_speed[i]-along)/ref
 		var tyre := Vector2(ratio*9.,-angle*(2. if locked else (10. if i<2 else 12.)))*load
 		skid = maxf(skid,tyre.length()/maxf(1.,cap)-.8)
-		tyre = tyre.limit_length(cap*(.72 if locked else 1.))
+		# Rounded friction peak, then progressive sliding on loose material.
+		var use := tyre.length()/maxf(cap,1.)
+		var slide := smoothstep(.11,.45,absf(angle))
+		var scrub := .81-.036*Weather.wetness-.085*Weather.snow
+		var budget := lerpf(1.-.12*slide,scrub,brake)
+		if locked: budget = .66
+		if use>.7:
+			tyre *= minf(budget,.7+.3*(1.-exp((.7-use)/.30)))/use
 		apply_force(n*load,arm)
 		apply_force(forward*tyre.x+right*tyre.y,arm+b.y*.18)
 	slip = lerpf(slip,minf(1,skid),dt*8)
-	on_ground = count>0
+	on_ground = support>0.
 	roughness = lerpf(roughness,absf(travel[0]-travel[2])+absf(travel[1]-travel[3]),.25)
 	var was_held := hold
 	hold = false
-	if on_ground:
-		if air>.12: landed.emit(air*9.81)
+	# Integrate lost support as vertical impulse, including near-weightless crests.
+	if support<mass*3.7:
+		air += dt*(1.-support/(mass*9.81))
+	elif support>mass*7.:
+		if air>=.13: landed.emit(air*9.81)
 		air = 0
+	if on_ground:
 		apply_torque(-b.y*angular_velocity.dot(b.y)*mass*(.5 if hand else 2.1))
 		if speed<.35 and (hand or throttle<.02 or brake_amount>.5):
 			if not was_held: rest_pose = global_transform
 			hold = true
-	else:
-		air += dt
 	spin = fmod(spin-v*dt/.385,TAU)
 	model.animate(steer*steer_angle,spin,travel)
-

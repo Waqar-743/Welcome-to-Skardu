@@ -5,6 +5,8 @@ var shell := MeshInstance3D.new()
 var paint: Material
 var driver: MeshInstance3D
 var cabin: MeshInstance3D
+var interior: Mesh
+var exterior: Mesh
 var axle := 1.18
 var width := .78
 
@@ -47,8 +49,12 @@ func build(id: StringName, ghost := false) -> void:
 			part.position.y = -.64
 			part.material_override = paint
 		driver.mesh = load("res://vehicles/driver.res")
-		cabin.mesh = load("res://vehicles/cabin.res")
+		interior = load("res://vehicles/cabin.res")
+		exterior = load("res://vehicles/cabin_lod.res")
+		cabin.mesh = exterior
 		paint.set_shader_parameter("sloped",id!=&"jeep")
+		paint.set_shader_parameter("axle",axle)
+		paint.set_shader_parameter("rake",{"jeep":.15,"wagon":.716,"pickup":.905,"compact":.52}[id])
 		var rubber := finish(preload("res://vehicles/finish.gdshader"))
 		rubber.set_shader_parameter("rubber",true)
 		tyres.material_override = rubber
@@ -61,8 +67,6 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array) -> void:
 		wheels.set_instance_transform(i,Transform3D(b,p))
 	if paint:
 		var car = get_parent()
-		var cam := get_viewport().get_camera_3d()
-		driver.visible = not (cam and "mode" in cam and cam.mode==2 and not Input.is_action_pressed("look_back"))
 		paint.set_shader_parameter("brakes",1.7 if car.brake_amount>.1 else 0.)
-		paint.set_shader_parameter("instruments",Vector4(angle*4.2,car.rpm/6500.,car.speed_kmh()/160.,car.gear))
-		paint.set_shader_parameter("sweep",Weather.wetness*(.94-.94*cos(Time.get_ticks_msec()*.0057)))
+		paint.set_shader_parameter("instruments",Vector4(angle*4.2,car.rpm/8000.,car.speed_kmh()/160.,car.gear))
+		paint.set_shader_parameter("sweep",Weather.wetness*(.81-.81*cos(Time.get_ticks_msec()*.0057)))
