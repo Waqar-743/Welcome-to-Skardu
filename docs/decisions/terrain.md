@@ -16,3 +16,12 @@
 | Raise overcast horizon light and reduce storm fog | Dense uniform grey | The first storm pass flattened the mountains and showed a hard skyline |
 | Keep all three original tree species and use the far buckthorn mesh | Remove whole species or draw detailed bushes | All three species still have instances inside the retained corridor |
 | A colour probe in rendered tests, global declarations in headless tests | RenderingServer getter | Godot explicitly rejects global shader reads outside the editor |
+| Isolate the landscape and reuse the round-one 42 m river camera with an 11 degree downward pitch | Include the changing event scene or stay at ground level | Keeps the GPU comparison repeatable and shows both banks |
+| Use a seed-grown four-panel alpha atlas for buckthorn, seed heads, tuft grass and lone leaning trees | Heavy branch meshes or the dense far tree cards | Thin twigs and gaps at eye height, one material and a stable silhouette |
+| Reuse the contact batch with exact 2 m triangle heights | Draw a separate shadow plane on every bush or use shadow maps for all the roadside grass | One additional height lookup source fixes floating contacts without new draws |
+| Separate sparse stone chips from the ripple and fissure channels | Scale the stone scan down or flatten all gravel | Chips need a small footprint and shadows without introducing another pavement texture |
+| Four wandering wheel pairs with a 236 mm rim spacing and normals derived from the lateral mask | Painted ruts or a mesh strip with baked normals | Follow bends without changing the collision grid, and fade the relief with its footprint |
+| Keep wind ripples and fissures outside the wheel corridor | Apply the old layers uniformly | Compacted sand loses the sharp crosswind relief |
+| Split the river reflection and the moving sun facets | A tight specular material or a second water pass | Preserve a coherent mountain image while breaking up glare |
+| Tilt the horizon rock bands and shade from the real mesh normals | Finite differences of isotropic noise | Stops repeated pits from appearing on a whole mountainside |
+| Adjust storm fog, overcast ambient colour and precipitation in the existing batch | Post-process each weather mode | Wet sand and snow need different response, with no extra screen reads |
