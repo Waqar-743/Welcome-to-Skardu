@@ -15,3 +15,8 @@
 | Town of Skardu, story, walking removed | Keep them | Smaller download, more speed |
 | Three teams by subject: ground, cars, event | One feature each in turn | They can work at the same time without touching each other's files |
 | Co-driver pace notes and a stage announcer as "voices" | Crowd noise only; recorded local voices (need your recordings) | Fits rally, useful while driving; can be switched off |
+| Default render scale 85% on Medium | 100%; automatic scaling | A little more headroom on a Full HD screen. Measured gain is small, because triangles, not pixels, are the limit; automatic scaling would therefore not help |
+| Page script answers the engine's scissor question from memory | Patch and compile the engine; leave it | The question made Chrome wait about 15 ms in every frame. Two lines in the page remove it |
+| Draw car and people first, near ground next, far mountains last | Engine default order | Hidden sand is never shaded; the picture is identical |
+| Prepare cockpit, bonnet and every plant behind the loading card | Shorter loading, with a freeze of over a second at the first trees | A freeze during a timed run is worse than waiting before it |
+| Codex 2 and 3 ran out of credits; the lead finished their last small points | Move their work to another account; wait for a refill | The rest was small, and moving accounts was not agreed |

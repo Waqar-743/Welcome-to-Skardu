@@ -10,7 +10,7 @@ Double-click **`Play Sarfaranga Rally.bat`**. It starts a small local server and
 | W A S D or arrows | Drive, brake, reverse, steer |
 | Space | Handbrake |
 | C | Camera: chase, far, driver's seat, bonnet |
-| B | Look back |
+| X | Look back |
 | M, then Q / E | Automatic or manual gears, shift down / up |
 | R | Back to the track (+5 s) |
 | Backspace | Restart the run |

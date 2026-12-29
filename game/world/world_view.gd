@@ -84,8 +84,7 @@ func _on_quality(q: int) -> void:
 	_roads.set_radius(Q[q].roads)
 	far_detail = [.6, .8, 1.0][q]
 	near_detail = [.7, 1.0, 1.0][q]
-	# The second cliff layer costs 6 ms on Intel UHD 620 and hardly shows from the track.
-	_terrain_mat.set_shader_parameter("fine", 1.0 if q == 2 else 0.0)
+	_terrain_mat.set_shader_parameter("fine", 1.0 if q > 0 else 0.0)
 	_last = Vector3.INF
 	_trees_at = Vector2.INF
 
