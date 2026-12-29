@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled,specular_disabled;
 uniform vec3 car;
 varying vec3 swatch;
 global uniform float snow_cover;
@@ -21,12 +21,17 @@ void vertex(){
 	}
 	VERTEX.x+=h*.024*w;
 	VERTEX.z+=.6*(1.-smoothstep(3.,8.,length(delta)));
-	swatch=COLOR.rgb;
-	if(max(swatch.r,max(swatch.g,swatch.b))<.08 || swatch.r>.98) swatch=INSTANCE_CUSTOM.rgb;
-	if(VERTEX.y>1.49 && VERTEX.y<1.64) swatch=mix(swatch,vec3(.56,.32,.2),.5);
+	// The old mesh encodes dye and rig data in its vertex streams.
+	float y=VERTEX.y;
+	swatch=vec3(.51,.43,.33);
+	if(y<.11) swatch=vec3(.1,.07,.055);
+	if(y>.82 && y<1.47) swatch=vec3(.73,.29,.083);
+	if(y>1.47 && y<1.65) swatch=vec3(.62,.405,.275);
+	if(y>1.65) swatch=vec3(.24,.175,.137);
+	if(y>.95 && y<1.08) swatch=vec3(.8,.78,.69);
 	if(VERTEX.y>.94 && VERTEX.y<1.44) VERTEX.xz*=1.+.1*snow_cover;
 }
 void fragment(){
-	ALBEDO=swatch*.5*(.8+.32*texture(weave,UV*5.).r);
+	ALBEDO=min(vec3(.6),swatch*.39*(.8+.32*texture(weave,UV*5.).r));
 	ROUGHNESS=.88;
 }

@@ -6,20 +6,20 @@ var voice=AudioStreamPlayer.new()
 var cue=AudioStreamPlayer.new()
 var notes=[]
 var index=0
-const GROUPS=[0,65,490,615,1778,2130,2480,3070,3560,4180,4430,4965]
+const GROUPS=preload("res://event/event.gd").GROUPS
 
 func _ready():
 	add_child(voice)
 	add_child(cue)
 	if r.testing: return
-	var names="theme crowd murmur flags river rain snow wind beep go get_ready tay_yaar shah_baash checkpoint new_record stage_complete crest bumps tightens".split(" ")
+	var names="theme crowd cheer2 cheer3 good_pace keep_pushing on_track well_done last_sector murmur flags river rain snow wind beep go get_ready tay_yaar shah_baash checkpoint new_record stage_complete crest bumps tightens".split(" ")
 	for side in ["left_","right_"]:
 		for i in range(1,7): names.append(side+str(i))
 	for name in names:
 		var path="res://audio/"+name+".ogg"
 		if ResourceLoader.exists(path):
 			clips[name]=load(path)
-			if name in ["theme","crowd","murmur","flags","river","rain","snow","wind"]:
+			if name in ["theme","crowd","cheer2","cheer3","murmur","flags","river","rain","snow","wind"]:
 				var p=AudioStreamPlayer.new()
 				p.stream=clips[name]
 				p.stream.loop=true
@@ -49,7 +49,7 @@ func play(key,speech=false):
 	if not clips.has(key) or (speech and not r.prefs[7]): return
 	var p=voice if speech else cue
 	p.stream=clips[key]
-	p.volume_db=-4 if speech else -12
+	p.volume_db=0 if speech else -12
 	p.play()
 
 func _process(dt):
@@ -62,9 +62,17 @@ func _process(dt):
 			play(notes[index][1],true)
 			index+=1
 	var dist=5000.0
-	for s in GROUPS: dist=minf(dist,absf(s-r.progress))
+	var variant=0
+	for i in GROUPS.size():
+		var gap=absf(wrapf(GROUPS[i][0]-r.progress,-2500,2500))
+		if gap<dist:
+			dist=gap
+			variant=i%3
 	var near=1.0-smoothstep(10,90,dist)
-	var gain={"theme":.33 if r.screen=="menu" else 0.0,"crowd":near*minf(.62,speed*.035),"murmur":near*.26,"flags":near*.13,"river":.27*(1-smoothstep(130,280,absf(r.progress-468))),"rain":.3 if Weather.mode=="rain" else 0.0,"snow":.18 if Weather.mode=="snow" else 0.0,"wind":.05+speed*.004}
+	var gain={"theme":.75 if r.screen=="menu" else 0.0,"crowd":0,"cheer2":0,"cheer3":0,
+		"murmur":near*.58,"flags":near*.5,"river":.75*(1-smoothstep(130,280,absf(r.progress-468))),
+		"rain":Weather.wetness,"snow":Weather.snow*.76,"wind":minf(1,.18+speed*.028)}
+	gain[["crowd","cheer2","cheer3"][variant]]=near*minf(1,speed*.065)
 	for key in beds:
 		var target=gain[key] if key=="theme" or r.screen in ["drive","sweep","count","result"] else 0.0
 		var p=beds[key]

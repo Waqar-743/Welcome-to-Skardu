@@ -3,6 +3,8 @@ const INK=Color("092331f2")
 const PAPER=Color("fff2d9")
 const SUN=Color("ff9b49")
 const MUTED=Color("aac2c4")
+# First row, vertical pitch and row count. Drawing and pointer input share these.
+const LAYOUT={"menu":[310,55,4],"settings":[165,53,9],"pause":[260,54,4],"result":[537,52,2]}
 var r
 var font
 var urdu
@@ -51,14 +53,43 @@ func stamp(t):
 	var h=roundi(t*100)
 	return "%02d:%02d.%02d"%[h/6000,h/100%60,h%100]
 
-func item(i,y,text,value="",icon=""):
+func hit(page,p):
+	var layout=LAYOUT[page]
+	for i in layout[2]:
+		if Rect2(74,layout[0]+layout[1]*i,412,46).has_point(p): return i
+	return -1
+
+func previous(p):
+	return p.x>=298 and p.x<356
+
+func item(i,text,value="",icon=""):
+	var layout=LAYOUT[r.screen]
+	var y=layout[0]+i*layout[1]
 	var selected=r.row==i
 	box(74,y,412,46,SUN if selected else Color("193c4a"))
 	pic(icon,86,y+7,32,32)
 	label(128,y+31,text,21,INK if selected else PAPER)
 	if value!="":
-		var s="<  "+str(value)+"  >"
-		label(470-font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x,y+30,s,19,INK if selected else PAPER)
+		var c=INK if selected else PAPER
+		label(314,y+30,"<",20,c)
+		label(459,y+30,">",20,c)
+		label(392-font.get_string_size(str(value),HORIZONTAL_ALIGNMENT_LEFT,-1,18).x*.5,y+30,value,18,c)
+
+func vehicle_card():
+	var v=r.vehicles[r.index]
+	box(580,547,640,139)
+	box(580,547,5,139,SUN)
+	label(606,583,v.name,26)
+	label(808,582,v.kind.to_upper(),18,MUTED)
+	label(1018,582,"BEST   "+(stamp(r.menu_best) if r.menu_best else "—"),18,SUN)
+	for i in 4:
+		var x=606+i%2*304
+		var y=620+(i/2)*38
+		var val=v.stats[["power","grip","weight","top_speed"][i]]
+		label(x,y,["Power","Grip","Weight","Top speed"][i],16,MUTED)
+		box(x+92,y-11,103,7,Color("395463"))
+		box(x+92,y-11,103*clampf(float(val)/[210,108,2250,140][i],0,1),7,SUN)
+		label(x+204,y,"%d"%val+[" hp",""," kg"," km/h"][i],15)
 
 func _draw():
 	var page=r.screen
@@ -77,7 +108,7 @@ func _draw():
 		label(1190,649,("M" if r.car.manual else "A")+str(r.car.gear) if r.car.gear>0 else ("R" if r.car.gear<0 else "N"),25,SUN)
 		box(1029,674,203,6,Color("445962"))
 		box(1029,674,203*clampf(r.car.rpm/r.car.redline,0,1),6,SUN)
-		var warning=("OFF COURSE   R   +5 s" if r.off_course else "MISSED GATE    R   +5 s") if r.missed else ("WRONG WAY" if r.wrong else ("RETURN TO COURSE" if r.outside>0 else ""))
+		var warning=("Off course    Press R  (+5 s)" if r.off_course else "Missed gate    Press R  (+5 s)") if r.missed else ("WRONG WAY" if r.wrong else ("RETURN TO COURSE" if r.outside>0 else ""))
 		if warning:
 			box(958,28,292,50)
 			label(975,61,warning,20,SUN)
@@ -88,7 +119,9 @@ func _draw():
 			box(575,70,130,90)
 			label(601 if page=="drive" else 622,139,"GO" if page=="drive" else str(ceili(r.countdown)),60,SUN)
 	elif page!="sweep":
-		if page in ["menu","loading","settings"]:
+		if page=="menu" and r.preview and r.row in [1,2]:
+			if r.row==1: vehicle_card()
+		elif page in ["menu","loading","settings"]:
 			box(-2000,-2000,5280,4720)
 			pic("web/loading.jpg",0,0,1280,720)
 		box(44,34,472,652)
@@ -100,20 +133,20 @@ func _draw():
 			label(76,210,"SKARDU     /     COLD DESERT",19,MUTED)
 			label(73,259,"5.00 km    TIME TRIAL",32)
 			label(76,289,"BEST    "+(stamp(r.menu_best) if r.menu_best else "—"),18,SUN)
-			item(0,310,"START STAGE","","stopwatch")
-			item(1,365,"Vehicle",r.vehicles[r.index].name,["jeep","suv","pickup","car"][r.index%4])
-			item(2,420,"Weather",Weather.MODES[r.weather].capitalize(),"weather_"+Weather.MODES[r.weather])
-			item(3,475,"Settings","","settings")
+			item(0,"START STAGE","","stopwatch")
+			item(1,"Vehicle",r.vehicles[r.index].name,["jeep","suv","pickup","car"][r.index%4])
+			item(2,"Weather",Weather.MODES[r.weather].capitalize(),"weather_"+Weather.MODES[r.weather])
+			item(3,"Settings","","settings")
 			label(76,552,r.vehicles[r.index].get("description",""),15,MUTED)
 			label(76,582,"WASD   Drive      SPACE   Handbrake",18)
 			label(76,611,"C   Camera      M   Gearbox      Q / E   Shift",17)
 		elif page=="settings":
 			for i in 8:
-				item(i,165+i*53,["Quality","Resolution","Volume","Speed","Camera shake","Ghost","FPS","Voices"][i],r.OPTIONS[i][r.prefs[i]],["","","volume","","camera","ghost","",""][i])
-			item(8,589,"Back")
+				item(i,["Quality","Resolution","Volume","Speed","Camera shake","Ghost","FPS","Voices"][i],r.OPTIONS[i][r.prefs[i]],["","","volume","","camera","ghost","",""][i])
+			item(8,"Back")
 		elif page=="pause":
 			label(75,216,"STAGE PAUSED",32)
-			for i in 4: item(i,260+i*54,["Resume","Restart","Settings","Main menu"][i])
+			for i in 4: item(i,["Resume","Restart","Settings","Main menu"][i])
 			label(76,548,"R   Recover  +5 s      Backspace   Restart",17)
 		elif page=="loading": label(76,348,"PREPARING STAGE",28)
 		else:
@@ -126,9 +159,9 @@ func _draw():
 				label(200,270+24*i,stamp(r.run.splits[i]),18)
 				if r.pb.best: label(345,270+24*i,"%+.2f"%(r.run.splits[i]-r.pb.splits[i]),17,SUN)
 			label(76,518,"Penalty   +%d s"%r.penalty,17)
-			item(0,537,"Retry")
-			item(1,589,"Main menu")
-		label(76,663,"ARROWS   Select         ENTER   Confirm",16,MUTED)
+			item(0,"Retry")
+			item(1,"Main menu")
+		label(76,663,"ARROWS   Select      ENTER   Confirm      Scroll or click",15,MUTED)
 	if r.prefs[6]:
 		box(1118,90,132,36)
 		label(1134,115,"%d FPS"%Engine.get_frames_per_second(),18,SUN)

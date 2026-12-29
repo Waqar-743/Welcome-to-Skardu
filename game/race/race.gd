@@ -33,6 +33,9 @@ var missed = false
 var off_course = false
 var outside = 0.0
 var wrong = false
+var reversing = 0.0
+var preview
+var times = {}
 var record = false
 var diff = 0.0
 var flash = 0.0
@@ -48,7 +51,16 @@ func _ready():
 		if arg.begins_with("--eventpage="): capture=arg.trim_prefix("--eventpage=")
 	auto="--autoplay" in OS.get_cmdline_user_args() or capture=="drive"
 	weather=Weather.MODES.find(Weather.mode)
-	vehicles=load("res://vehicles/rally_car.gd").list() if not testing and ResourceLoader.exists(CAR) else Dummy.list()
+	vehicles=load("res://vehicles/rally_car.gd").list() if ResourceLoader.exists(CAR) else Dummy.list()
+	add_to_group("rally_control")
+	if ResourceLoader.exists(CAR):
+		preview=preload("showroom.gd").new()
+		add_child(preview)
+		preview.prepare(vehicles)
+		if not testing: World.set_focus(preview)
+		if capture in ["vehicle","weather"]:
+			row=1 if capture=="vehicle" else 2
+			capture="menu"
 	var layer=CanvasLayer.new()
 	add_child(layer)
 	hud=preload("res://ui/stage.gd").new()
@@ -84,15 +96,27 @@ func save_path():
 func read_best():
 	menu_best=0.0
 	if testing: return
-	var last=Replay.new()
-	if last.restore(save_path(),Track.checkpoints.size()):
-		menu_best=last.best
+	if times.is_empty():
+		for spec in vehicles:
+			for mode in Weather.MODES:
+				var key="user://stage_%s_%s.sar"%[spec.id,mode]
+				var last=Replay.new()
+				last.restore(key,Track.checkpoints.size())
+				times[key]=last.best
+	menu_best=times.get(save_path(),0.0)
 
 func switch(page):
 	screen=page
+	if preview:
+		preview.visible=page=="menu"
+		if preview.visible:
+			preview.eye.current=true
+			if not testing: World.set_focus(preview)
 	if car and page=="menu":
 		read_best()
 		car.controls_enabled=false
+		car.hide()
+		if car is RigidBody3D: car.freeze=true
 		car.process_mode=Node.PROCESS_MODE_DISABLED
 		ghost.hide()
 	row=0
@@ -143,6 +167,7 @@ func retry():
 	outside=0
 	flash=0
 	gate=1
+	reversing=0.0
 	wrong=false
 	missed=false
 	off_course=false
@@ -166,6 +191,7 @@ func reset_car():
 	outside=0
 	missed=false
 	off_course=false
+	reversing=0.0
 	wrong=false
 	run.record(elapsed,progress,car.ghost_state())
 	audio.seek(progress)
@@ -182,8 +208,8 @@ func advance(s: float,lateral: float,dt: float):
 	if outside>=4.999999:
 		missed=true
 		off_course=true
-	if abs(delta)>.005: wrong=delta<0
-	elif car.speed_kmh()<1.0: wrong=false
+	reversing=reversing+dt if delta<-.25*dt else 0.0
+	wrong=reversing>=1.0-.000001
 	var line=next_gate()
 	if old<line and progress>=line and not missed:
 		if abs(lateral)>Track.half_width+2:
@@ -196,16 +222,17 @@ func advance(s: float,lateral: float,dt: float):
 			if gate==Track.checkpoints.size():
 				elapsed=t
 				run.record(t,progress,car.ghost_state())
-				record=not run.invalid and (not pb.best or t<pb.best)
+				record=not auto and not run.invalid and (not pb.best or t<pb.best)
 				if record:
 					run.best=t
-					if not auto: run.save(path)
+					run.save(path)
+					times[path]=t
 				car.controls_enabled=false
 				switch("result")
 				audio.play("new_record" if record else "stage_complete",true)
 				return
 			gate+=1
-			audio.play("shah_baash" if gate==6 else "checkpoint",true)
+			audio.play(["checkpoint","good_pace","keep_pushing","checkpoint","shah_baash","on_track","well_done","keep_pushing","last_sector"][gate-2],true)
 	elapsed+=dt
 	flash-=dt
 	if pb.best and flash<=0: diff=elapsed-pb.time_at(progress)
@@ -241,6 +268,8 @@ func tick(dt):
 		advance(p.s,p.distance,dt)
 
 func _process(_dt):
+	if screen=="menu" and preview and row in [1,2]:
+		preview.frame(_dt)
 	if capture!="" and screen==capture:
 		capture_delay+=_dt
 		if capture_delay>1.6:
@@ -266,7 +295,20 @@ func _process(_dt):
 	
 
 func _input(e):
-	if e is InputEventJoypadButton and e.pressed:
+	if (e is InputEventMouseMotion or e is InputEventMouseButton) and screen in hud.LAYOUT:
+		var pos=hud.get_global_transform_with_canvas().affine_inverse()*e.position
+		var slot=hud.hit(screen,pos)
+		if e is InputEventMouseMotion and slot>=0: row=slot
+		if e is InputEventMouseButton and e.pressed:
+			var edit=(screen=="menu" and slot in [1,2]) or (screen=="settings" and slot in range(8))
+			if slot>=0 and (edit or e.button_index==MOUSE_BUTTON_LEFT): row=slot
+			if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				var up=e.button_index==MOUSE_BUTTON_WHEEL_UP
+				if slot>=0 and edit: handle(KEY_LEFT if up else KEY_RIGHT)
+				else: handle(KEY_UP if up else KEY_DOWN)
+			elif slot>=0 and e.button_index==MOUSE_BUTTON_LEFT:
+				handle(KEY_LEFT if edit and hud.previous(pos) else KEY_ENTER)
+	elif e is InputEventJoypadButton and e.pressed:
 		var buttons={JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_BACK:KEY_BACKSPACE,JOY_BUTTON_X:KEY_R}
 		if e.button_index in buttons: handle(buttons[e.button_index])
 	elif e is InputEventKey and e.pressed and not e.echo:
@@ -286,7 +328,7 @@ func handle(k):
 		elif screen=="settings": switch("pause" if back!="menu" else "menu")
 		else: switch("menu")
 		return
-	var n={"menu":4,"pause":4,"result":2,"settings":9}[screen]
+	var n=hud.LAYOUT[screen][2]
 	if k==KEY_DOWN or k==KEY_UP: row=posmod(row+(1 if k==KEY_DOWN else -1),n)
 	var d=-1 if k==KEY_LEFT else 1
 	var ok=k in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]
@@ -295,9 +337,13 @@ func handle(k):
 		"menu":
 			if row==1:
 				index=posmod(index+d,vehicles.size())
+				if preview: preview.select(index)
 				read_best()
 			elif row==2:
 				weather=posmod(weather+d,3)
+				Weather.set_mode(Weather.MODES[weather])
+				if preview and Weather.wetness==0:
+					for m in preview.models: m.paint.set_shader_parameter("sweep",0.0)
 				read_best()
 			elif ok and row==0: start()
 			elif ok:

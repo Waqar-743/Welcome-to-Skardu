@@ -9,12 +9,47 @@ func check(ok,what):
 		fails+=1
 		push_error(what)
 
+func mouse(race,x,y,button=0):
+	var e
+	if button:
+		e=InputEventMouseButton.new()
+		e.button_index=button
+		e.pressed=true
+	else:
+		e=InputEventMouseMotion.new()
+	e.position=race.hud.get_global_transform_with_canvas()*Vector2(x,y)
+	race._input(e)
+
 func _run():
 	await process_frame
 	var track=root.get_node("Track")
 	var race=load("res://race/race.tscn").instantiate()
 	race.testing=true
 	root.add_child(race)
+	race.hud.scale=Vector2(.8,.8)
+	race.hud.position=Vector2(55,90)
+	mouse(race,125,383)
+	check(race.row==1,"vehicle hover")
+	if race.preview:
+		var nodes=race.preview.find_children("*","",true,false).size()
+		var model=race.preview.models[0]
+		for i in 30:
+			mouse(race,461,380,MOUSE_BUTTON_LEFT)
+			check(race.index==(i+1)%race.vehicles.size() and race.preview.models[race.index].visible,"vehicle click")
+		check(nodes==race.preview.find_children("*","",true,false).size() and model==race.preview.models[0],"preview leak")
+		mouse(race,315,380,MOUSE_BUTTON_LEFT)
+		mouse(race,433,380,MOUSE_BUTTON_WHEEL_UP)
+		check(race.index==0,"previous car")
+	mouse(race,420,435,MOUSE_BUTTON_WHEEL_DOWN)
+	check(race.weather==1 and root.get_node("Weather").mode=="rain","weather wheel")
+	mouse(race,420,435,MOUSE_BUTTON_WHEEL_UP)
+	mouse(race,420,495,MOUSE_BUTTON_LEFT)
+	check(race.screen=="settings","settings click")
+	var quality=race.prefs[0]
+	mouse(race,400,181,MOUSE_BUTTON_LEFT)
+	check(race.prefs[0]==(quality+1)%3,"quality click")
+	mouse(race,400,605,MOUSE_BUTTON_LEFT)
+	check(race.screen=="menu","settings back")
 	for key in [KEY_UP,KEY_ENTER,KEY_RIGHT]: race.handle(key)
 	check(race.screen=="settings","settings")
 	race.handle(KEY_ESCAPE)
@@ -26,6 +61,9 @@ func _run():
 	check(race.screen=="count" and not race.car.controls_enabled,"count")
 	race.handle(KEY_ESCAPE)
 	check(paused,"pause")
+	mouse(race,125,273,MOUSE_BUTTON_LEFT)
+	check(not paused and race.screen=="count","pause click")
+	race.handle(KEY_ESCAPE)
 	race.handle(KEY_DOWN)
 	race.handle(KEY_DOWN)
 	race.handle(KEY_ENTER)
@@ -37,13 +75,20 @@ func _run():
 	race.tick(1.0/60)
 	check(race.screen=="drive" and race.car.controls_enabled,"release")
 	race.advance(4999,0,.02)
+	check(not race.wrong,"one tick")
+	race.advance(0,0,.1)
+	for i in 49: race.advance(4999-i,0,.02)
+	check(not race.wrong,"wrong way before 1s")
+	race.advance(4950,0,.02)
 	check(race.wrong,"wrong way")
+	race.advance(4951,0,.02)
+	check(not race.wrong,"wrong way cleared")
 	race.retry()
 	race.switch("drive")
 	race.path="user://test_event.sar"
 	race.advance(510,20,1)
 	check(race.missed and race.gate==1,"gate skipped")
-	race.reset_car()
+	race.handle(KEY_R)
 	check(race.elapsed==6 and not race.missed,"recovery")
 	race.advance(10,31,5)
 	check(race.missed,"off course")
@@ -80,12 +125,20 @@ func _run():
 	check(not race.Replay.new().restore(race.path,10),"corrupt")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(race.path))
 	var count=race.get_child_count()
-	race.handle(KEY_ENTER)
+	mouse(race,222,553,MOUSE_BUTTON_LEFT)
+	check(race.screen=="count","result click")
 	for i in 20: race.handle(KEY_BACKSPACE)
 	check(count==race.get_child_count() and race.screen=="count","retry")
 	race.handle(KEY_ESCAPE)
 	race.handle(KEY_UP)
 	race.handle(KEY_ENTER)
 	check(race.screen=="menu" and not paused,"menu return")
+	race.auto=true
+	race.start()
+	race.retry()
+	race.switch("drive")
+	race.path="user://test_event.sar"
+	for i in range(1,11): race.advance(fposmod(i*500,5000),0,10)
+	check(race.screen=="result" and not race.record and not FileAccess.file_exists(race.path),"autoplay record")
 	print("Race failures ",fails)
 	quit(int(fails>0))

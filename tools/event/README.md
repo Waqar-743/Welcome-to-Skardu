@@ -21,3 +21,25 @@ On a fresh sar-event rig after sync, run the scripted test and take proof pictur
 
 Race controls use arrows and Enter in menus. Escape pauses, R recovers with a five second charge, Backspace restarts. Personal records use user://stage_{vehicle}_{weather}.sar. The file begins with a version, uncompressed length and checksum, followed by a deflated array of cumulative split times and 28 byte replay frames. A new incompatible course or frame layout needs a different version.
 
+## Round two
+
+The original media pipeline above remains the source for the initial pack. Regenerate
+the current assets after that step with a synced sar-event rig, from the repo root.
+
+    python tools/colab/rig.py sh "bash tools/event/bake.sh"
+    python tools/colab/rig.py get /content/event2.zip build/sar-event/event2.zip
+    python tools/colab/rig.py get /content/eventproof.zip build/sar-event/eventproof.zip
+    python tools/colab/rig.py godot -s ../tools/event/review.gd
+    python tools/colab/rig.py stop
+
+Unpack event2.zip at the repo root. Keep mipmaps enabled on the three event textures.
+The updated event pack uses generated atlas sources d319, 736c and 0385, the original
+Baltistan lorry, motorcycle and tyre meshes, and the matching lorry enamel. Parked
+vehicles use a single baked surface each. The Sound instrumental extension continues
+the original 16 s menu take. The cheers take supplies two additional crowd beds after
+trimming the spoken tail. The voice track adds five Kokoro bm_george checkpoint calls.
+The mix log reports integrated LUFS for the decoded Vorbis files.
+
+Mouse hover focuses a row, the wheel adjusts values, and clicking the left chevron
+selects the previous value. Click the rest of a value row for the next choice.
+The Vehicle and Weather rows show the selected model on the stage.
