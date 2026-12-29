@@ -1,0 +1,51 @@
+extends SceneTree
+
+func _initialize():
+	run.call_deferred()
+
+func run():
+	await process_frame
+	var world = root.get_node("World")
+	var track = root.get_node("Track")
+	world.apply_quality(1)
+	root.add_child(load("res://world/world_view.gd").new())
+	root.add_child(load("res://world/sky.gd").new())
+	var camera = load("res://vehicles/car_camera.gd").new()
+	root.add_child(camera)
+	camera.current=true
+	var stage = track.pose_at(2100.)
+	var focus = Node3D.new()
+	root.add_child(focus)
+	focus.transform = stage
+	world.set_focus(focus)
+	for i in 26: await process_frame
+	for id in ["jeep","wagon","pickup","compact"]:
+		var car=load("res://vehicles/rally_car.tscn").instantiate()
+		car.setup(id)
+		root.add_child(car)
+		car.place(stage)
+		camera.target=car
+		camera.set_process(false)
+		for angle in ([0,1,2,3,4] if id=="jeep" else [1]):
+			camera.mode=0
+			camera.heading=Vector3.ZERO
+			if angle==0: camera._process(.05)
+			if angle==1 or angle==2:
+				var pos: Vector3 = stage*Vector3(3.65,1.83,-4.32 if angle==1 else 4.32)
+				camera.look_at_from_position(pos,stage.origin+Vector3.UP*.95)
+				camera.fov=48.
+			if angle==3:
+				camera.mode=2
+				camera._process(.05)
+			if angle==4:
+				root.get_node("Weather").set_mode(&"rain")
+				camera.mode=2
+				camera._process(.05)
+				car.rpm=4100
+				car.model.animate(.12,0.,car.travel)
+			for i in 4: await process_frame
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_jpg("/content/"+id+str(angle)+".jpg",.93)
+		root.get_node("Weather").set_mode(&"clear")
+		car.free()
+	quit()

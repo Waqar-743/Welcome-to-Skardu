@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://vehicles/rally_car.gd" id="1"]
+
+[node name="RallyCar" type="RigidBody3D" groups=["vehicle"]]
+script = ExtResource("1")
