@@ -3,8 +3,9 @@ uniform vec3 zenith : source_color;
 uniform vec3 horizon_col : source_color;
 uniform vec3 sun_col : source_color;
 uniform vec3 cloud_col : source_color;
-global uniform float wetness;
-global uniform float snow_cover;
+// Plain uniforms: the browser does not hand shader globals to a sky.
+uniform float wetness;
+uniform float snow_cover;
 uniform float stars = 0.0;
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 

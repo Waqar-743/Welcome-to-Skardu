@@ -94,6 +94,8 @@ func _apply() -> void:
 	env.ambient_light_energy = lerpf(1.6, 1.48, day)
 	var storm := Weather.wetness
 	var cloud := storm + Weather.snow
+	_mat.set_shader_parameter("wetness", storm)
+	_mat.set_shader_parameter("snow_cover", Weather.snow)
 	env.fog_density = .000034 + .000084 * storm + .000085 * Weather.snow
 	env.fog_light_color = env.fog_light_color.lerp(Color(.421,.47,.526), storm).lerp(Color(.67,.71,.76), Weather.snow)
 	sun.light_energy *= 1.0 - cloud * .82

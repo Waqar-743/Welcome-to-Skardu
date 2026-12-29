@@ -39,6 +39,12 @@ b{font-weight:600;color:#ffd890}
     if (unused) { shader.stub = true; code = '#version 300 es\nprecision mediump float;\nvoid main() {}'; }
     return set.call(this, shader, code);
   };
+  // Once per frame the engine asks whether the scissor test is on. Chrome waits for the graphics chip to answer (about 15 ms here),
+  // so remember it on this side instead.
+  const on = P.enable, off = P.disable, ask = P.getParameter, SCISSOR = 0x0C11;
+  P.enable = function (c) { if (c === SCISSOR) this.scissorOn = true; on.call(this, c); };
+  P.disable = function (c) { if (c === SCISSOR) this.scissorOn = false; off.call(this, c); };
+  P.getParameter = function (c) { return c === SCISSOR ? !!this.scissorOn : ask.call(this, c); };
 }
 const cfg = $GODOT_CONFIG, dev = new URLSearchParams(location.search).getAll('a'), el = id => document.getElementById(id);
 const fail = t => { el('msg').textContent = t; el('msg').className = 'bad'; };

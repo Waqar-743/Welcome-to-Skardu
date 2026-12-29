@@ -20,6 +20,8 @@ var _minmax: Array[PackedVector2Array] = []
 var _last := Vector3.INF
 var _roads: TileStreamer
 var _flora: TileStreamer
+var _warm: Node3D
+var _warm_frames := 0
 var _ground: Dictionary = {}
 var _meshes: Array = []
 var _trunk := CylinderShape3D.new()
@@ -60,6 +62,7 @@ func _ready() -> void:
 		add_child(m)
 		_trees.append(m)
 	_scatter()
+	_prepare_plants()
 	_trunk.radius = 0.28
 	_trunk.height = 4.0
 	_roads = TileStreamer.new().setup("roads", 512, Q[1].roads, _build_road, _attach_mesh.bind(_road_mat))
@@ -78,10 +81,35 @@ func _on_quality(q: int) -> void:
 	_trees_at = Vector2.INF
 
 
+## Trees first appear at the river bend. Draw one of each behind the loading card, or the browser stops there for a second.
+func _prepare_plants() -> void:
+	_warm = Node3D.new()
+	_warm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_warm)
+	for pair: Array in _meshes:
+		for mesh: Mesh in pair:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = mesh
+			mm.instance_count = 1
+			mm.set_instance_transform(0, Transform3D.IDENTITY)
+			mm.set_instance_color(0, Color.WHITE)
+			var one := MultiMeshInstance3D.new()
+			one.multimesh = mm
+			_warm.add_child(one)
+
+
 func _process(_dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
+	if _warm:
+		_warm.global_position = cam.global_position - cam.global_basis.z * 9.0 - Vector3.UP
+		_warm_frames += 1
+		if _warm_frames > 12:
+			_warm.queue_free()
+			_warm = null
 	var eye := cam.global_position
 	var f := World.focus.global_position if is_instance_valid(World.focus) else eye
 	var p := Vector2(f.x, f.z)

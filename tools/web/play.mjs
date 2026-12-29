@@ -16,14 +16,23 @@ try {
   const send = (type, code, key, vk) => cdp('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: vk });
   const tap = async (code, key, vk, ms = 90) => { await send('rawKeyDown', code, key, vk); await wait(ms); await send('keyUp', code, key, vk); await wait(300); };
   const frames = async s => js(`new Promise(d=>{const t=[];let l=performance.now(),e=l+${s * 1000};const f=n=>{t.push(n-l);l=n;if(n<e)requestAnimationFrame(f);else{t.shift();const q=[...t].sort((a,b)=>a-b),m=t.reduce((a,b)=>a+b,0);d((1000*t.length/m).toFixed(1)+' fps, median '+q[t.length>>1].toFixed(1)+' ms, p95 '+q[t.length*.95|0].toFixed(1)+', p99 '+q[t.length*.99|0].toFixed(1)+', worst '+q.at(-1).toFixed(0)+', over 100 ms: '+t.filter(x=>x>100).length)}};requestAnimationFrame(f)})`);
-  const car = async () => gd('var c=tree.get_first_node_in_group("vehicle")\nif c==null: return "no car"\nvar l=main.get_node("/root/Track").locate(c.global_position)\nreturn "s=%.0f lateral=%.1f speed=%.0f gear=%d" % [l.s,l.lateral,c.speed_kmh(),c.gear]');
+  const car = async () => gd('var c=tree.get_first_node_in_group("rally_control").car\nif c==null: return "no car"\nvar l=main.get_node("/root/Track").locate(c.global_position)\nreturn "s=%.0f lateral=%.1f speed=%.0f gear=%d" % [l.s,l.lateral,c.speed_kmh(),c.gear]');
   await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Page.bringToFront'); await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+  if (process.env.TRACE) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const P=WebGL2RenderingContext.prototype,g=P.getParameter,l=P.linkProgram,ss=P.shaderSource,at=P.attachShader;window.PQ={};window.LK=[];
+    P.getParameter=function(x){const t=performance.now(),r=g.call(this,x);const q=PQ[x]||(PQ[x]=[0,0,String(r).slice(0,30)]);q[0]++;q[1]+=performance.now()-t;return r};
+    P.shaderSource=function(s,x){s.src=x;return ss.call(this,s,x)};P.attachShader=function(p,s){(p.sh||(p.sh=[])).push(s);return at.call(this,p,s)};
+    P.linkProgram=function(p){const x=(p.sh||[]).map(s=>s.src||'').join(' ');LK.push([Math.round(performance.now()),(x.match(/#define [A-Z_0-9]+/g)||[]).slice(0,40).map(d=>d.slice(8)).join(' '),[...new Set(x.match(/\\bm_[a-z_0-9]+/g)||[])].slice(0,9).join(' ')]);return l.call(this,p)}})()` });
   const t0 = Date.now(); await cdp('Page.navigate', { url: `http://127.0.0.1:8070/index.html?a=perf${process.env.ARGS || ''}` });
   while (!log.some(l => l.startsWith('PERF')) && Date.now() - t0 < 180000) await wait(300);
   console.log('running after', ((Date.now() - t0) / 1000).toFixed(1), 's'); await wait(3000); await shot('1_menu'); console.log('menu', await frames(4));
   await tap('Enter', 'Enter', 13); await wait(1500); await shot('2_after_enter'); await wait(9000); await shot('3_start'); console.log(await car());
-  if (process.env.AUTOPILOT) await gd('tree.get_first_node_in_group("vehicle").autopilot=true\nreturn 1'); else await send('rawKeyDown', 'KeyW', 'w', 87);
-  const secs = +process.env.SECS || 40; for (let i = 0; i < secs / 10; i++) { console.log('drive', await frames(10), '|', await car()); await shot('drive' + i); if (i < 3) await tap('KeyC', 'c', 67); }
+  if (process.env.AUTOPILOT) await gd('tree.get_first_node_in_group("rally_control").car.autopilot=true\nreturn 1'); else await send('rawKeyDown', 'KeyW', 'w', 87);
+  const secs = +process.env.SECS || 40; for (let i = 0; i < secs / 10; i++) { const prof = process.env.PROFILE && i >= 1; if (prof) { await cdp('Profiler.enable'); await cdp('Profiler.setSamplingInterval', { interval: 500 }); await cdp('Profiler.start'); }
+    if (prof && i === 1) await wait(10);
+    console.log('drive', await frames(10), '|', await car());
+    if (prof) { const pr = (await cdp('Profiler.stop')).result.profile, by = {}, name = {}, par = {}; for (const n of pr.nodes) { name[n.id] = n.callFrame.functionName || '(anon)'; for (const c of n.children || []) par[c] = n.id; } let total = 0, run = null, best = [0]; pr.samples.forEach((id, k) => { const d = pr.timeDeltas[k] / 1000, f = name[id]; by[f] = (by[f] || 0) + d; total += d; const g = f; if (run && run.f === g) run.t += d; else { if (run && run.t > best[0]) best = [run.t, run.f, run.id]; run = { f: g, t: d, id }; } });
+      const chain = []; for (let q = best[2]; q; q = par[q]) chain.push(name[q]); console.log('  top ms/10s:', Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([f, t]) => f + ' ' + t.toFixed(0)).join(', ')); console.log('  longest single stay:', best[0].toFixed(0), 'ms in', chain.slice(0, 14).join(' < ')); } await shot('drive' + i); if (i < 3) await tap('KeyC', 'c', 67); }
   if (!process.env.AUTOPILOT) await send('keyUp', 'KeyW', 'w', 87);
+  if (process.env.TRACE) { console.log('getParameter', await js('JSON.stringify(Object.entries(PQ).sort((a,b)=>b[1][1]-a[1][1]).slice(0,8))')); console.log('links', await js('LK.length')); console.log(await js("LK.slice(-14).map(x=>x.join(' | ')).join('\\n')")); }
   console.log(log.filter(l => l.startsWith('PERF')).slice(-2).join('\n')); console.log('errors:', [...new Set(log.filter(l => /error/i.test(l)))].slice(0, 12).join('\n') || 'none');
 } finally { spawn('taskkill', ['/F', '/T', '/PID', p.pid]); await wait(1500); try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} process.exit(0); }

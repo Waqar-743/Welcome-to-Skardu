@@ -4,7 +4,7 @@ const Replay = preload("replay.gd")
 const Dummy = preload("standin.gd")
 const CAR = "res://vehicles/rally_car.tscn"
 const OPTIONS = [["Low","Medium","High"],["70%","85%","100%"],["Mute","25%","50%","75%","100%"],["km/h","mph"],["Off","On"],["Off","On"],["Off","On"],["Off","On"]]
-var prefs = [1,2,3,0,1,1,0,1]
+var prefs = [1,1,3,0,1,1,0,1]
 var screen = "menu"
 var back = "menu"
 var row = 0
@@ -109,6 +109,8 @@ func switch(page):
 	screen=page
 	if preview:
 		preview.visible=page=="menu"
+		if preview.visible: preview.add_to_group("vehicle")
+		else: preview.remove_from_group("vehicle")
 		if preview.visible:
 			preview.eye.current=true
 			if not testing: World.set_focus(preview)
@@ -245,7 +247,7 @@ func _physics_process(dt):
 	if not testing: tick(dt)
 
 func tick(dt):
-	if screen=="loading" and ready_ground and warm_frames>=3:
+	if screen=="loading" and ready_ground and warm_frames>=(3 if testing else 7):
 		ghost.hide()
 		switch("sweep")
 		audio.play("get_ready",true)
@@ -285,7 +287,9 @@ func _process(_dt):
 	if not car or testing: return
 	if screen=="loading":
 		warm_frames+=1
-		if camera.has_method("orbit"): camera.orbit(warm_frames*.82)
+		# Draw the cockpit and bonnet once behind the loading card, so their shaders are ready.
+		if "mode" in camera: camera.mode=[0,2,2,3,0][mini(warm_frames,4)]
+		if camera.has_method("orbit") and warm_frames>3: camera.orbit(warm_frames*.82)
 	if screen=="sweep" and camera.has_method("orbit"):
 		camera.orbit(sweep*1.6)
 	elif not camera.has_method("orbit"):
