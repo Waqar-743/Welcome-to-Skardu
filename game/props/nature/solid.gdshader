@@ -16,5 +16,7 @@ void fragment(){
  ALBEDO *= 1.-.32*wetness;
  NORMAL_MAP=texture(detail,UV).rgb;
  NORMAL_MAP_DEPTH=.68;
+ ROUGHNESS=.93;
+ SPECULAR=.11;
 	EMISSION += ALBEDO * headlights(VERTEX, NORMAL, VIEW_MATRIX);
 }

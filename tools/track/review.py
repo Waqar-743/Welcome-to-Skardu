@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 import subprocess
 import sys
+import time
 from PIL import Image, ImageDraw, ImageFont
 import numpy as np
 
@@ -14,12 +15,13 @@ if software:
     godot = godot[3:]
 
 def run(args):
-    log = subprocess.run(godot + args, capture_output=True, text=True, timeout=520)
+    start = time.monotonic()
+    log = subprocess.run(godot + args, capture_output=True, text=True, timeout=980)
     if log.returncode or "ERROR:" in log.stderr or "ERROR:" in log.stdout:
         raise RuntimeError(log.stdout[-1000:] + log.stderr[-1800:])
     for line in log.stdout.splitlines():
         if line.startswith(("SHOT ", "BENCH ")):
-            print(line)
+            print(line, f"wall={time.monotonic()-start:.1f}s")
 
 if __name__ == "__main__":
     name = sys.argv[1]

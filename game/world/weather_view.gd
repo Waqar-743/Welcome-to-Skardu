@@ -11,7 +11,7 @@ func _ready() -> void:
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = QuadMesh.new()
-	multimesh.instance_count = 5800
+	multimesh.instance_count = 9000
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 115
 	for i in multimesh.instance_count:
@@ -21,4 +21,7 @@ func _process(_dt: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		global_position = camera.global_position
+	var count := 9000 if Weather.wetness > .0 else 5800
+	if multimesh.visible_instance_count != count:
+		multimesh.visible_instance_count = count
 	visible = Weather.mode != &"clear" or Engine.get_process_frames() < 5

@@ -95,8 +95,9 @@ func _apply() -> void:
 	var storm := Weather.wetness
 	var cloud := storm + Weather.snow
 	env.fog_density = .000034 + .000084 * storm + .000085 * Weather.snow
-	env.fog_light_color = env.fog_light_color.lerp(Color(.62,.68,.73), storm).lerp(Color(.83,.86,.91), Weather.snow)
+	env.fog_light_color = env.fog_light_color.lerp(Color(.421,.47,.526), storm).lerp(Color(.67,.71,.76), Weather.snow)
 	sun.light_energy *= 1.0 - cloud * .82
 	sun.light_color = sun.light_color.lerp(Color(.91,.94,1), cloud)
-	env.ambient_light_energy = 1.18 + .03 * storm + .12 * Weather.snow
+	env.ambient_light_color = env.ambient_light_color.lerp(Color(.9,.92,.94), cloud)
+	env.ambient_light_energy = 1.18 - .12 * storm + .01 * Weather.snow
 	night_changed.emit(1.0 - smoothstep(-0.02, 0.10, up))

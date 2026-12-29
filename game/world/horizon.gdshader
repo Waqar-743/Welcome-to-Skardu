@@ -17,14 +17,18 @@ void fragment() {
 	vec2 p = wp.xz / 2300. + vec2(.00013,-.00021)*wp.y;
 	p += .037*(texture(detail_tex,wp.xz/4200.).rg-.5);
 	float a = relief(p);
-	float b = relief(p + vec2(0.012, 0.0));
-	float c = relief(p + vec2(0.0, 0.012));
-	n = normalize(n + (vec3(along.x, 0.0, along.y) * (a - b) * 3.4 + vec3(0.0, a - c, 0.0) * 2.0) * steep);
+	// Long tilted erosion bands, without embossing circular noise cells.
+	float strata = texture(detail_tex,vec2(wp.x*.8+wp.z,wp.y*.36+wp.z*.17)/1250.+p*.17).g;
+	vec2 crags = vec2(wp.x*.73-wp.z*.47,wp.y*.32+wp.z*.13)/935.;
+	float grit = texture(detail_tex,crags + .12*vec2(a,strata)).r-.5;
+	n = normalize(n + vec3(along.x,.22,along.y)*((strata-.5)*.49+grit*.83)*steep);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec3 col = COLOR.rgb * COLOR.rgb;
 	float drift = smoothstep(1690.,2380., wp.y + 850.*(a-.5) - 570.*steep);
 	float snow = max(drift, smoothstep(.50,.78,dot(col,vec3(.333))));
 	vec3 stone = mix(vec3(.143,.129,.119),col*.51,.61);
 	col = mix(stone,vec3(.49,.53,.57), snow*(1.-steep*smoothstep(.49,.69,a)*.66));
-	ALBEDO = mix(col,vec3(.43,.48,.53),snow_cover*smoothstep(.46,.93,n.y)) * (.68 + a * .42) * (1.-.15*wetness);
+	float powder = smoothstep(.67,.94,n.y + (strata-.5)*.23);
+	vec3 face = mix(col,vec3(.69,.7,.72),snow_cover*powder);
+	ALBEDO = face * (.75+.31*a+.14*(strata-.5)+grit*.24*steep) * (1.-.31*wetness);
 }

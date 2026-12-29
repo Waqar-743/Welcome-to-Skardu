@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 #include "res://world/panorama.gdshaderinc"
+uniform sampler2D gravel : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D drift : filter_linear_mipmap_anisotropic, repeat_enable;
 // Heights live on the GPU: every LOD patch is the same small grid, displaced here.
 #include "res://world/scan.gdshaderinc"
@@ -63,7 +64,6 @@ vec4 plots(vec2 p, float green, float dist) {
 }
 
 void fragment() {
-	vec3 base = texture(color_tex, wuv).rgb;
 	vec4 data = texture(data_tex, wuv);
 	vec2 n2 = data.rg * 2.0 - 1.0;
 	vec3 n = normalize(vec3(n2.x, sqrt(max(0.02, 1.0 - dot(n2, n2))), n2.y));
@@ -81,135 +81,178 @@ void fragment() {
 		lateral = texture(rally_mask, ruv).r;
 	}
 	vec4 d1 = texture(detail_tex, wpos.xz / 173.0);
-	float crag = 1.0 - smoothstep(110.0, 280.0, distance(wpos.xz, vec2(-2575.0, -1010.0)));   // the fort stands on bare rock
-	// Use the continuous slope field across LOD transitions. Face normals
-	// from the coarse terrain triangles used to draw steps across scree.
-	float steep = smoothstep(.024-crag*.01,.175-crag*.08,
-			1.-n.y + (d1.g-.5)*.10 + (texture(detail_tex,wpos.xz/41.).r-.5)*.068);
-	// satellite colour: keep hue, pull towards the grey stone and pale silt seen in ground photographs
-	float lum = dot(base, vec3(0.33, 0.5, 0.17));
-	base *= 0.215 * pow(lum / 0.40, 0.85) / max(lum, 0.01);           // display brightness -> plausible albedo
-	lum = dot(base, vec3(0.33, 0.5, 0.17));
-	base = clamp(base, vec3(lum) * vec3(0.7, 0.8, 0.45), vec3(lum) * vec3(1.28, 1.12, 1.1));   // October fields come out blood red otherwise
-	base = mix(vec3(lum) * vec3(1.03, 1.0, 0.94), base, 0.66 + s.r * 0.25);
-	base = mix(base, (vec3(lum) * 0.42 + 0.062) * vec3(1.04, 0.99, 0.93), steep * 0.85);
-	base = mix(base, vec3(lum) * vec3(1.18, 1.0, .765) * .76, s.g * .8);                       // warm river and dune sand
-	base *= 0.80 + d1.r * 0.40;
-	float crop = smoothstep(.34, .52, s.r + (d1.b - .5) * .22) * (1.0 - steep) * (1.0 - smoothstep(.03, .3, s.a));
-	if (crop > .01) {
-		vec4 plot = plots(wpos.xz, clamp((base.g / max(base.r, .01) - .82) * 2.1, 0.0, 1.0), vdist);
-		base = mix(base, plot.rgb, crop * .86);
-	}
-	vec3 mul = vec3(1.0);
+	vec3 c = vec3(0.);
 	vec3 nd = vec3(0.0);
 	float occ = 1.0;
-	// cliffs: two upright projections at two scales; the large one gives crags that carry for kilometres
-	if (steep > 0.02) {
-		float wx = n.x * n.x / max(n.x * n.x + n.z * n.z, 1e-4);
-		wx = smoothstep(0.25, 0.75, wx);
-		vec2 warp = (d1.rg-.5)*vec2(8.,3.);
-		vec2 ua = vec2(wpos.z, -wpos.y)+warp, ub = vec2(wpos.x, -wpos.y)-warp;
-		vec3 b1 = mix(bump(ub / 95.0, 3), bump(ua / 95.0 + 0.4, 3), wx);
-		vec3 c1 = mix(ratio(ub / 95.0, 3), ratio(ua / 95.0 + 0.4, 3), wx);
-		float far = 1.0 - smoothstep(4800.0, 9800.0, vdist);
-		vec3 acc = b1 * 1.32 * far;
-		vec3 cm = mix(vec3(1.0), c1, 0.87 * far);
-		float cl = 1.0 - smoothstep(120.0, 420.0, vdist);
-		if (cl > 0.01 && fine > 0.5) {
-			vec3 b2 = mix(bump(ub / 11.0, 3), bump(ua / 11.0, 3), wx);
-			cm *= mix(vec3(1.0), mix(ratio(ub / 11.0, 3), ratio(ua / 11.0, 3), wx), cl * 0.9);
-			acc += b2 * cl * .55;
-			occ = mix(1.0, b2.z, cl * steep);
-		}
-		vec3 side = mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), wx);
-		nd += (side * acc.x + vec3(0.0, 1.0, 0.0) * acc.y) * steep;
-		mul = mix(mul, cm, steep);
-	}
-	// valley floor
-	float flatw = 1.0 - steep;
 	float cl2 = 1.0 - smoothstep(70.0, 260.0, vdist);
-	if (flatw > 0.02 && cl2 > 0.01 && rally < .01) {
-		vec2 uv = wpos.xz;
-		int la = 5; float sa = 3.2;                              // dusty earth with pebbles
-		if (d1.g + (texture(detail_tex, uv / 29.0).r - 0.5) * 0.3 > 0.60) { la = 0; sa = 2.3; }   // patches of river stones
-		if (s.r > 0.42 && s.r > s.g) { la = 1; sa = 3.7; }          // dry autumn grass
-		else if (s.g + (d1.b - 0.5) * 0.3 > 0.45) { la = 2; sa = 4.6; }                 // silt and dune sand
-		else if (data.a > 0.45) { la = 5; sa = 3.4; }               // trodden earth in town
-		else if (s.b > 0.45) { la = 4; sa = 4.2; }                 // scree
-		// two turned copies, swapped by a slow noise, so the scan never shows its repeat
-		vec2 turned = mat2(vec2(.79, .613), vec2(-.613, .79)) * uv / (sa * 1.37) + .37;
-		float swap = smoothstep(.40, .60, texture(detail_tex, uv / 19.0).g);
-		vec3 g = mix(ratio(uv / sa, la), ratio(turned, la), swap) * mix(vec3(1.0), ratio(turned / 4.7, la), 0.35);
-		mul = mix(mul, mix(vec3(1.0), g, la == 0 ? 0.6 : 0.85), flatw * cl2);
-		if (fine > 0.5) {
-			vec3 b = bump(uv / sa, la);
-			nd += vec3(b.x, 0.0, -b.y) * mix(.57,.24,data.a) * flatw * cl2;
-			occ = mix(occ, b.z, flatw * cl2 * 0.8);
-		}
-	}
-	vec3 c = base * clamp(mul, 0.25, 2.0);
-	// Loose, warmer talus accumulates below the exposed rock. Preserve
-	// the broad satellite colour and break up snow on wind-scoured faces.
-	float talus = s.b * (1.-steep) * smoothstep(.016,.14,1.-n.y);
-	c = mix(c,vec3(.28,.25,.218)*(.80+.37*d1.r),.41*talus);
-	float snow = smoothstep(1680.,2380.,wpos.y + 710.*(d1.r-.5) - steep*420.);
-	c = mix(c,vec3(.49,.53,.57)*(.84+.23*d1.g),snow);
-	c = mix(c, c * vec3(0.92, 1.02, 0.70), s.r * 0.5 * flatw * (1.0 - crop));
-	c *= mix(vec3(1.0), vec3(1.0, 0.90, 0.76), data.a * flatw * (1.0 - s.r));   // trodden town ground is browner than from orbit
-	c *= mix(0.55, 1.0, smoothstep(0.0, 0.35, 1.0 - s.a));        // wet shoreline
-	// Cross-cut gullies and shade the scree between exposed strata.
-	float mountain = smoothstep(60.,310.,wpos.y) * (1.-snow);
 	vec2 rock_uv = vec2(wpos.x+wpos.z*.74, wpos.y*.47+wpos.z*.18)/590.;
-	vec3 strata = texture(detail_tex, rock_uv + d1.rg*.046).rgb;
-	c *= 1. + mountain * (-.29 + (strata.r-.5)*.86 + (d1.g-.5)*.52);
-	float bank = wetness*smoothstep(320.,990.,wpos.y+680.*(strata.r-.5)+440.*(d1.r-.5));
-	c = mix(c,vec3(.35,.39,.43),bank*.82);
+	vec3 strata = vec3(.5);
+	// The near race surface fully replaces the satellite shading. Skip the valley scans,
+	// plot boundaries and rock projections wherever their final weight is zero.
+	if (rally < .999 || vdist > 390. || s.a > .10) {
+		vec3 base = texture(color_tex, wuv).rgb;
+		vec3 mul = vec3(1.);
+		strata = texture(detail_tex,rock_uv + d1.rg*.046).rgb;
+		float crag = 1.0 - smoothstep(110.0, 280.0, distance(wpos.xz, vec2(-2575.0, -1010.0)));   // the fort stands on bare rock
+		// Use the continuous slope field across LOD transitions. Face normals
+		// from the coarse terrain triangles used to draw steps across scree.
+		float steep = smoothstep(.024-crag*.01,.175-crag*.08,
+				1.-n.y + (d1.g-.5)*.10 + (texture(detail_tex,wpos.xz/41.).r-.5)*.068);
+		// satellite colour: keep hue, pull towards the grey stone and pale silt seen in ground photographs
+		float lum = dot(base, vec3(0.33, 0.5, 0.17));
+		base *= 0.215 * pow(lum / 0.40, 0.85) / max(lum, 0.01);           // display brightness -> plausible albedo
+		lum = dot(base, vec3(0.33, 0.5, 0.17));
+		base = clamp(base, vec3(lum) * vec3(0.7, 0.8, 0.45), vec3(lum) * vec3(1.28, 1.12, 1.1));   // October fields come out blood red otherwise
+		base = mix(vec3(lum) * vec3(1.03, 1.0, 0.94), base, 0.66 + s.r * 0.25);
+		base = mix(base, (vec3(lum) * 0.42 + 0.062) * vec3(1.04, 0.99, 0.93), steep * 0.85);
+		base = mix(base, vec3(lum) * vec3(1.18, 1.0, .765) * .76, s.g * .8);                       // warm river and dune sand
+		base *= 0.80 + d1.r * 0.40;
+		float crop = smoothstep(.34, .52, s.r + (d1.b - .5) * .22) * (1.0 - steep) * (1.0 - smoothstep(.03, .3, s.a));
+		if (crop > .01) {
+			vec4 plot = plots(wpos.xz, clamp((base.g / max(base.r, .01) - .82) * 2.1, 0.0, 1.0), vdist);
+			base = mix(base, plot.rgb, crop * .86);
+		}
+		// cliffs: two upright projections at two scales; the large one gives crags that carry for kilometres
+		if (steep > 0.02) {
+			float wx = n.x * n.x / max(n.x * n.x + n.z * n.z, 1e-4);
+			wx = smoothstep(0.25, 0.75, wx);
+			vec2 warp = (d1.rg-.5)*vec2(8.,3.);
+			vec2 ua = vec2(wpos.z, -wpos.y)+warp, ub = vec2(wpos.x, -wpos.y)-warp;
+			vec3 b1 = mix(bump(ub / 95.0, 3), bump(ua / 95.0 + 0.4, 3), wx);
+			vec3 c1 = mix(ratio(ub / 95.0, 3), ratio(ua / 95.0 + 0.4, 3), wx);
+			float far = 1.0 - smoothstep(4800.0, 9800.0, vdist);
+			vec3 acc = b1 * 1.32 * far;
+			vec3 cm = mix(vec3(1.0), c1, 0.87 * far);
+			float cl = 1.0 - smoothstep(120.0, 420.0, vdist);
+			if (cl > 0.01 && fine > 0.5) {
+				vec3 b2 = mix(bump(ub / 11.0, 3), bump(ua / 11.0, 3), wx);
+				cm *= mix(vec3(1.0), mix(ratio(ub / 11.0, 3), ratio(ua / 11.0, 3), wx), cl * 0.9);
+				acc += b2 * cl * .55;
+				occ = mix(1.0, b2.z, cl * steep);
+			}
+			vec3 side = mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), wx);
+			nd += (side * acc.x + vec3(0.0, 1.0, 0.0) * acc.y) * steep;
+			mul = mix(mul, cm, steep);
+		}
+		// valley floor
+		float flatw = 1.0 - steep;
+		if (flatw > 0.02 && cl2 > 0.01 && rally < .01) {
+			vec2 uv = wpos.xz;
+			int la = 5; float sa = 3.2;                              // dusty earth with pebbles
+			if (d1.g + (texture(detail_tex, uv / 29.0).r - 0.5) * 0.3 > 0.60) { la = 0; sa = 2.3; }   // patches of river stones
+			if (s.r > 0.42 && s.r > s.g) { la = 1; sa = 3.7; }          // dry autumn grass
+			else if (s.g + (d1.b - 0.5) * 0.3 > 0.45) { la = 2; sa = 4.6; }                 // silt and dune sand
+			else if (data.a > 0.45) { la = 5; sa = 3.4; }               // trodden earth in town
+			else if (s.b > 0.45) { la = 4; sa = 4.2; }                 // scree
+			// two turned copies, swapped by a slow noise, so the scan never shows its repeat
+			vec2 turned = mat2(vec2(.79, .613), vec2(-.613, .79)) * uv / (sa * 1.37) + .37;
+			float swap = smoothstep(.40, .60, texture(detail_tex, uv / 19.0).g);
+			vec3 g = mix(ratio(uv / sa, la), ratio(turned, la), swap) * mix(vec3(1.0), ratio(turned / 4.7, la), 0.35);
+			mul = mix(mul, mix(vec3(1.0), g, la == 0 ? 0.6 : 0.85), flatw * cl2);
+			if (fine > 0.5) {
+				vec3 b = bump(uv / sa, la);
+				nd += vec3(b.x, 0.0, -b.y) * mix(.57,.24,data.a) * flatw * cl2;
+				occ = mix(occ, b.z, flatw * cl2 * 0.8);
+			}
+		}
+		c = base * clamp(mul, 0.25, 2.0);
+		// Loose, warmer talus accumulates below the exposed rock. Preserve
+		// the broad satellite colour and break up snow on wind-scoured faces.
+		float talus = s.b * (1.-steep) * smoothstep(.016,.14,1.-n.y);
+		c = mix(c,vec3(.28,.25,.218)*(.80+.37*d1.r),.41*talus);
+		float snow = smoothstep(1680.,2380.,wpos.y + 710.*(d1.r-.5) - steep*420.);
+		c = mix(c,vec3(.49,.53,.57)*(.84+.23*d1.g),snow);
+		c = mix(c, c * vec3(0.92, 1.02, 0.70), s.r * 0.5 * flatw * (1.0 - crop));
+		c *= mix(vec3(1.0), vec3(1.0, 0.90, 0.76), data.a * flatw * (1.0 - s.r));   // trodden town ground is browner than from orbit
+		c *= mix(0.55, 1.0, smoothstep(0.0, 0.35, 1.0 - s.a));        // wet shoreline
+		// Cross-cut gullies and shade the scree between exposed strata.
+		float mountain = smoothstep(60.,310.,wpos.y) * (1.-snow);
+		c *= 1. + mountain * (-.29 + (strata.r-.5)*.86 + (d1.g-.5)*.52);
+		// Low alluvial slopes should not inherit the nearly white satellite exposures.
+		float scree = smoothstep(.006,.074,1.-n.y) * (1.-smoothstep(190.,630.,wpos.y));
+		float seams = texture(detail_tex,vec2(wpos.x*.74+wpos.z,wpos.y*.28+wpos.x*.13)/158.+strata.rg*.069).r;
+		vec3 fan = vec3(.205,.19,.163)*(.64+.42*strata.g+.28*seams);
+		c = mix(c,fan,scree*.71);
+	}
 	float shade = texture(detail_tex,wpos.xz/5700.+TIME*vec2(.00036,.00011)).r;
 	c *= .79+.24*smoothstep(.31,.69,shade);
 	float wheel = 0.;
 	float piste = 0.;
 	float pool = 0.;
+	float powder = 0.;
+	vec3 light = vec3(0.);
 	if (rally > .01) {
 		vec2 uv = wpos.xz;
 		vec3 dust = texture(detail_tex,uv/26.).rgb;
 		float edge = abs(lateral) + (dust.g-.5)*1.18 + (d1.g-.5)*1.7;
 		piste = 1.-smoothstep(3.45,6.1,edge);
-		float grit = smoothstep(.35,.79,dust.r*.74+.33*d1.g-.12*s.g)*(1.-.69*s.g);
-		vec3 sand = vec3(.319,.295,.261) * (.68+.48*d1.r+.16*dust.g);
-		sand *= mix(1.,.76,grit);
-		float fade = rally*(1.-smoothstep(380.,1310.,vdist))*(1.-smoothstep(.1,.69,s.a));
-		c = mix(c,sand,fade*.87);
-		c *= 1.-.25*smoothstep(.08,.37,n.x-.55*n.z)*rally;
+		float grit = smoothstep(.32,.79,dust.r*.74+.33*d1.g-.12*s.g)*(1.-.69*s.g);
+		float lee = smoothstep(.09,.4,n.x-.55*n.z);
+		vec3 sand = mix(vec3(.384,.351,.283), vec3(.529,.483,.414), wetness);
+		sand *= .891+.113*d1.r+.067*dust.g+.038*shade;
+		sand *= 1.+clamp((n.x-.55*n.z)*.52,-.05,.075)*(1.-wetness);
+		sand *= 1.-.085*grit-.22*lee;
+		float fade = rally*(1.-smoothstep(390.,1270.,vdist))*(1.-smoothstep(.1,.69,s.a));
+		c = mix(c,sand,fade);
+		data.b = mix(data.b,.956,fade*.85);
+		float strand = smoothstep(.034,.4,s.a+.066*(dust.g-.5));
+		c *= 1.-.19*strand;
 		if (cl2 > .001) {
 			vec2 coord = uv/3.74 + (d1.xy-.5)*.035;
 			vec3 grains = texture(drift,coord).rgb;
-			vec2 rocky = uv/2.75;
-			vec3 pebble = ratio(rocky,0);
-			vec3 stone = bump(rocky,0);
-			float ripple = (grains.b-.5)*(1.-piste)*(1.-grit)*(1.-smoothstep(7.,31.,vdist));
-			nd.xz += cl2*(ripple*vec2(.23,.064)+stone.xy*grit*.38);
-			c *= 1.+cl2*((pebble-1.)*grit*.51+(grains.r-.5)*.54+ripple*.22
-				- (1.-grains.g)*.56*smoothstep(.55,.73,dust.g)*(1.-s.g));
-			if (abs(lateral)<8.) {
-				float aa = min(.34,fwidth(lateral)*.62);
-				vec3 shifts = sin(vec3(dot(uv,vec2(.033,.069)),dot(uv,vec2(-.055,.041)),dot(uv,vec2(.081,-.037))));
-				float wander = shifts.x*.46+shifts.y*.13;
-				float offset = lateral + wander;
-				float a = abs(abs(offset)-.86);
-				float b = abs(abs(lateral-.77+shifts.y*.78)-.81);
-				float e = abs(abs(lateral+1.21-shifts.z*.61)-.93);
-				vec3 grooves = 1.-smoothstep(vec3(.058),vec3(.215+aa),vec3(a,b,e));
-				wheel = clamp(dot(grooves,vec3(.82,.63,.45))+.25*(1.-smoothstep(.12,.64,a)),0.,1.)*cl2;
-				// Break the compacted edges with fine, staggered tread impressions.
-				float tread = sin(dot(uv,vec2(42.,29.))+abs(offset)*17.);
-				float imprint = (1.-smoothstep(2.,10.,vdist))*(.25+.75*dust.g);
-				c *= 1.-wheel*imprint*(tread*.09+(grains.r-.5)*.4);
-				c *= 1.-wheel*(.13+.145*dust.b)-piste*(.105+.12*dust.r);
-				c *= 1.+.105*smoothstep(4.,6.,edge)*(1.-smoothstep(6.,8.,edge));
+			float chips = texture(gravel,uv/5.3).r-.502;
+			float ripple = (grains.b-.5)*(1.-piste)*(1.-grit)*(1.-smoothstep(9.,38.,vdist));
+			float grain = (grains.r-.5)*.68;
+			grain += .092*(texture(detail_tex,uv/1.85).g-.5);
+			powder = grain*.76+ripple*.24+smoothstep(.67,.94,grains.r)*.28;
+			nd.xz += cl2*ripple*vec2(.24,.076);
+			c *= 1.+cl2*(grain+ripple*.18+chips*(.65+grit*.93)*(1.-.55*s.g)
+				-(1.-grains.g)*.38*smoothstep(.55,.73,dust.g)*(1.-s.g)*(1.-piste));
+			c *= 1.-piste*(.062+.042*dust.r)*cl2;
+			if (abs(lateral)<6. && vdist<66.) {
+				// The gradient of the signed mask is the cross-track direction in world metres.
+				vec2 dx = dFdx(uv), dy = dFdy(uv);
+				vec2 perp = dFdx(lateral)*dy - dFdy(lateral)*dx;
+				vec2 across = vec2(perp.y,-perp.x)*sign(dx.x*dy.y-dx.y*dy.x)/max(length(perp),.0000001);
+				vec4 shifts = sin(vec4(dot(uv,vec2(.033,.069)),dot(uv,vec2(-.055,.041)),
+						dot(uv,vec2(.081,-.037)),dot(uv,vec2(-.025,-.054))));
+				vec4 offset = lateral + vec4(.1,-.83,1.26,-1.62)
+					+ shifts*vec4(.52,.84,.89,1.06) + shifts.yzwx*.17;
+				vec4 groove = abs(offset)-vec4(.84,.78,.9,.86);
+				vec4 dist = abs(groove);
+				float aa = min(.12,fwidth(lateral)*.54);
+				float fade_rut = 1.-smoothstep(23.,60.,vdist);
+				vec4 worn = smoothstep(vec4(.18),vec4(.76),dust.gbrg+.24*shifts.wxyz+.5*(grains.r-.5));
+				vec4 gaps = smoothstep(vec4(.16),vec4(.6),
+						texture(detail_tex,uv/8.).grbg+.17*shifts.zwxy);
+				vec4 depth = (vec4(.21,.17,.11,.04)+.79*worn)*fade_rut*(.22+.78*gaps);
+				vec4 rut = (1.-smoothstep(vec4(.093-aa),vec4(.143+aa),dist))*depth;
+				wheel = min(1.,dot(rut,vec4(1.)));
+				vec4 rim = (1.-smoothstep(vec4(.008),vec4(.061+aa),abs(dist-.117)))*depth;
+				float slope = dot(rim,sign(groove)*sign(offset))/(1.+aa*27.);
+				nd.xz -= across*clamp(slope,-1.,1.)*.31;
+				float relief = dot(rim,vec4(.044)) - .067*wheel;
+				if (wheel>.01 && vdist<9.) {
+					// Use the dominant component of the tangent to keep chevrons crosswise.
+					float along = abs(across.x)>.707 ? uv.y : uv.x;
+					float chevron = sin(along*55.+dot(dist,rut)*37.+dust.b*2.);
+					relief += wheel*chevron*.062*(1.-smoothstep(2.5,9.,vdist));
+				}
+				c *= 1.+relief;
+				powder += relief*.65;
 			}
 			if (wetness>.0) {
-				pool = smoothstep(.69,.75,dust.r*.54+d1.g*.32+.24*wheel+.09*piste)
-					*smoothstep(.987,.999,n.y)*cl2;
+				float hollow = dust.r*.54 + d1.g*.32 + .069*wheel + .019*piste;
+				hollow += .095*(texture(detail_tex,uv/7.1).g-.5);
+				// The crowned strip drains between grooves. Leave shallow pockets at
+				// metre scale even where the broad basin would otherwise flood it.
+				float crown = texture(detail_tex,uv/4.9+vec2(.17,.64)).r;
+				hollow -= piste*(1.-.18*wheel)*smoothstep(.28,.73,crown)*.184;
+				pool = smoothstep(.582,.686,hollow)*smoothstep(.984,.999,n.y)*cl2;
+				vec3 eye = normalize(wpos-CAMERA_POSITION_WORLD);
+				float sheen = pow(1.-clamp(-dot(eye,n),0.,1.),4.);
+				light += vec3(.076,.089,.107)*sheen*(.62+.54*dust.b);
+				c *= 1.-.10*smoothstep(.54,.625,hollow);
 				if (pool>.01) {
 					vec2 cell = uv*1.85;
 					float age = fract(TIME*2.6+hash1(floor(cell)));
@@ -217,18 +260,35 @@ void fragment() {
 					float radius = length(q)-age*.46;
 					vec2 ring = q*sin(radius*91.)*(1.-smoothstep(.01,.092,abs(radius)))*(1.-age);
 					vec3 mirror = normalize(vec3(ring.x*.28,1.,ring.y*.28));
-					vec3 ray = reflect(normalize(wpos-CAMERA_POSITION_WORLD),mirror);
-					EMISSION = panorama(ray,.12)*pool*.72;
-					c *= 1.-.84*pool;
+					vec3 ray = reflect(eye,mirror);
+					light = mix(light,panorama(ray,.065)*(.68+.26*sheen),pool);
+					c *= 1.-.89*pool;
 					nd *= 1.-pool;
 				}
 			}
 		}
 	}
-	float wind = smoothstep(.34,.99,n.y) * (1.-smoothstep(.13,.4,-n.x+.35*n.z+.22*(d1.g-.5)));
-	c = mix(c, vec3(.41,.445,.49)*(.78+.38*d1.g), snow_cover*wind*(1.-.29*piste-.49*wheel));
-	c *= 1.0 - .39 * wetness;
-	ALBEDO = c * mix(0.46, 1.04, data.b);
+	if (snow_cover>.0) {
+		float wind = smoothstep(.66,.96,n.y+.19*(d1.g-.5));
+		float scour = smoothstep(.15,.41,-n.x+.35*n.z+.34*(d1.g-.5));
+		float cover = wind*(1.-scour*.95)*(1.-.09*piste-.34*wheel);
+		vec3 fresh = vec3(.627,.626,.62)*(.93+.13*d1.g+powder);
+		c = mix(c,fresh,cover);
+	}
+	c *= 1.-wetness*.285;
+	if (wetness>.0) {
+		// A broken cloud deck hanging across the dark rock, below the crests.
+		vec3 line = normalize(wpos-CAMERA_POSITION_WORLD);
+		vec2 fog_uv = vec2(atan(line.z,line.x)/TAU*3.,line.y*2.4) + TIME*vec2(.0016,0.);
+		float veil = texture(detail_tex,fog_uv).r*.64 + texture(detail_tex,fog_uv*3.0).g*.36;
+		float band = abs(line.y-.108-.12*(veil-.5));
+		float bank = (1.-smoothstep(.004,.093,band))*smoothstep(.25,.73,veil)
+				*smoothstep(1000.,2600.,vdist);
+		c *= 1.-bank;
+		light += vec3(.396,.442,.498)*bank;
+	}
+	EMISSION = light;
+	ALBEDO = c * mix(0.58, 1.04, data.b);
 	n = normalize(n + nd);
 	AO = occ * (0.72 + 0.28 * n.y) * mix(0.6, 1.0, data.b);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
