@@ -1,11 +1,15 @@
 shader_type spatial;
 render_mode unshaded, cull_back;
-// All surfaces use the same screen-space coverage. Back faces and layers
-// behind the silhouette cannot fill holes in the nearest surface.
+uniform bool tyre;
+uniform vec3 centre;
+varying float fade;
+void vertex(){
+	fade=smoothstep(2.8,6.,distance(CAMERA_POSITION_WORLD,centre));
+}
 void fragment(){
-	vec2 p=floor(FRAGCOORD.xy);
-	float coverage=fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));
-	if(coverage>.42) discard;
-	float edge=pow(1.-max(dot(NORMAL,VIEW),0.),2.);
-	ALBEDO=mix(vec3(.20,.53,.63),vec3(.62,.94,1.),edge)*(.72+.28*NORMAL.y);
+	// Opaque coverage samples keep the depth test and avoid transparency sorting.
+	float rim=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),2.);
+	float coverage=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711056,.00583715))));
+	if(coverage>=fade*((tyre?.19:.055)+.81*rim)) discard;
+	ALBEDO=mix(tyre?vec3(.49,.55,.57):vec3(.78,.86,.88),vec3(.97,.99,1.),rim);
 }

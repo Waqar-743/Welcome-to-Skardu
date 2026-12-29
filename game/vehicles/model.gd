@@ -2,6 +2,7 @@ extends Node3D
 
 var wheels := MultiMesh.new()
 var shell := MeshInstance3D.new()
+var ghost_materials: Array[ShaderMaterial] = []
 var paint: Material
 var driver: MeshInstance3D
 var cabin: MeshInstance3D
@@ -36,6 +37,10 @@ func build(id: StringName, ghost := false) -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("res://vehicles/ghost.gdshader")
 		for node: GeometryInstance3D in [shell,tyres]:
+			if node==tyres:
+				mat=mat.duplicate()
+				mat.set_shader_parameter("tyre",true)
+			ghost_materials.append(mat)
 			node.material_override = mat
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:
@@ -54,7 +59,7 @@ func build(id: StringName, ghost := false) -> void:
 		cabin.mesh = exterior
 		paint.set_shader_parameter("sloped",id!=&"jeep")
 		paint.set_shader_parameter("axle",axle)
-		paint.set_shader_parameter("rake",{"jeep":.15,"wagon":.716,"pickup":.905,"compact":.52}[id])
+		paint.set_shader_parameter("rake",{"jeep":.15,"wagon":.255,"pickup":.349,"compact":.52}[id])
 		var rubber := finish(preload("res://vehicles/finish.gdshader"))
 		rubber.set_shader_parameter("rubber",true)
 		tyres.material_override = rubber
@@ -64,7 +69,13 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array) -> void:
 	for i in 4:
 		var p := Vector3(width if i%2 else -width,-.25+travel[i],-axle if i<2 else axle)
 		var b := Basis(Vector3.UP,-angle if i<2 else 0.)*Basis(Vector3.RIGHT,spin)
+		# Keep the larger tyres on the contact plane as the suspension moves.
+		if axle>1.4:
+			b=b.scaled(Vector3.ONE*1.106)
+			p.y+=.041
 		wheels.set_instance_transform(i,Transform3D(b,p))
+	for mat in ghost_materials:
+		if is_inside_tree():mat.set_shader_parameter("centre",global_position)
 	if paint:
 		var car = get_parent()
 		paint.set_shader_parameter("brakes",1.7 if car.brake_amount>.1 else 0.)

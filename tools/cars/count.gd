@@ -31,5 +31,15 @@ func run() -> void:
 	await measure("cockpit")
 	car.free()
 	camera.target=null
+	camera.set_process(false)
+	for id in ["jeep","wagon","pickup","compact"]:
+		var model=load("res://vehicles/model.gd").new()
+		model.build(id,true)
+		root.add_child(model)
+		model.position=camera.transform*Vector3(0,0,-9)
+		model.animate(0.,0.,PackedFloat32Array([0,0,0,0]))
+		for i in 3:await process_frame
+		await measure("LOD "+id)
+		model.free()
 	for i in 6: await process_frame
 	quit()

@@ -64,9 +64,9 @@ func run() -> void:
 		var road: Basis = car.basis
 		if name=="ghost":
 			ghost=load("res://vehicles/ghost_car.tscn").instantiate()
-			ghost.setup(&"wagon")
+			ghost.setup(&"jeep")
 			root.add_child(ghost)
-		camera.set_process(name in ["chase","ghost"])
+		camera.set_process(name in ["chase","ghost","rain","snow"])
 		for i in 54:
 			if car.speed_kmh()<80.: Input.action_press("accelerate")
 			else: Input.action_release("accelerate")

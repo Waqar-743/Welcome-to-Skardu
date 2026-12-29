@@ -26,7 +26,7 @@ func run():
 		car.place(stage)
 		camera.target=car
 		camera.set_process(false)
-		for angle in ([0,1,2,5,3,4] if id=="jeep" else [1,2,5]):
+		for angle in ([0,1,2,5,3,4] if id=="jeep" else ([1,2,5,6] if id=="pickup" else [1,2,5])):
 			camera.mode=0
 			camera.heading=Vector3.ZERO
 			if angle==0: camera._process(.05)
@@ -34,6 +34,8 @@ func run():
 				var pos: Vector3 = stage*(Vector3(5.,1.22,0) if angle==5 else Vector3(3.29,1.48,-3.766 if angle==1 else 3.766))
 				camera.look_at_from_position(pos,stage.origin+Vector3.UP*.95)
 				camera.fov=46. if id=="pickup" else 41.
+			if angle==6:
+				camera.look_at_from_position(stage*Vector3(2.3,3.45,4.3),stage*Vector3(0,1.,1.35))
 			if angle==3:
 				camera.mode=2
 				camera._process(.05)
@@ -51,5 +53,18 @@ func run():
 		root.get_node("Weather").set_mode(&"clear")
 		car.free()
 	camera.target=null
+	var ghost=load("res://vehicles/ghost_car.tscn").instantiate()
+	ghost.setup(&"jeep")
+	root.add_child(ghost)
+	ghost.transform=stage.translated(Vector3.UP*.64)
+	ghost.model.animate(0.,0.,PackedFloat32Array([0,0,0,0]))
+	camera.fov=44.
+	for distance in [8,4,2]:
+		var at: Vector3=stage.origin+Vector3.UP*.95
+		camera.look_at_from_position(at+stage.basis*Vector3(.65,.13,.75)*distance,at)
+		for i in 4:await process_frame
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_jpg("/content/review/ghost%d.jpg"%distance,.95)
+	ghost.free()
 	for i in 6: await process_frame
 	quit()

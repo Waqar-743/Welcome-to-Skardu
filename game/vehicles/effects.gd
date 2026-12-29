@@ -50,7 +50,7 @@ func _process(dt: float) -> void:
 	elapsed += dt
 	aerosol.set_shader_parameter("clock",elapsed)
 	aerosol.set_shader_parameter("rain",Weather.wetness)
-	aerosol.set_shader_parameter("powder",Vector3(.785,.667,.525) if Weather.mode==&"clear" else (Vector3(.69,.76,.854) if Weather.snow>0 else Vector3(.64,.694,.734)))
+	aerosol.set_shader_parameter("powder",Vector3(.785,.667,.525) if Weather.mode==&"clear" else (Vector3(.799,.796,.785) if Weather.snow>0 else Vector3(.64,.694,.734)))
 	var movement: Vector3 = car.global_position-last_pose
 	var speed: float = movement.length()/maxf(dt,.001)*3.6 if ghost else car.speed_kmh()
 	var slide: float = absf(car.basis.x.dot(movement.normalized())) if ghost else car.slip
@@ -124,7 +124,7 @@ func _process(dt: float) -> void:
 			marks.surface_add_vertex(history[history.size()-3])
 			marks.surface_add_vertex(history[2])
 		for j in samples.size():
-			var alpha := smoothstep(0.,11.,j)*smoothstep(0.,3.,samples.size()-j-1)
+			var alpha := smoothstep(0.,1.5,samples[j]-samples[0])*smoothstep(0.,1.5,metres-samples[j])
 			marks.surface_set_color(Color(1.,1.,1.,alpha))
 			for edge in 2:
 				marks.surface_set_uv(Vector2(edge*2.-1.,samples[j]))

@@ -65,23 +65,24 @@ for i in range(6):
 box("e7b856",.39,1.26,-.111,.017,.045,.046,.006)
 for d in [-1,1]:
     x=.39+d*.177
-    # Palm, a sewn reinforcement patch, four curling fingers and an opposed thumb.
-    ball("403832",x+d*.009,1.112,-.076,.043,.062,.038,12)
-    ball("916441",x+d*.006,1.117,-.044,.032,.046,.011,12)
-    for i in range(3):
-        y=1.096+i*.019
-        tube("352920",(x+d*.013,y,-.032),(x+d*.033,y+.003,-.039),.002,5)
+    leather="403d39"
+    # Short palm behind the knuckle line. Each finger follows the rim curvature.
+    ball(leather,x+d*.004,1.103,-.068,.035,.043,.025,12)
     for i in range(4):
-        y=1.084+i*.021
-        xx=x+d*(.011-.004*i)
-        tip=xx-d*.025
-        line("614934",[(xx+d*.018,y,-.067),(xx+d*.024,y,-.114),(xx+d*.01,y,-.139),(tip,y,-.132),(tip-d*.006,y,-.112)],.011,7)
-        ball("ae8558",xx+d*.024,y,-.064,.016,.009,.022,8)
-        ball("493931",tip-d*.006,y,-.111,.011,.01,.013,8)
-    tube("624833",(x-d*.011,1.104,-.061),(x-d*.043,1.147,-.085),.019,9,.013)
-    ball("8a6a45",x-d*.043,1.147,-.085,.014,.015,.018,8)
-    tube("353130",(x,1.105,-.079),(x+d*.028,1.05,-.012),.036,10,.043)
-    tube("997041",(x+d*.02,1.069,-.029),(x+d*.026,1.059,-.018),.045,10)
+        angle=.024+i*.126
+        # Roll each cross-section from the back of the hand around the outside.
+        rings=[]
+        for t,r in [(-.85,.012),(-.36,.012),(0,.011),(.52,.011),(1.09,.011),
+                    (1.61,.011),(2.17,.010),(2.82,.010),(3.4,.009),(3.57,.005)]:
+            rings.append([(.39+d*((.18+(.034+r*cos(u))*sin(t))*cos(angle)-r*sin(u)*sin(angle)),
+                1.08+(.18+(.034+r*cos(u))*sin(t))*sin(angle)+r*sin(u)*cos(angle),
+                -.112+(.038+r*cos(u))*cos(t)) for u in [k*tau/8 for k in range(8)]])
+        loft(leather,rings)
+    tube(leather,(x-d*.008,1.101,-.063),(x-d*.045,1.131,-.086),.022,10,.014)
+    tube(leather,(x-d*.045,1.131,-.086),(x-d*.042,1.146,-.111),.014,10,.012)
+    ball(leather,x-d*.042,1.146,-.111,.012,.012,.012,8)
+    tube(leather,(x,1.096,-.066),(x+d*.026,1.057,-.01),.032,12,.039)
+    tube("292827",(x+d*.013,1.076,-.039),(x+d*.026,1.056,-.011),.041,12,.044)
     loft("696459",[[(x+d*(.023+.063*t)+r*cos(i*tau/12),1.061-.107*t+r*sin(i*tau/12),-.016+t*.212) for i in range(12)]
         for t,r in [(0,.042),(.09,.056),(.14,.051),(.22,.058),(.51,.061),(.57,.056),(.68,.066),(1,.068)]])
 mark(first,2)
@@ -103,12 +104,23 @@ for i,(x,z,y) in enumerate(verts):
         colors[i][:3]=[v*shade for v in colors[i][:3]]
 save("cabin")
 ball("60594c",.39,1.298,.321,.222,.25,.127,10)
-ball("b6aa92",.39,1.6,.269,.153,.166,.181,14)
-for side in [-1,1]:
-    tube(K,(.39+side*.144,1.592,.252),(.39+side*.158,1.592,.252),.04,12)
-    tube(W,(.39+side*.158,1.592,.252),(.39+side*.163,1.592,.252),.019,8)
-    tube("915338",(.39+side*.069,1.717,.173),(.39+side*.069,1.744,.357),.012)
-ball("172432",.39,1.61,.164,.152,.082,.104,12)
+# One continuous full-face shell with a chin guard and a narrow smoked opening.
+shell="d5cbb5"
+profile=[(1.451,.108,.14,.242),(1.47,.141,.183,.231),(1.518,.15,.192,.237),
+    (1.56,.156,.181,.25),(1.644,.157,.18,.253),(1.693,.142,.157,.258),
+    (1.733,.106,.115,.261),(1.757,.057,.064,.262),(1.764,.012,.014,.262)]
+def helmet_ring(row,angles,extra=0):
+    y,rx,rz,z=row
+    return [(.39+(rx+extra)*sin(t),y,z-(rz+extra)*cos(t)) for t in angles]
+loft(shell,[helmet_ring(row,[i*tau/32 for i in range(32)]) for row in profile])
+for y in [1.468,1.682]:
+    row=profile[1 if y<1.5 else 5]
+    panel("823e25" if y>1.5 else D,[helmet_ring((row[0]+dy,*row[1:]),[i*tau/32 for i in range(33)],.006)
+        for dy in [-.009,.009]])
+angles=[i*.105 for i in range(-13,14)]
+panel("18212a",[helmet_ring(row,angles,ext) for row,ext in [
+    ((1.559,.156,.181,.25),.004),((1.596,.157,.181,.252),.009),((1.645,.157,.18,.253),.006)]])
+panel(shell,[helmet_ring((y,.157,.18,.253),angles,e) for y,e in [(1.654,.002),(1.648,.046),(1.64,.046)]])
 for s in [-1,1]:
     tube("696459",(.39+s*.165,1.397,.32),(.39+s*.225,1.076,.194),.077,8)
     tube("aa4728",(.39+s*.097,1.41,.213),(.39+s*.12,1.079,.211),.027,5)
