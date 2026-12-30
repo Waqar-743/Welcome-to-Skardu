@@ -24,6 +24,16 @@ func _ready() -> void:
 		set_process(false)
 		return
 	add_to_group("car_sounds")
+	if "effects_level" in car and car.effects_level<2:
+		var motor := AudioStreamPlayer.new()
+		var loop: AudioStreamWAV = load("res://vehicles/"+RIVAL+".wav")
+		loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		loop.loop_end = int(loop.get_length()*loop.mix_rate)
+		motor.stream = loop
+		motor.volume_db = -80
+		add_child(motor)
+		voices[RIVAL] = motor
+		return
 	bus = "Car"+str(get_instance_id())
 	AudioServer.add_bus()
 	var idx := AudioServer.bus_count-1
@@ -58,8 +68,9 @@ func _select(full: bool,close: bool) -> void:
 	if primary==full and nearby==close: return
 	primary = full
 	nearby = close
-	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(bus),1,full)
-	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(bus),0,full and cockpit)
+	if bus!=&"":
+		AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(bus),1,full)
+		AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(bus),0,full and cockpit)
 	for key in voices:
 		var p: AudioStreamPlayer = voices[key]
 		if full or (close and key==RIVAL):
@@ -97,7 +108,7 @@ func _rank(camera: Camera3D) -> void:
 			second = node
 			next = dist
 	for node in sounds:
-		node._select(node.audible and node.car==focus and node.can_process(),node==first or node==second)
+		node._select(node.bus!=&"" and node.audible and node.car==focus and node.can_process(),node==first or node==second)
 
 func effect(key: String,gain: float) -> void:
 	if not primary or not audible: return

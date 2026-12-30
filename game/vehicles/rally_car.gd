@@ -23,6 +23,18 @@ var racing := false:
 		collision_mask = 6 if value else 2
 		max_contacts_reported = 8 if value else 0
 var grip_scale := 1.0
+var effects_level := 2
+var detail := 0
+var road_side := 0.
+var pilot_offset := 0.
+var pilot_limit := INF
+var staging := false
+var staged_hand := false
+var launched := false
+var paint_index := -1
+var alternate_number := false
+var wet_sample := 0.
+var sample_tick := 0
 var command: Variant = null
 var audio := preload("car_audio.gd").new()
 var wheel_spin := PackedFloat32Array([0,0,0,0])
@@ -113,6 +125,8 @@ func _ready() -> void:
 	add_child(collider)
 	add_child(model)
 	model.build(id)
+	if paint_index>=0 and DisplayServer.get_name()!="headless":
+		model.rival_finish(id,Color(DATA[paint_index][4]),alternate_number)
 	add_child(preload("effects.gd").new())
 	add_child(audio)
 	add_child(splash)
@@ -124,7 +138,9 @@ func _damage_changed() -> void:
 	power_scale = damage.power
 	model.set_dents(damage.dents,damage.pushes,damage.count)
 
-func place(t: Transform3D) -> void:
+func place(t: Transform3D,station := INF) -> void:
+	staged_hand = false
+	launched = false
 	damage.clear_contact()
 	wading = false
 	hold = false
@@ -148,7 +164,9 @@ func place(t: Transform3D) -> void:
 	global_transform = t.translated(t.basis.y*Settings.SPRING_HEIGHT)
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
-	s = Track.locate(t.origin).s
+	s = Track.locate(t.origin).s if station==INF else fposmod(station,Track.length)
+	road_side = 0.
+	sample_tick = 0
 	previous_speed = Vector3.ZERO
 	steer = 0
 	throttle = 0
@@ -182,10 +200,14 @@ func jump_marks() -> Variant:
 
 func pilot(v: float) -> Vector3:
 	var ahead := Settings.DRIVE_PREVIEW+maxf(v,0)*Settings.DRIVE_LOOK
-	var delta := global_basis.transposed()*(Track.pos_at(s+ahead)-global_position)
+	var aim := Track.pos_at(s+ahead)
+	if pilot_offset!=0.:
+		var tangent := Track.dir_at(s+ahead)
+		aim += Vector3(-tangent.z,0.,tangent.x)*pilot_offset
+	var delta := global_basis.transposed()*(aim-global_position)
 	var turn := atan2(delta.x,-delta.z)
 	var grip := ground_grip()
-	var target := Settings.DRIVE_CRUISE
+	var target := minf(Settings.DRIVE_CRUISE,pilot_limit)
 	for jump in jump_marks():
 		var crest: float = jump.s if jump is Dictionary else jump
 		var gap := wrapf(crest-s,-Track.length*.5,Track.length*.5)
@@ -206,7 +228,11 @@ func ground_grip() -> float:
 func drive(v: float,dt: float) -> float:
 	var player: bool = not autopilot and command == null
 	var input := Vector3.ZERO
-	if not controls_enabled:
+	if staging and player:
+		input = Vector3(Input.get_axis("steer_left","steer_right"),Input.get_action_strength("accelerate"),Input.get_action_strength("brake"))
+		if Input.is_action_pressed("handbrake"): staged_hand = true
+		elif staged_hand: launched = true
+	elif not controls_enabled:
 		input = Vector3(pilot(v).x,0,Settings.DRIVE_FINISH_BRAKE) if v>Settings.DRIVE_COAST else Vector3.BACK
 		if player and v<Settings.DRIVE_COAST: input.y = Input.get_action_strength("accelerate")
 	elif command is Vector3:
@@ -215,7 +241,7 @@ func drive(v: float,dt: float) -> float:
 		input = pilot(v)
 	else:
 		input = Vector3(Input.get_axis("steer_left","steer_right"),Input.get_action_strength("accelerate"),Input.get_action_strength("brake"))
-	hand = (not controls_enabled and v<Settings.DRIVE_COAST) or (player and Input.is_action_pressed("handbrake"))
+	hand = (not staging and not controls_enabled and v<Settings.DRIVE_COAST) or (player and Input.is_action_pressed("handbrake"))
 	if player and Input.is_action_just_pressed("toggle_gearbox"): manual = not manual
 	shift_timer = maxf(0,shift_timer-dt)
 	if manual and player:
@@ -233,7 +259,7 @@ func drive(v: float,dt: float) -> float:
 	brake_amount = move_toward(brake_amount,input.z,dt*Settings.DRIVE_BRAKE_RATE)
 	var ratio: float = RATIOS[gear] if gear >= 0 else -Settings.DRIVE_REVERSE
 	var coupled := absf(v*ratio)*Settings.DRIVE_RPM
-	clutch = move_toward(clutch,1. if controls_enabled and gear != 0 and shift_timer<Settings.DRIVE_ENGAGE else 0.,dt*Settings.DRIVE_CLUTCH)
+	clutch = move_toward(clutch,1. if (controls_enabled or (staging and launched)) and gear != 0 and shift_timer<Settings.DRIVE_ENGAGE else 0.,dt*Settings.DRIVE_CLUTCH)
 	var free_revs := Settings.DRIVE_IDLE+throttle*Settings.DRIVE_FREE
 	var loaded := maxf(Settings.DRIVE_IDLE+throttle*Settings.DRIVE_LAUNCH_RPM,coupled)
 	var revs := lerpf(free_revs,loaded,clutch)
@@ -250,6 +276,9 @@ func drive(v: float,dt: float) -> float:
 	return power*maxf(0.,power_scale)-signf(v)*clutch*mass*(1.-throttle)*absf(ratio)*Settings.DRIVE_OVERRUN
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if effects_level<2:
+		# The same rated limit applies to every plan, including downhill and catch-up.
+		state.linear_velocity = state.linear_velocity.limit_length(float(spec[8])/3.6)
 	if racing and controls_enabled and not placed: damage.contacts(state,previous_speed)
 	if hold and state.linear_velocity.length_squared()<Settings.DRIVE_HOLD_LIMIT*Settings.DRIVE_HOLD_LIMIT:
 		state.transform = rest_pose
@@ -299,8 +328,21 @@ func _physics_process(dt: float) -> void:
 	if controls_enabled and command == null and not autopilot and Input.is_action_just_pressed("reset_car"):
 		if not get_parent().has_method("reset_car"): place(Track.pose_at(s))
 		return
-	var loc := Track.locate(global_position,s)
-	s = loc.s
+	if freeze: return
+	var rival := effects_level<2
+	var tangent := Vector3.ZERO
+	if rival:
+		# Each tick moves at most 0.58 m. Project from the last known point.
+		tangent = Track.dir_at(s)
+		var offset := global_position-Track.pos_at(s)
+		s = fposmod(s+clampf(offset.x*tangent.x+offset.z*tangent.z,-Track.step,Track.step),Track.length)
+		road_side = offset.z*tangent.x-offset.x*tangent.z
+		sample_tick += 1
+	else:
+		var loc := Track.locate(global_position,s)
+		s = loc.s
+		road_side = loc.lateral
+		tangent = Track.dir_at(s)
 	var b := global_basis
 	var v := -linear_velocity.dot(b.z)
 	if placed:
@@ -323,22 +365,25 @@ func _physics_process(dt: float) -> void:
 	if not racing and impulse>Settings.SPRING_HIT: hit.emit(impulse)
 	previous_speed = linear_velocity
 	_slide_inputs(v,speed,beta,dt)
-	var tangent := Track.dir_at(s)
 	var across := Vector3(-tangent.z,0.,tangent.x)
 	surface = 0.
+	var shared := Vector3.UP
+	if rival:
+		shared = normals[0] if detail==2 and sample_tick%3!=1 else World.normal_at(global_position.x,global_position.z)
 	for i in 4:
 		var arm := b*wheels[i]
 		var p := global_position+arm
-		var edge := absf(loc.lateral+arm.dot(across))
+		var edge := absf(road_side+arm.dot(across))
 		wheel_surface[i] = smoothstep(Track.half_width-Settings.DRIVE_EDGE,Track.half_width+Settings.DRIVE_EDGE,edge)
 		surface += wheel_surface[i]*.25
 		var ground := World.height_at(p.x,p.z)
 		var afloat := wading and river-Settings.DRIVE_RIVER_DEPTH>ground
 		travel[i] = clampf((river-Settings.DRIVE_RIVER_DEPTH if afloat else ground)-p.y,-Settings.SPRING_DROOP,Settings.SPRING_BUMP)
-		normals[i] = Vector3.UP if afloat else World.normal_at(p.x,p.z)
+		normals[i] = Vector3.UP if afloat else (shared if rival else World.normal_at(p.x,p.z))
 	sand = Track.sand_at(s)
-	var wet := Splash.depth_at(global_position.x,global_position.z)
-	var resistance := Settings.DRIVE_ROLL+surface*(Settings.DRIVE_SAND_ROLL+Settings.DRIVE_DEEP*sand)+wet*Settings.DRIVE_WATER
+	if not rival or sample_tick%6==1:
+		wet_sample = Splash.depth_at(global_position.x,global_position.z)
+	var resistance := Settings.DRIVE_ROLL+surface*(Settings.DRIVE_SAND_ROLL+Settings.DRIVE_DEEP*sand)+wet_sample*Settings.DRIVE_WATER
 	var rated := float(spec[8])/3.6
 	var scale_factor := maxf(power_scale,Settings.DRIVE_MIN_SCALE)
 	var coefficient := Settings.DRIVE_DRAG+Settings.DRIVE_EXTRA_DRAG*smoothstep(Settings.DRIVE_DRAG_START,1.,speed/(rated*scale_factor))
@@ -412,7 +457,8 @@ func _physics_process(dt: float) -> void:
 	if support>0.:
 		apply_central_force(-linear_velocity*mass*resistance/maxf(Settings.DRIVE_ROLL_REF,speed)*minf(1.,support/(mass*9.81)))
 	# The wheels carry the car. When it rolls, its body corners meet the ground instead of passing through.
-	for i in 8:
+	var check_body := not rival or b.y.y<.94 or not on_ground or travel[0]>.2 or travel[1]>.2 or travel[2]>.2 or travel[3]>.2
+	for i in (8 if check_body else 0):
 		var arm := b*Vector3((half.x-.12)*(1 if i&1 else -1),1.02 if i&2 else -.12,(half.y-.25)*(1 if i&4 else -1))
 		var p := global_position+arm
 		var depth := World.height_at(p.x,p.z)-p.y
@@ -434,10 +480,11 @@ func _physics_process(dt: float) -> void:
 		if air>=Settings.SPRING_AIR: landed.emit(air*9.81)
 		air = 0
 	_balance(b,v,lateral,beta,support)
-	if on_ground and speed<Settings.DRIVE_STOP and (hand or throttle<Settings.DRIVE_IDLE_PEDAL or brake_amount>Settings.DRIVE_PARK_BRAKE):
+	if on_ground and speed<Settings.DRIVE_STOP and ((staging and not launched) or hand or throttle<Settings.DRIVE_IDLE_PEDAL or brake_amount>Settings.DRIVE_PARK_BRAKE):
 		if not was_held: rest_pose = global_transform
 		hold = true
 	spin = fmod(spin-v*dt/Settings.SPRING_RADIUS,TAU)
 	for i in 4:
 		wheel_spin[i] = fmod(wheel_spin[i]-wheel_speed[i]*dt/Settings.SPRING_RADIUS,TAU)
+	if rival and (detail==2 or (detail==1 and sample_tick%2==0) or DisplayServer.get_name()=="headless"): return
 	model.animate(road_angle,spin,travel,wheel_spin)

@@ -356,7 +356,12 @@ const RIM_WARNING := 110. # More metres warn earlier at the edge of detailed gro
 const RIM_RETURN := 8. # More metres bring the car back farther inside the rim.
 
 # CRASHES
-const DIFFICULTY := [{player_damage=.7},{player_damage=1.},{player_damage=1.25}] # Higher takes more health on Easy, Medium and Hard.
+# Higher pace follows more of the speed plan. Higher mistakes adds errors per lap.
+# Higher aggression accepts smaller gaps. Higher player_damage costs more health.
+const DIFFICULTY := [
+	{title="Easy",pace=.81,mistakes=4.,aggression=.3,player_damage=.7},
+	{title="Medium",pace=.975,mistakes=2.,aggression=.65,player_damage=1.},
+	{title="Hard",pace=1.025,mistakes=.65,aggression=.92,player_damage=1.25}]
 const CAR_CONTACT_DAMAGE := .65 # Higher makes collisions with rivals harder.
 const CRASH_LIGHT := 10. # Higher km/h ignores harder taps.
 const CRASH_MEDIUM := 30. # Higher km/h starts denting later.
@@ -404,3 +409,45 @@ const REPAIR_PENALTY := 10 # More seconds cost more time after an Easy wreck.
 const SCRUB_HEIGHT := 1.0 # Higher values grow taller shrubs and tufts.
 const PLANT_CONTACT := .15 # Higher values darken the ground under plants and stones.
 const ROAD_DUST := .14 # Higher values leave more fine sand on the asphalt.
+# GRID AND TIMING
+const START_RIVALS := 3 # More opponents on first launch. Zero starts as a time trial.
+const START_LAPS := 1 # More laps on first launch.
+const START_DIFFICULTY := 1 # Higher starts on a harder setting.
+const GRID_SLOT := 6 # Higher puts the player farther back, from 1 to 6.
+const GRID_BACK := 4. # More metres behind the line for the first car.
+const GRID_PITCH := 8. # More metres between rows.
+const GRID_SIDE := 2. # More metres from the centre for each column.
+const GRID_STAGGER := 1.5 # More metres behind the left column.
+const START_SECONDS := 3. # More seconds before GO.
+const START_TOLERANCE := .5 # More metres allowed before a false start.
+const START_PENALTY := 5 # More seconds added for jumping the start.
+const START_WARNING := 3. # Show the penalty for longer after GO.
+
+# RIVALS
+const RIVAL_BAND := .025 # Higher lets trailing drivers chase harder, up to 4 percent.
+const RIVAL_GAP := 140. # More metres behind before the full pace adjustment.
+const RIVAL_STYLE := [-1.,.32,-.48,1.,.72] # Higher gives that driver a larger pace share.
+const RIVAL_LANES := [-1.,1.,-.55,.58,.1] # Higher puts that driver farther right.
+const RIVAL_SPREAD := .037 # Larger speed differences between drivers.
+const RIVAL_CORNER := 4.46 # Higher carries more speed round bends.
+const RIVAL_DECEL := 4.35 # Higher delays braking for corners.
+const RIVAL_SAND := .045 # Higher slows rivals more in the dunes.
+const RIVAL_APEX := 1.15 # More metres towards the inside of bends.
+const RIVAL_OFFSET := 1.25 # More metres between preferred lines.
+const RIVAL_PASS := 1.55 # Look more seconds ahead for passing chances.
+const RIVAL_SPACE := 3.25 # More side clearance in a pass.
+const RIVAL_SHOULDER := 6. # More metres from centre allowed in a pass.
+const RIVAL_MERGE := 8. # Leave more metres before pulling back in.
+const RIVAL_CHANGE := 3.6 # Change lanes faster in metres per second.
+const RIVAL_FOLLOW := .52 # More seconds behind when following.
+const RIVAL_BUFFER := .45 # More extra width before braking for another car.
+const RIVAL_ROCK := 2.1 # More metres of clearance around rocks.
+const RIVAL_ERROR := 1.35 # Longer mistakes in seconds.
+const RIVAL_WIDE := 2. # More metres wide on a missed apex.
+const RIVAL_LATE := 1.8 # More extra m/s when braking late.
+const RIVAL_LIFT := .75 # Higher keeps more speed when lifting early.
+const RIVAL_SLIDE := .58 # Higher brake pressure during a slide.
+const RIVAL_CLEAR := 8. # More empty metres required for a recovery.
+const RIVAL_HIDDEN := 25. # Avoid recoveries farther from the camera.
+const RIVAL_DETAIL := 16. # Keep the detailed body and tyres visible farther away.
+const RIVAL_FAR := 145. # Keep animating wheels farther away.

@@ -1,5 +1,11 @@
 extends Node3D
 
+static var numbers: Texture2D
+var close_shell: Mesh
+var distant_shell: Mesh
+var close_tyre: Mesh
+var distant_tyre: Mesh
+var detail := 0
 var wheels := MultiMesh.new()
 var shell := MeshInstance3D.new()
 var ghost_materials: Array[ShaderMaterial] = []
@@ -164,6 +170,48 @@ func pods(at: Array) -> MeshInstance3D:
 	node.material_override = paint
 	return node
 
+# The bake tags body paint with V=2. Keep vertex occlusion, glass, badges
+# and the crew strip intact. Never mutate a showroom or player resource.
+func _painted(mesh: Mesh,tint: Color) -> ArrayMesh:
+	var result := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		if surface==0:
+			var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
+			var colors: PackedColorArray=arrays[Mesh.ARRAY_COLOR]
+			for i in uv.size():
+				if absf(uv[i].y-2.)<.01:
+					tint.a=colors[i].a
+					colors[i]=tint
+			arrays[Mesh.ARRAY_COLOR]=colors
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return result
+
+func rival_finish(id: StringName,tint: Color,alternate: bool) -> void:
+	close_shell=_painted(shell.mesh,tint.srgb_to_linear())
+	distant_shell=_painted(load("res://vehicles/"+String(id)+"_lod.res"),tint.srgb_to_linear())
+	shell.mesh=close_shell
+	close_tyre=wheels.mesh
+	distant_tyre=load("res://vehicles/tyre_lod.res")
+	if alternate:
+		if numbers==null:
+			# Swap the units digits in pairs on a shared copy of the door atlas.
+			var source: Image=preload("res://vehicles/wear.jpg").get_image()
+			var atlas: Image=source.duplicate()
+			for i in 4:
+				atlas.blit_rect(source,Rect2i((i^1)*256+128,56,118,182),Vector2i(i*256+128,56))
+			atlas.generate_mipmaps()
+			numbers=ImageTexture.create_from_image(atlas)
+		paint.set_shader_parameter("grain",numbers)
+
+func set_detail(level: int) -> void:
+	if detail==level or not close_shell: return
+	detail=level
+	shell.mesh=close_shell if level==0 else distant_shell
+	wheels.mesh=close_tyre if level==0 else distant_tyre
+	cabin.visible=level<2
+	driver.visible=level<2
+
 func set_dents(dents: PackedVector4Array,pushes: PackedVector4Array,count: int) -> void:
 	if not paint: return
 	if count:
@@ -207,6 +255,7 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array,turns := Packed
 		elif metres>.0001:
 			set_grime(grime+metres/5000.)
 		paint.set_shader_parameter("brakes",1.7 if car.brake_amount>.1 else 0.)
+		if detail>0: return
 		paint.set_shader_parameter("instruments",Vector4(angle*4.2,car.rpm/8000.,car.speed_kmh()/160.,car.gear))
 		glass.set_shader_parameter("soak",car.splash.soak if "splash" in car else 0.)
 		glass.set_shader_parameter("phase",fposmod(Time.get_ticks_msec()*.0057,TAU))
