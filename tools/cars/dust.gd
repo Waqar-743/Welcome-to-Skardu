@@ -1,6 +1,6 @@
 extends SceneTree
 ## On Colab: /content/godot --path game --fixed-fps 30 --resolution 960x540
-## -s /content/p/tools/cars/dust.gd -- folder [quick|sheet|effects] [ghost]
+## -s /content/p/tools/cars/dust.gd -- folder [quick|sheet|effects|wind] [ghost]
 ## Render the television angles at the same instant. Use effects for just the nine wheel shots.
 
 var world
@@ -248,6 +248,32 @@ func wheel_shots() -> void:
 	await sample("blown_sand",2462.,0.,&"clear")
 	splash.set_process(true)
 
+# Follow a gust from all three driving views with the real camera and moving car.
+func wind_views(start: float,label: String) -> void:
+	car.place(track.pose_at(start))
+	car.autopilot=true
+	car.gear=4
+	car.linear_velocity=-car.basis.z*21.5
+	camera.heading=Vector3.ZERO
+	weather_view.wind_time=maxf(0.,PI*.5/maxf(.001,Settings.BLOWN_GUST)-1.)
+	for i in 37:
+		frame=i
+		await process_frame
+		var dt := root.get_process_delta_time()
+		var since := Time.get_ticks_usec()
+		effects._process(dt)
+		timings.append(Time.get_ticks_usec()-since)
+		camera._process(dt)
+		if i==5: RenderingServer.force_draw(false,0.)
+		if i!=23 and i!=35: continue
+		for mode: int in 3:
+			camera.mode=mode
+			camera._process(0.)
+			snap("wind_%s_%s_%02d" % [label,["chase","far","cockpit"][mode],i])
+		camera.mode=0
+		camera._process(0.)
+	car.autopilot=false
+
 func ghost_pass() -> void:
 	var ghost=load("res://vehicles/ghost_car.tscn").instantiate()
 	ghost.setup(&"jeep")
@@ -307,8 +333,15 @@ func run() -> void:
 	for i in 12: await process_frame
 	effects.set_process(false)
 	car.controls_enabled=true
-	await wheel_shots()
-	if not "effects" in args:
+	if "wind" in args:
+		splash.set_process(false)
+		await sample("blown_sand",2462.,0.,&"clear")
+		splash.set_process(true)
+		await wind_views(155.,"start")
+		await wind_views(2440.,"dunes")
+	else:
+		await wheel_shots()
+	if not "effects" in args and not "wind" in args:
 		await drive("plain",55.,51 if quick else 150)
 		await drive("slide",2060.,46)
 		await drive("landing",145.,23)

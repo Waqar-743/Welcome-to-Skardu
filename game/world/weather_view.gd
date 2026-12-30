@@ -31,7 +31,9 @@ func _setup_wind() -> void:
 	mat.set_shader_parameter("detail",preload("res://world_data/detail.png"))
 	mat.set_shader_parameter("wind",Settings.BLOWN_WIND.normalized())
 	mat.set_shader_parameter("reach",Settings.BLOWN_RANGE)
-	mat.set_shader_parameter("stream",Vector3(Settings.BLOWN_LENGTH,Settings.BLOWN_HEIGHT,Settings.BLOWN_CURL))
+	mat.set_shader_parameter("stream",Vector4(Settings.BLOWN_LENGTH,Settings.BLOWN_WIDTH,Settings.BLOWN_HEIGHT,Settings.BLOWN_TILT))
+	mat.set_shader_parameter("curl",Settings.BLOWN_CURL)
+	mat.set_shader_parameter("drift",Settings.BLOWN_FLOW)
 	mat.set_shader_parameter("opacity",Vector3(Settings.BLOWN_ALPHA,Settings.BLOWN_SNOW,Settings.BLOWN_GRAIN_ALPHA))
 	mat.set_shader_parameter("crest_gain",Settings.BLOWN_CREST)
 	mat.set_shader_parameter("backlight",Settings.BLOWN_BACKLIGHT)
@@ -41,7 +43,7 @@ func _setup_wind() -> void:
 			_sunlight(0.,node.sun)
 			break
 	mat.set_shader_parameter("grains",Vector3(Settings.BLOWN_GRAIN_SIZE,Settings.BLOWN_GRAIN_RANGE,Settings.BLOWN_GRAIN_HEIGHT))
-	mat.set_shader_parameter("clearance",Settings.BLOWN_NEAR)
+	mat.set_shader_parameter("limits",Vector3(Settings.BLOWN_NEAR,Settings.BLOWN_FULL,Settings.BLOWN_MIN_PIXELS))
 	var sheet := QuadMesh.new()
 	sheet.subdivide_width=5
 	var batch := MultiMesh.new()
@@ -53,15 +55,21 @@ func _setup_wind() -> void:
 	batch.instance_count=count+Settings.BLOWN_GRAINS
 	var rng := RandomNumberGenerator.new()
 	rng.seed=438
-	for i in batch.instance_count:
+	for i: int in batch.instance_count:
 		var jitter := Vector2(rng.randf(),rng.randf())
+		var speed := 0. # Grains use zero in the speed channel.
 		if i<count:
-			# Stagger rows but limit gaps between adjacent streamers.
-			var offset := Vector2(fmod(i*.618,1.),fmod(i*.414,1.))
-			jitter=(Vector2(i%rows,floorf(float(i)/rows))+offset*.56+Vector2(.22,.22))/rows
+			# Neighbours in a row overlap and travel together. Internal
+			# streaks and opacity still move independently on each patch.
+			var row := floorf(float(i)/rows)
+			var col := i%rows
+			var offset := Vector2(fmod(i*.618,1.)*.2-.1,fmod(i*.414,1.)*.22+.39)
+			offset.x+=fmod(row*.382,1.)-(col%3-1)*Settings.BLOWN_OVERLAP
+			jitter=(Vector2(col,row)+offset)/rows
+			speed=.89+.22*fmod(row*.618+.19,1.)
 		batch.set_instance_transform(i,Transform3D.IDENTITY)
 		var phase := fmod(i*.75488+.31,1.) if i<count else rng.randf()
-		batch.set_instance_custom_data(i,Color(jitter.x,jitter.y,phase,1. if i>=count else 0.))
+		batch.set_instance_custom_data(i,Color(jitter.x,jitter.y,phase,speed))
 	blown.multimesh=batch
 	blown.material_override=mat
 	blown.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -88,4 +96,8 @@ func _process(dt: float) -> void:
 		# Force-drawn review frames have no render delta. Use simulation time.
 		wind_time+=dt
 		var wave := wind_time*Settings.BLOWN_GUST
-		wind_mat.set_shader_parameter("gust",Vector3(wind_time*Settings.BLOWN_SPEED,wave,sin(wave)))
+		# High cameras see more of a flat patch. Scale both axes together.
+		var eye := camera.global_position
+		var height := eye.y-World.height_at(eye.x,eye.z)
+		var scale_factor := sqrt(minf(1.,Settings.BLOWN_EYE/maxf(.1,height)))
+		wind_mat.set_shader_parameter("gust",Vector4(wind_time*Settings.BLOWN_SPEED,wave,sin(wave),scale_factor))
