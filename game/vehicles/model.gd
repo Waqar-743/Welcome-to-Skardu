@@ -164,6 +164,14 @@ func pods(at: Array) -> MeshInstance3D:
 	node.material_override = paint
 	return node
 
+func set_dents(dents: PackedVector4Array,pushes: PackedVector4Array,count: int) -> void:
+	if not paint: return
+	if count:
+		paint.set_shader_parameter("sag",Settings.DENT_SAG)
+		paint.set_shader_parameter("dents",dents)
+		paint.set_shader_parameter("pushes",pushes)
+	paint.set_shader_parameter("dent_count",count)
+
 func set_grime(value: float) -> void:
 	grime = clampf(value,0.,1.)
 	# Only upload the change when a visible amount has accumulated.

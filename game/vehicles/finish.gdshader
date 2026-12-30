@@ -23,11 +23,41 @@ uniform vec2 name_cell;
 uniform vec3 name_ink;
 varying vec3 facing;
 varying float wheel_y;
+uniform int dent_count = 0;
+uniform vec4 dents[6];
+uniform vec4 pushes[6];
+uniform float sag;
+varying float scuff;
 mat2 turn(float a){return mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)));}
 void vertex(){
 	local=VERTEX;
 	facing=NORMAL;
 	wheel_y=0.;
+	scuff=0.;
+	// Leave the belt line, name strips, moving controls and cabin alone.
+	if(dent_count>0 && !rubber && UV.x<1.5 && VERTEX.y<1.20 &&
+			(abs(VERTEX.x)>.65 || abs(VERTEX.z)>.91)){
+		float mask=1.-smoothstep(.91,1.20,local.y);
+		mask*=max(smoothstep(.65,.75,abs(local.x)),smoothstep(.91,1.09,abs(local.z)));
+		if(abs(local.z-axle)<.58 && abs(local.x)>.65)
+			mask*=1.-smoothstep(.82,1.,local.y);
+		if(UV.y>.624 && UV.y<.735) mask=0.;
+		vec3 offset=vec3(0.);
+		float deepest=0.;
+		for(int i=0;i<6;i++){
+			if(i>=dent_count) break;
+			vec3 d=(local-dents[i].xyz)/dents[i].w;
+			float bend=mask*max(0.,1.-dot(d,d));
+			if(bend>deepest){
+				deepest=bend;
+				scuff=bend*pushes[i].w;
+				offset=bend*pushes[i].xyz;
+			}
+		}
+		// A crumpled bumper sags below the grille.
+		offset.y-=length(offset)*sag*(1.-smoothstep(.52,.8,local.y));
+		VERTEX+=offset;
+	}
 	if(rubber){
 		// Resolve the contact patch in the world up direction after wheel spin.
 		vec3 up=normalize(vec3(MODEL_MATRIX[0].y,MODEL_MATRIX[1].y,MODEL_MATRIX[2].y));
@@ -240,6 +270,11 @@ void fragment(){
 	vec3 soil=mix(vec3(.355,.267,.185),vec3(.148,.096,.065),wetness)*(.52+.58*grit);
 	if(rubber) soil*=.74;
 	float cover=max(dirt,snow);
+	if(paint || steel){
+		tint*=1.-scuff;
+		rough=mix(rough,.97,scuff);
+		coat*=1.-scuff;
+	}
 	ALBEDO=mix(mix(tint,soil,dirt),vec3(.69,.756,.8)*(.77+.23*grit),snow)*ao;
 	ROUGHNESS=mix(rough,.86-wetness*.23,cover);
 	SPECULAR=mix(paint?.54:(steel?.46:.21),.12,cover);

@@ -34,9 +34,10 @@ func _ready() -> void:
 	limiter.ceiling_db = Settings.SOUND_DRIVE_CEILING
 	AudioServer.add_bus_effect(idx,limiter)
 	AudioServer.set_bus_effect_enabled(idx,1,false)
-	for key in ["motor960","motor2160","motor3600","motor5040","intake","wind","gravel","skid","whine","horn","thump","crash","clunk"]:
+	for key in ["motor960","motor2160","motor3600","motor5040","intake","wind","gravel","skid","whine","horn","thump","crash","clunk","scrape"]:
 		var p := AudioStreamPlayer.new()
-		var wave: AudioStreamWAV = load("res://vehicles/"+key+".wav")
+		var source: String = "gravel" if key=="scrape" else key
+		var wave: AudioStreamWAV = load("res://vehicles/"+source+".wav")
 		p.stream = wave
 		add_child(p)
 		p.bus = bus
@@ -62,7 +63,7 @@ func _select(full: bool,close: bool) -> void:
 	for key in voices:
 		var p: AudioStreamPlayer = voices[key]
 		if full or (close and key==RIVAL):
-			if key not in ["thump","crash","clunk"] and not p.playing:
+			if key not in ["thump","crash","clunk","scrape"] and not p.playing:
 				p.volume_db = -80
 				p.play()
 		else:
@@ -114,6 +115,12 @@ func _process(dt: float) -> void:
 	if nearby:
 		mix_layer(RIVAL,distance_gain*Settings.SOUND_DRIVE_RIVAL,car.rpm/BANDS[2])
 	if not primary: return
+	var rub: float = car.damage.scrape if "damage" in car and car.controls_enabled else 0.
+	var scrape: AudioStreamPlayer = voices.scrape
+	if rub>0.:
+		mix_layer("scrape",rub*Settings.SCRAPE_GAIN,Settings.SCRAPE_PITCH+rub)
+		if not scrape.playing: scrape.play()
+	elif scrape.playing: scrape.stop()
 	var inside: bool = camera != null and "mode" in camera and camera.mode in [2,4]
 	if cockpit != inside:
 		cockpit = inside

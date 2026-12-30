@@ -339,3 +339,56 @@ const BLOWN_GRAIN_ALPHA := .43 # Higher makes airborne grains more visible.
 const BLOWN_NEAR := 3.2 # More metres clear a bigger space around the camera.
 const SNOW_PRESS := .14 # Larger values darken the pressed snow under tyres.
 const SAND_CONTRAST := .22 # Larger values deepen shade on dune faces.
+
+# OFF-ROAD
+const CHECKPOINT_WIDTH := 14. # More metres on each side count at a gate.
+const ROAD_SEARCH := 24. # More metres keep the cheap local search farther from the road.
+const ROAD_RECHECK := 12. # Drive farther between full searches across the plain.
+const ROAD_STRIDE := 10 # Higher skips more track points in the wide search.
+const RIM_WARNING := 110. # More metres warn earlier at the edge of detailed ground.
+const RIM_RETURN := 8. # More metres bring the car back farther inside the rim.
+
+# CRASHES
+const DIFFICULTY := [{player_damage=.7},{player_damage=1.},{player_damage=1.25}] # Higher takes more health on Easy, Medium and Hard.
+const CAR_CONTACT_DAMAGE := .65 # Higher makes collisions with rivals harder.
+const CRASH_LIGHT := 10. # Higher km/h ignores harder taps.
+const CRASH_MEDIUM := 30. # Higher km/h starts denting later.
+const CRASH_HEAVY := 60. # Higher km/h takes a harder hit to wreck the car.
+const CRASH_GLANCE := .65 # Higher counts impacts on steeper upward normals.
+const CRASH_REPEAT := .22 # More seconds merge more hits from the same bounce.
+const CRASH_MINOR_LOSS := Vector2(2,8) # Higher ends cost more health on light hits.
+const CRASH_MAJOR_LOSS := Vector2(12,35) # Higher ends cost more health on medium hits.
+const CRASH_POWER_LOSS := .10 # Higher cuts more engine power per medium hit.
+const CRASH_MIN_POWER := .62 # Higher keeps more power in a damaged engine.
+const CRASH_SHAKE := .084 # Higher shakes the camera more per km/h.
+const CRASH_SLOW := .25 # Higher runs the wreck closer to normal speed.
+const CRASH_DURATION := 1.5 # More real seconds show the impact longer.
+const DENT_RADIUS := .92 # More metres spread each dent over more bodywork.
+const DENT_DEPTH := .19 # More metres push panels farther in.
+const DENT_DARK := .56 # Higher darkens scuffed paint more.
+const DENT_SAG := .45 # Higher pulls damaged bumpers farther down.
+const CRASH_WARNING := 40. # Higher turns the health bar orange sooner.
+const SCRAPE_SPEED := 2. # Higher m/s needs faster sliding for a scrape.
+const SCRAPE_FULL := 15. # Higher m/s takes faster sliding for full volume.
+const SCRAPE_GAIN := .52 # Higher makes the scrape louder.
+const SCRAPE_PITCH := 1.65 # Higher makes the scrape sharper.
+const SPARK_COUNT := 14 # More streaks fly out of a hit.
+const SPARK_LIFE := .34 # More seconds keep sparks alight longer.
+const SPARK_THROW := 7. # Higher sends sparks farther.
+const SPARK_SIZE := .15 # Higher makes spark trails longer.
+const SMOKE_COUNT := 10 # More puffs fill the smoke trail.
+const SMOKE_LIFE := 1.15 # More seconds leave a longer trail.
+const SMOKE_SIZE := 1.35 # More metres make wider puffs.
+const SMOKE_LIFT := 1.45 # Higher carries smoke up faster.
+const SMOKE_ALPHA := .36 # Higher makes engine smoke denser.
+
+# RECOVERY
+const RECOVER_PENALTY := 3 # More seconds cost more time per recovery.
+const RECOVER_GAP := 9. # More metres leave a longer run up to a missed gate.
+const RECOVER_WAIT := 3. # More seconds wait longer before suggesting recovery.
+const RECOVER_MOVE := 2. # More metres count slower motion as stuck.
+const RECOVER_UP := .35 # Higher offers recovery at less tilt.
+const RECOVER_PEDAL := .15 # Higher needs more throttle or brake for the hint.
+const RECOVER_BUTTON := 100. # Higher makes the recovery button taller in pixels.
+const REPAIR_HEALTH := 65. # Higher restores more health at the last checkpoint.
+const REPAIR_PENALTY := 10 # More seconds cost more time after an Easy wreck.

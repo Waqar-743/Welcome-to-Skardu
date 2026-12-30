@@ -16,6 +16,12 @@ var wheel_slip := PackedFloat32Array([0,0,0,0])
 var wheel_load := PackedFloat32Array([0,0,0,0])
 var wheel_surface := PackedFloat32Array([0,0,0,0])
 var power_scale := 1.0
+var damage := preload("res://race/damage.gd").new()
+var racing := false:
+	set(value):
+		racing = value
+		collision_mask = 6 if value else 2
+		max_contacts_reported = 8 if value else 0
 var grip_scale := 1.0
 var command: Variant = null
 var audio := preload("car_audio.gd").new()
@@ -91,7 +97,7 @@ func _ready() -> void:
 	if wheels.is_empty(): setup(id)
 	can_sleep = false
 	collision_layer = 4
-	collision_mask = 2
+	collision_mask = 6 if racing else 2
 	linear_damp_mode = DAMP_MODE_REPLACE
 	angular_damp_mode = DAMP_MODE_REPLACE
 	linear_damp = 0
@@ -110,8 +116,17 @@ func _ready() -> void:
 	add_child(preload("effects.gd").new())
 	add_child(audio)
 	add_child(splash)
+	damage.changed.connect(_damage_changed)
+	damage.impact.connect(func(_kind: int, kmh: float, _point: Vector3) -> void: hit.emit(kmh/3.6))
+	if DisplayServer.get_name()!="headless": add_child(preload("crash_fx.gd").new())
+
+func _damage_changed() -> void:
+	power_scale = damage.power
+	model.set_dents(damage.dents,damage.pushes,damage.count)
 
 func place(t: Transform3D) -> void:
+	damage.clear_contact()
+	wading = false
 	hold = false
 	placed = true
 	wheel_speed.fill(0)
@@ -235,6 +250,7 @@ func drive(v: float,dt: float) -> float:
 	return power*maxf(0.,power_scale)-signf(v)*clutch*mass*(1.-throttle)*absf(ratio)*Settings.DRIVE_OVERRUN
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if racing and controls_enabled and not placed: damage.contacts(state,previous_speed)
 	if hold and state.linear_velocity.length_squared()<Settings.DRIVE_HOLD_LIMIT*Settings.DRIVE_HOLD_LIMIT:
 		state.transform = rest_pose
 		state.linear_velocity = Vector3.ZERO
@@ -304,7 +320,7 @@ func _physics_process(dt: float) -> void:
 		apply_central_force(-linear_velocity*mass*Settings.DRIVE_RIVER_DRAG)
 		apply_torque((b.y.cross(Vector3.UP)*Settings.DRIVE_RIVER_LEVEL-angular_velocity*Settings.DRIVE_RIVER_DAMP)*mass)
 	var impulse := (linear_velocity-previous_speed).length()
-	if impulse>Settings.SPRING_HIT: hit.emit(impulse)
+	if not racing and impulse>Settings.SPRING_HIT: hit.emit(impulse)
 	previous_speed = linear_velocity
 	_slide_inputs(v,speed,beta,dt)
 	var tangent := Track.dir_at(s)
