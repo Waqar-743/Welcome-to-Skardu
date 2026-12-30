@@ -98,7 +98,7 @@ func dress(id: StringName) -> void:
 	paint.set_shader_parameter("name_cell",look[2])
 	var ink := Color(look[0 if id==&"compact" else 1]).srgb_to_linear()
 	paint.set_shader_parameter("name_ink",Vector3(ink.r,ink.g,ink.b))
-	glass.set_shader_parameter("banner",{"jeep":1.80,"wagon":1.895,"pickup":1.84,"compact":1.872}[String(id)])
+	glass.set_shader_parameter("banner",{"jeep":1.80,"wagon":1.86,"pickup":1.805,"compact":1.837}[String(id)])
 	var dark := Color(look[1]).srgb_to_linear()
 	glass.set_shader_parameter("ink",Vector3(dark.r,dark.g,dark.b)*.8)
 	var lit: Array = look[3]+look[4]
@@ -194,7 +194,7 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array) -> void:
 		# model, while checkpoint recovery should preserve the accumulated dirt.
 		var metres := absf(wrapf(spin-previous_spin,-PI,PI))*.385
 		previous_spin = spin
-		if car is RigidBody3D and not car.controls_enabled and car.s<5.:
+		if car is RigidBody3D and not car.controls_enabled and car.s<5. and car.linear_velocity.length_squared()<1.:
 			set_grime(0.)
 		elif metres>.0001:
 			set_grime(grime+metres/5000.)

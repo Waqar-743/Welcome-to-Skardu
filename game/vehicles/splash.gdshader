@@ -56,5 +56,5 @@ void fragment() {
 	vec3 reflected = panorama(ray,.14);
 	vec3 body = mix(vec3(.46,.42,.345),reflected,.72);
 	ALBEDO = mix(body,vec3(.935,.965,1.),max(.78*rim,broken*.68));
-	ALPHA = state.x*border*min(.86,beads+film.r*(1.03+.4*v+broken))*(1.-smoothstep(.27,.47,tear));
+	ALPHA = state.x*border*min(.86,beads+film.r*(.56+.5*v+broken))*(1.-smoothstep(.27,.47,tear));
 }

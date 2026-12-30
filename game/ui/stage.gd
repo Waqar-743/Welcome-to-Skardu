@@ -92,7 +92,7 @@ func background():
 		return
 	var k=maxf(window.size.x/photo.get_width(),window.size.y/photo.get_height())
 	var crop=window.size/k
-	draw_texture_rect_region(photo,window,Rect2((photo.get_size()-crop)*Vector2(.44,.62),crop))
+	draw_texture_rect_region(photo,window,Rect2((photo.get_size()-crop)*Vector2(.70,.62),crop))
 
 func label(x,y,s,pt=20,c=PAPER):
 	draw_string(font,Vector2(x,y),str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,pt,c)

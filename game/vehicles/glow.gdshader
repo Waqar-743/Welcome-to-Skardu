@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 // Lit lamp: a hot core and a soft halo that turn off when seen from the side.
 varying float power;
 void vertex(){
@@ -18,5 +18,6 @@ void fragment(){
 	float r = length(UV*2.-1.);
 	float core = 1.-smoothstep(.038,.196,r);
 	float halo = pow(max(0.,1.-r),3.1);
+	// Added light: distance haze would add its own colour over the whole square.
 	ALBEDO = (vec3(1.,.89,.69)*core*.79+vec3(1.,.69,.35)*halo*.54)*power;
 }

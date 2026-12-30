@@ -70,3 +70,5 @@ func pose(run,t: float,dt: float) -> void:
 		travel[k] = clampf(World.height_at(p.x,p.z)-p.y,-.25,.32)
 		if travel[k]>-.24: on_ground = true
 	model.animate(state[7],state[8],travel)
+	# Dirt follows the point in the lap, also after a skip.
+	model.set_grime(t*15.*run.STRIDE/maxf(1.,run.frames.size()))
