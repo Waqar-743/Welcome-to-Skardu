@@ -20,6 +20,26 @@ uniform float fine = 1.0; // 0 on Low
 varying vec2 wuv;
 varying vec3 wpos;
 varying float vdist;
+// Paired wheel paths. xy = axle origin, zw = swept displacement.
+// For each segment, age, left and right hit strength, half track.
+uniform int churn_count = 0;
+uniform vec4 churn_path[8];
+uniform vec4 churn_hit[8];
+// Different impact times and centres in each cell, with a sharp leading
+// capillary wave and darker trailing trough. Keep each ring inside its cell.
+vec3 rain_impact(vec2 p) {
+	vec2 id = floor(p);
+	vec3 h = fract(id.xyx * vec3(.1031,.11369,.13787));
+	h += dot(h,h.yzx+19.19);
+	h = fract((h.xxy+h.yzz)*h.zyx);
+	float beat = TIME*(1.31+.71*h.x)+h.y;
+	vec2 q = fract(p)-.5 + .32*(fract(h.yz+floor(beat)*vec2(.37,.61))-.5);
+	float age = fract(beat);
+	float d = length(q);
+	float ring = d-.307*sqrt(age);
+	float amp = smoothstep(0.,.08,age)*(1.-age)*(1.-smoothstep(.015,.063,abs(ring)));
+	return vec3(q/max(.01,d)*sin(ring*89.)*amp,amp*(1.-smoothstep(0.,.021,abs(ring))));
+}
 bool in_rally(vec2 w) { vec2 q = w - RALLY; return min(q.x, q.y) >= 0.0 && max(q.x, q.y) <= 3072.0; }
 
 void vertex() {
@@ -253,26 +273,49 @@ void fragment() {
 				powder += relief*.65;
 			}
 			if (wetness>.0) {
-				float hollow = dust.r*.54 + d1.g*.32 + .069*wheel + .019*piste;
-				hollow += .095*(texture(detail_tex,uv/7.1).g-.5);
-				// The crowned strip drains between grooves. Leave shallow pockets at
-				// metre scale even where the broad basin would otherwise flood it.
-				float crown = texture(detail_tex,uv/4.9+vec2(.17,.64)).r;
-				hollow -= piste*(1.-.18*wheel)*smoothstep(.28,.73,crown)*.184;
-				pool = smoothstep(.582,.686,hollow)*smoothstep(.984,.999,n.y)*cl2;
+				// World-locked puddle map. Match splash.gd depth_at even when the
+				// close tyre grooves fade or oblique views choose coarser mip levels.
+				vec2 sample26 = textureLod(detail_tex,uv/26.,0.).rg;
+				float basin = textureLod(detail_tex,uv/173.,0.).g;
+				float rim = abs(lateral)+(sample26.g-.5)*1.18+(basin-.5)*1.7;
+				float road = 1.-smoothstep(3.45,6.1,rim);
+				float hollow = sample26.r*.54+basin*.32+.095*(textureLod(detail_tex,uv/7.1,0.).g-.5);
+				float crown = textureLod(detail_tex,uv/4.9+vec2(.17,.64),0.).r;
+				hollow += road*(.073-.118*smoothstep(.28,.73,crown));
+				pool = smoothstep(.567,.666,hollow)*smoothstep(.984,.999,n.y)*cl2;
 				vec3 eye = normalize(wpos-CAMERA_POSITION_WORLD);
 				float sheen = pow(1.-clamp(-dot(eye,n),0.,1.),4.);
 				light += vec3(.076,.089,.107)*sheen*(.62+.54*dust.b);
 				c *= 1.-.10*smoothstep(.54,.625,hollow);
 				if (pool>.01) {
-					vec2 cell = uv*1.85;
-					float age = fract(TIME*2.6+hash1(floor(cell)));
-					vec2 q = fract(cell)-.5;
-					float radius = length(q)-age*.46;
-					vec2 ring = q*sin(radius*91.)*(1.-smoothstep(.01,.092,abs(radius)))*(1.-age);
-					vec3 mirror = normalize(vec3(ring.x*.28,1.,ring.y*.28));
+					float close = 1.-smoothstep(8.,23.,vdist);
+					vec3 rain = vec3(0.);
+					if (close>0.) rain = rain_impact(uv*1.34)*close;
+					float churn = 0.;
+					float ripple = 0.;
+					for (int i=0;i<churn_count;i++) {
+						vec4 path = churn_path[i];
+						vec4 hit = churn_hit[i];
+						vec2 dir = path.zw;
+						vec2 q = uv-path.xy;
+						vec2 cross_track = normalize(vec2(-dir.y,dir.x));
+						float right = dot(q,cross_track);
+						float strength = (right>0. ? hit.z : hit.y)*(1.-smoothstep(.24,2.65,hit.x));
+						vec2 offset = q-cross_track*sign(right)*hit.w;
+						vec2 delta = offset-dir*clamp(dot(offset,dir)/dot(dir,dir),0.,1.);
+						float band = length(delta);
+						churn = max(churn,strength*(1.-smoothstep(.085,.39+hit.x*.18,band)));
+						float seed = fract(dot(path.xy,vec2(.76,.378))+sign(right)*.29);
+						float ring = abs(length(offset-dir*(.26+.57*seed))-.08-hit.x*(.64+.34*seed));
+						ripple = max(ripple,strength*(1.-smoothstep(.008,.049,ring)));
+					}
+					vec2 agitation = texture(detail_tex,uv/vec2(6.,4.)+TIME*vec2(-.11,.07)).gb-.5;
+					vec2 slope = rain.xy*.09+agitation*(.033+.43*churn+.22*ripple);
+					vec3 mirror = normalize(vec3(slope.x,1.,slope.y));
 					vec3 ray = reflect(eye,mirror);
-					light = mix(light,panorama(ray,.065)*(.68+.26*sheen),pool);
+					vec3 sky = panorama(ray,.049+.53*churn)*(.68+.26*sheen);
+					sky = mix(sky,vec3(.49,.51,.48)+agitation.x*.46,churn*.58);
+					light = mix(light,sky+rain.z*.118+ripple*.092,pool);
 					c *= 1.-.89*pool;
 					nd *= 1.-pool;
 				}

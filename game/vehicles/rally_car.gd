@@ -9,6 +9,7 @@ const DATA := [
 	["wagon","Shigar 42","Station wagon","Heavy and planted across the fast plain.","d8ccb0",196,100,2080,124,.82,1.43,2.39],
 	["pickup","Braldu 63","Double cab","Long travel and a lively unladen rear axle.","496978",181,96,1850,125,.81,1.54,2.58],
 	["compact","Kacho 28","Three-door","A light, narrow truck for the tight sections.","7c886a",99,99,1080,115,.69,1.08,1.77]]
+const Splash := preload("splash.gd")
 const RATIOS := [0.,3.8,2.42,1.73,1.32,1.04]
 var controls_enabled := false
 var autopilot := false
@@ -25,6 +26,7 @@ var half := Vector2(.94,2.)
 var id: StringName = &"jeep"
 var spec: Array = DATA[0]
 var model := preload("model.gd").new()
+var splash := Splash.new()
 var travel := PackedFloat32Array([0,0,0,0])
 var wheels := PackedVector3Array()
 var spin := 0.
@@ -81,7 +83,7 @@ func _ready() -> void:
 	model.build(id)
 	add_child(preload("effects.gd").new())
 	add_child(preload("car_audio.gd").new())
-	add_child(preload("splash.gd").new())
+	add_child(splash)
 
 func place(t: Transform3D) -> void:
 	hold = false
@@ -194,7 +196,8 @@ func _physics_process(dt: float) -> void:
 	previous_speed = linear_velocity
 	sand = Track.sand_at(s)
 	var off := smoothstep(4.5,7.,absf(loc.lateral))
-	var wet := Weather.wetness*smoothstep(.45,.95,sin(s*.093))
+	# The same puddles as on the picture slow the car.
+	var wet := Splash.depth_at(global_position.x,global_position.z)
 	var resistance := .24+sand*.28+off*(1.2+3.*sand)/(1.+speed*.055)+wet*.85
 	var drag := float(spec[5])*270./pow(float(spec[8])/3.6,3)
 	apply_central_force(-linear_velocity*(drag*speed+mass*resistance/maxf(1,speed)))
