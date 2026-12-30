@@ -38,6 +38,7 @@ func _ready() -> void:
 	var detail: Texture2D = load("res://world_data/detail.png")
 	_terrain_mat = _mat("terrain", {
 		asphalt_lightness = Settings.ASPHALT_LIGHTNESS, sand_drifts = Settings.SAND_DRIFTS,
+		snow_press = Settings.SNOW_PRESS, sand_contrast = Settings.SAND_CONTRAST,
 		ripple_strength = Settings.RIPPLE_STRENGTH, tyre_strength = Settings.TYRE_STRENGTH, paint_strength = Settings.PAINT_STRENGTH,
 		gravel = load("res://world_data/gravel.png"),
 		drift = load("res://world_data/drift.png"), height_tex = World.height_texture(), color_tex = load("res://world_data/ground_color.webp"),
@@ -165,15 +166,24 @@ func _build_patch() -> void:
 func _build_minmax() -> void:
 	var base := PackedVector2Array()
 	base.resize(64 * 64)
-	var h := World.heights
+	# The high dunes can exceed the old map's 30 m margin. Sample the same
+	# 32 m lattice on the grid the patch actually draws.
+	var first := Vector2i((World.FINE.position + Vector2.ONE * World.HALF) / 256.)
+	var tiles := Rect2i(first, Vector2i(World.FINE.size / 256.))
 	for bz in 64:
 		for bx in 64:
 			var lo := INF
 			var hi := -INF
-			for z in range(0, 33, 4):
-				var row := (bz * 32 + z) * World.N + bx * 32
-				for x in range(0, 33, 4):
-					var y := h[row + x]
+			var tile := Vector2i(bx,bz)
+			var inside := tiles.has_point(tile)
+			var h := World.fine if inside else World.heights
+			var stride := World.FINE_N if inside else World.N
+			var step := 16 if inside else 4
+			var origin := (tile-first if inside else tile)*8*step
+			for z in 9:
+				var row := (origin.y+z*step)*stride + origin.x
+				for x in 9:
+					var y := h[row + x*step]
 					lo = minf(lo, y)
 					hi = maxf(hi, y)
 			base[bz * 64 + bx] = Vector2(lo - 30.0, hi + 30.0)

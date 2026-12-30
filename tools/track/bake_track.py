@@ -44,7 +44,7 @@ def ridges(wave, low, high):
     # The tips advance downwind where the crosswind envelope thins.
     arc = np.cos(6.28*d2/(wave*1.68) + .83*noise(wave*.62))
     size = ease(.57 + .26*noise(wave*.47) + .22*arc)
-    gap = ease(.94 + .45*noise(wave*.62) + .32*arc)
+    gap = ease(1.08 + .39*noise(wave*.62) + .30*arc)
     amp = (low+(high-low)*size)*gap
     phase = (d1 + wave*(.103*noise(wave*.76) + .091*arc)) % wave
     # Linear slip face. Vary its length with the sand supply, not its angle.
@@ -53,10 +53,10 @@ def ridges(wave, low, high):
     shape = np.where(phase < lee, 1-phase/lee, back**2*(1.78-.78*back))
     return amp*shape
 
-big = ridges(158, 10, 22)
-small = ridges(39, 1, 4)
-dunes = (big + small*(1-.62*ease(big/8)) + .22*noise(9) - 1.5)*DUNE_HEIGHT
-base += field*nd.gaussian_filter(dunes, 1.15/CELL)
+big = ridges(146, 15, 25)
+small = ridges(32, 1.8, 4)
+dunes = (big + small*(1-.5*ease(big/9)) + .26*noise(8) - 3.5)*DUNE_HEIGHT
+base += field*nd.gaussian_filter(dunes, .78/CELL)
 # --- the piste
 CTRL = [(4179,-2663),(4052,-2647),(3941,-2572),(3815,-2505),(3672,-2566),(3573,-2699),(3672,-2872),(3798,-2996),(3743,-3139),(3735,-3290),(3862,-3417),(3846,-3568),(3965,-3695),(4052,-3838),(4171,-3917),(4227,-4044),(4338,-4171),(4473,-4147),(4501,-4080),(4433,-4016),(4433,-3949),(4552,-3869),(4552,-3766),(4441,-3695),(4306,-3616),(4227,-3465),(4052,-3354),(3937,-3227),(4013,-3068),(4155,-3060),(4211,-2996),(4179,-2917),(4259,-2858),(4378,-2850),(4433,-2774),(4393,-2687),(4282,-2663)]   # world metres
 ANCHOR = np.array([3672., -2566.])      # the cliff-top bend above the Indus stays put while the loop is scaled to its length
@@ -115,6 +115,41 @@ vc = (gr-np.roll(gr,1))/STEP
 print("grade %.3f, compression %.4f/m at %d" % (max(abs(gr)), max(vc), at[vc.argmax()]))
 assert max(abs(gr)) < .26 and max(vc) < .007
 bank = nd.gaussian_filter1d(np.clip(kap*5., -.11, .11), 5, mode="wrap")
+
+# Place the heads of crescents in world space. Their horns can wrap a bend
+# or run across the saddle between two roads. Negative heights are deflation
+# hollows. Keep their floors irregular, with smaller dunes at the margins.
+def crescent(s, offset, height, width):
+    i = int(s/STEP)
+    x, z = P[i]+SIDE[i]*offset
+    area = np.s_[max(0,int((z-Z0-160)/CELL)):int((z-Z0+160)/CELL)+1,
+                 max(0,int((x-X0-160)/CELL)):int((x-X0+160)/CELL)+1]
+    u = d1[area] - (x*wind[0]+z*wind[1])
+    v = (d2[area] - (-x*wind[1]+z*wind[0]))/width
+    taper = np.maximum(0, 1-v*v)
+    if height > 0:
+        crest = u - .36*width*v*v
+        rise = height*taper - np.maximum(-.31*crest, .58*crest)
+        target = prof[i] + DUNE_HEIGHT*rise + .26*small[area]
+        strength = ease(taper*3)*ease((rise+6)/9)
+        base[area] += field[area]*strength*np.maximum(target-base[area],0)
+    else:
+        strength = ease(taper-(u/68)**2)
+        target = prof[i]+height*DUNE_HEIGHT + .68*small[area]
+        base[area] += field[area]*strength*np.minimum(target-base[area],0)
+
+for head in [(185,51,17,68), (430,67,23,81), (744,-55,18,57), (814,49,-8,76),
+             (988,-61,21,68), (1120,-42,14,54), (1184,61,22,86),
+             (1408,49,-10,67), (1460,-69,25,92), (1530,46,15,57), (1664,-51,21,77),
+             (1912,52,-11,62), (2026,-54,20,80), (2170,65,24,69),
+             (2384,-54,19,62), (2502,50,-8,57), (2596,-65,23,78),
+             (2736,-72,25,83), (2780,46,15,56), (2910,53,-8,71),
+             (3026,-62,23,79), (3110,52,19,71), (3342,-44,-9,64),
+             (3418,60,22,75), (3652,-68,25,82), (3798,45,16,56),
+             (3936,-51,-8,76), (4058,-66,22,80), (4218,44,15,64),
+             (4420,-55,18,63), (4580,53,20,74), (4750,-65,21,78)]:
+    crescent(*head)
+
 # Project onto the local tangent instead of snapping to a sampled station.
 # Half-metre station quantisation used to induce little steps on every climb.
 tree = cKDTree(P)
@@ -133,7 +168,13 @@ road = hp - bk*np.clip(lat, -8, 8)
 apron = np.maximum(abs(gx-P[0,0]-7)-94, abs(gz-P[0,1]+19)-61)
 plaza = 1-ease(apron/48)
 h = base + (prof[0]-base)*plaza
-blend = ease((al-7)/44)
+# Leave more space to recover for 60 m after each lip and on bend exits.
+landing = np.zeros(n)
+for c in jumps:
+    landing = np.maximum(landing,ease((at-c+22)/20)*ease((c+82-at)/22))
+outside = ease((-np.sign(lat)*follow(kap)-.006)/.007)
+recover = np.maximum(follow(landing),outside)
+blend = ease((al-8-6*recover)/(15+16*recover))
 h = road + (h-road)*blend
 # Leave the left sightline down to the Indus open. Preserve the real bank.
 bluff = np.interp(station*STEP,[220,280,675,730],[0,1,1,0]) * (lat < 0)
@@ -145,7 +186,9 @@ h += np.minimum(cut-h,0)*bluff*ease((dist-8)/10)*(1-ease((dist-94)/78))*ease(sho
 # Eight neighbour distances, in both sweep directions. A tighter shoulder limit
 # leaves headroom for the diagonal of a 2 m ground triangle and the road bank.
 fixed = al < 7.5
-step = CELL*(.279 + .338*ease((al-37)/22))
+# Keep a long cut from reading as a pair of parallel embankments.
+limit = .314-.046*ease(.58-.21*small)-.125*recover*(1-ease((al-16)/14))
+step = CELL*(limit + (.598-limit)*ease((al-34)/15))
 def envelope(seed):
     out = seed.copy()
     for view, cost in [(out,step), (out[::-1],step[::-1]), (out.T,step.T), (out.T[::-1],step.T[::-1])]:
@@ -162,8 +205,8 @@ h = np.clip(h,lower,upper)
 # the nearest-station boundary between two adjacent sections of the track.
 h = .5*(envelope(h)-envelope(-h))
 h = np.clip(h,lower,upper)
-smoothed = nd.gaussian_filter(h, 3.2/CELL)
-h += (smoothed-h)*ease((al-7.5)/6)*(1-ease((al-32)/32)*.82)
+smoothed = nd.gaussian_filter(h, 1.65/CELL)
+h += (smoothed-h)*ease((al-7.5)/5)*(1-ease((al-24)/20)*.86)
 h = np.where(fixed,road,h)
 # Do not disturb the coarse join, water or bank. The real bluff is steep.
 keep = ease((rim-48)/86)*ease((shore-24)/46)
@@ -172,19 +215,44 @@ h = (tri*(1-k)+h*k).astype(np.float32)
 
 def triangle_grade(a):
     return np.hypot(a[1:,:-1]-a[:-1,:-1],a[:-1,1:]-a[:-1,:-1])/CELL
+# Enforce the limit on the actual two triangles, including the join between
+# nearby straights. Move the three corners along the gradient of the excess
+# slope. Fixed vertices get no share, so the bank and racing line stay exact.
 shoulder = ((al<32) & (bluff == 0))[:-1,:-1]
-# Test both triangle orientations, including discontinuities of the nearest
-# station. Diffuse just the violating corners, keeping the road and bank fixed.
-for iteration in range(80):
-    grade = np.maximum(triangle_grade(h),triangle_grade(h[::-1,::-1])[::-1,::-1])
-    bad = ((grade > .395) & shoulder) | ((grade > .693) & (keep[:-1,:-1] > .99))
-    if not bad.any():
-        break
-    corners = nd.maximum_filter(np.pad(bad, ((0,1),(0,1))), size=2)
-    ii, jj = np.where(corners & ~fixed)
-    h[ii,jj] = .25*(h[ii-1,jj]+h[ii+1,jj]+h[ii,jj-1]+h[ii,jj+1])
+cap = np.where(shoulder, .389, np.where(keep[:-1,:-1]>.99,.678,np.inf)).astype(np.float32)
+free = ~fixed
+def project(a, move, bound):
+    grade = triangle_grade(a)
+    i, j = np.where(grade > bound)
+    if not i.size:
+        return
+    dx = a[i,j+1]-a[i,j]
+    dz = a[i+1,j]-a[i,j]
+    centre = -(dx+dz)*move[i,j]
+    dx *= move[i,j+1]
+    dz *= move[i+1,j]
+    norm = grade[i,j]*CELL
+    scale = .37*norm*(norm-bound[i,j]*CELL)/np.maximum(.00001,centre**2+dx**2+dz**2)
+    a[i,j] -= scale*centre
+    a[i,j+1] -= scale*dx
+    a[i+1,j] -= scale*dz
+
+for iteration in range(160):
+    project(h,free,cap)
+    project(h[::-1,::-1],free[::-1,::-1],cap[::-1,::-1])
+    if iteration%8 == 7:
+        grade = np.maximum(triangle_grade(h),triangle_grade(h[::-1,::-1])[::-1,::-1])
+        if np.max(grade-cap) < .011:
+            break
 print("steepest shoulder %.2f degrees" % np.degrees(np.arctan(grade[shoulder].max())))
 assert grade[shoulder].max() < np.tan(np.radians(22))
+assert np.array_equal(h[fixed], road[fixed].astype(np.float32))
+for s in [1400,2700,3000]:
+    stations = np.arange(s,s+100,4)//2
+    for side in [-1,1]:
+        pts = P[stations,None,:]+SIDE[stations,None,:]*side*np.arange(14,83,2)[None,:,None]
+        heights = sample(h,pts.reshape(-1,2)).reshape(len(stations),-1)-prof[stations,None]
+        print("s=%d side %+d ground relative to road %.1f..%.1f m" % (s,side,heights.min(),heights.max()))
 
 def visibility(h):
     # Same late October path as GameSky. March on the dominant grid axis,
@@ -220,7 +288,9 @@ sun = visibility(h)
 print('clear sky, fraction of shaded grid', round(float((sun < .5).mean()),3))
 # A triangular wave in station metres has no wrap seam when bilinearly
 # filtered. Reserve alpha here only under pavement + its filtering margin.
-sand = np.clip(.74 + .22*noise(33) + (h-nd.gaussian_filter(h,16/CELL))*.092, .035, 1)
+# Gravel collects on hollow floors, not along the whole base of a slip face.
+relief = h-nd.gaussian_filter(h,16/CELL)
+sand = np.clip(.80 + .17*noise(27) + relief*.154 + .45*np.hypot(nx,ny), .035, 1)
 phase = abs((station*STEP+25)%50-25)
 kind = np.where(al<10, .02+.96*phase/25, sand)
 surf = np.stack([.5-.5*nx/l_, .5-.5*ny/l_, sun, kind], -1)
