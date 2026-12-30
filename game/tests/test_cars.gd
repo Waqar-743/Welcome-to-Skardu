@@ -105,6 +105,8 @@ func _run() -> void:
 	print("flick peak ",peak_angle," powered ticks ",held," recovered ",angle)
 	if peak_angle>35 or held<10 or angle>4 or absf(jeep.angular_velocity.y)>.2 or jeep.basis.y.y<.85: failed = true
 	jeep.free()
+	var quick := "--smoke" in OS.get_cmdline_user_args() or "--lap" in OS.get_cmdline_user_args()
+	if not (await _handling(scene,track,weather,quick)): failed = true
 	if "--smoke" in OS.get_cmdline_user_args():
 		print("smoke failed=",failed)
 		quit(int(failed))
@@ -152,9 +154,10 @@ func _run() -> void:
 				worst = maxf(worst,absf(loc.lateral))
 				if worst>7 or c.basis.y.y<.4 or (ticks>240 and c.speed_kmh()<1): break
 			var crests := []
-			for crest in [620,1290,1780,3560,4180]:
+			for jump in c.jump_marks():
+				var crest: float = jump.s if jump is Dictionary else jump
 				for landing in landings:
-					if absf(landing-crest)<20:
+					if absf(wrapf(landing-crest,-2500.,2500.))<20.:
 						crests.append(crest)
 						break
 			print(car.id," ",mode," s=",dist," time=",ticks/60.," max=",peak," deviation=",worst," exits ",exits," crests ",crests," us ",(Time.get_ticks_usec()-start_us)/ticks)
@@ -165,3 +168,183 @@ func _run() -> void:
 			failed = failed or exits.size()!=2 or dist<5000 or ticks>18000 or worst>7 or c.basis.y.y<.4
 			c.free()
 	quit(int(failed))
+
+func _finite(c) -> bool:
+	if not c.transform.is_finite() or not c.linear_velocity.is_finite() or not c.angular_velocity.is_finite(): return false
+	if not c.previous_speed.is_finite() or not c.rest_pose.is_finite(): return false
+	for value: float in [c.rpm,c.spin,c.s,c.steer,c.throttle,c.brake_amount,c.slip,c.air,c.roughness,c.clutch,c.shift_timer,c.surface,c.sand,c.donut,c.rotation_help,
+			c.steer_angle,c.road_angle,c.loose,c.lock_amount,c.flare,c.power_scale,c.grip_scale,c.spring,c.damper]:
+		if not is_finite(value): return false
+	for i in 4:
+		if not c.normals[i].is_finite() or not is_finite(c.wheel_speed[i]) or not is_finite(c.travel[i]) or not is_finite(c.wheel_spin[i]): return false
+		if not (c.wheel_slip[i]>=0. and c.wheel_slip[i]<=1.): return false
+		if not (c.wheel_load[i]>=0. and c.wheel_load[i]<=1.5): return false
+		if not (c.wheel_surface[i]>=0. and c.wheel_surface[i]<=1.): return false
+	return true
+
+func _brake_turn(c,pose: Transform3D) -> bool:
+	c.place(pose)
+	c.gear = 3
+	c.linear_velocity = -pose.basis.z*(80./3.6)
+	Input.action_press("steer_right")
+	Input.action_press("brake")
+	var peak := 0.
+	var angle := 0.
+	for tick in 115:
+		if tick==54:
+			Input.action_release("steer_right")
+			Input.action_release("brake")
+		await physics_frame
+		var v: Vector3 = c.basis.transposed()*c.linear_velocity
+		angle = rad_to_deg(atan2(-v.x,-v.z))
+		peak = maxf(peak,angle)
+	print(c.id," brake-turn peak ",peak," after 1 s ",angle," yaw ",c.angular_velocity.y)
+	return _finite(c) and peak>=20. and peak<=50. and absf(angle)<5. and absf(c.angular_velocity.y)<.25
+
+func _spins(c,pose: Transform3D,mode: String,dirt: bool,kmh: float) -> bool:
+	c.place(pose)
+	c.linear_velocity = -pose.basis.z*(kmh/3.6)
+	var key := "steer_left" if kmh>0. else "steer_right"
+	Input.action_press(key)
+	Input.action_press("accelerate")
+	var total := 0.
+	var first := 0
+	var second := 0
+	var prior := pose.basis.z
+	var up := 1.
+	var surface_ok := true
+	for tick in 720:
+		await physics_frame
+		var heading: Vector3 = c.basis.z
+		total += prior.signed_angle_to(heading,Vector3.UP)*(1. if kmh>0. else -1.)
+		prior = heading
+		up = minf(up,c.basis.y.y)
+		if tick>60 and (c.surface>.5)!=dirt: surface_ok = false
+		if first==0 and total>=TAU: first = tick+1
+		if total>=2.*TAU:
+			second = tick+1-first
+			break
+	Input.action_release(key)
+	Input.action_release("accelerate")
+	for tick in 90: await physics_frame
+	print(c.id," ",mode," sand=",dirt," start=",kmh," spins ",first/60.," ",second/60.," up ",up," released yaw ",c.angular_velocity.y," km/h ",c.speed_kmh()," correct surface ",surface_ok)
+	return _finite(c) and first>=150 and first<=360 and second>=150 and second<=360 and up>.3 and absf(c.angular_velocity.y)<.25 and c.speed_kmh()<3. and surface_ok
+
+func _top(c,pose: Transform3D,dirt: bool) -> float:
+	c.place(pose)
+	c.command = Vector3(0,1,0)
+	var start := 0.
+	for tick in 3240:
+		await physics_frame
+		if tick==2939: start = c.speed_kmh()
+	c.command = null
+	print(c.id," sand=",dirt," top km/h ",c.speed_kmh()," gain last 5 s ",c.speed_kmh()-start," surface ",c.surface)
+	if not _finite(c) or (c.surface>.5)!=dirt or absf(c.speed_kmh()-start)>1.: return 0.
+	return c.speed_kmh()
+
+func _drop(c,pose: Transform3D) -> bool:
+	c.place(pose.translated(Vector3.UP*2.))
+	c.gear = 5
+	c.linear_velocity = -pose.basis.z*(110./3.6)
+	var rest := pose.origin.y+Settings.SPRING_HEIGHT
+	var low := 2.
+	var rebound := 0.
+	var touched := false
+	for tick in 150:
+		await physics_frame
+		var h: float = c.position.y-rest
+		low = minf(low,h)
+		if h<=0.: touched = true
+		if touched: rebound = maxf(rebound,h)
+	print(c.id," 2 m at 110 km/h low ",low," rebound ",rebound," settled ",c.position.y-rest," vy ",c.linear_velocity.y)
+	return _finite(c) and touched and low > -Settings.SPRING_BUMP and rebound<=.25 and c.on_ground and absf(c.position.y-rest)<.04 and absf(c.linear_velocity.y)<.2
+
+func _random_keys(c,pose: Transform3D,slope: int,weather) -> bool:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 37461+slope
+	var keys := ["accelerate","brake","steer_left","steer_right","handbrake"]
+	var worst := 1.
+	var fastest := 0.
+	for run in 60:
+		weather.set_mode(weather.MODES[run%3])
+		c.place(pose)
+		var speed := rng.randf_range(0.,40.)
+		c.gear = clampi(1+int(speed/8.),1,5)
+		c.linear_velocity = -pose.basis.z*speed
+		var change := 0
+		for tick in 720:
+			if tick==change:
+				change += rng.randi_range(2,80)
+				var turn := rng.randi_range(-1,1)
+				var down := [rng.randf()<.65,rng.randf()<.33,turn<0,turn>0,rng.randf()<.16]
+				for j in keys.size():
+					if down[j]: Input.action_press(keys[j])
+					else: Input.action_release(keys[j])
+			await physics_frame
+			worst = minf(worst,c.basis.y.y)
+			fastest = maxf(fastest,c.speed_kmh())
+			if worst<=.3 or not _finite(c):
+				print(c.id," failed slope=",slope," run=",run," tick=",tick," up=",worst," v=",c.linear_velocity)
+				for key in keys: Input.action_release(key)
+				return false
+		for key in keys: Input.action_release(key)
+	print(c.id," 60 x 12 s slope=",slope," min up=",worst," max km/h=",fastest)
+	return true
+
+# Temporary straight test strip, using the normal Track and World queries throughout.
+func _handling(scene,track,weather,quick: bool) -> bool:
+	var world := root.get_node("World")
+	var original: PackedFloat32Array = world.fine
+	var points: PackedVector3Array = track.points
+	var sand: PackedFloat32Array = track.sand
+	var surfaces: PackedByteArray = world.surface
+	var centre: Vector2 = world.FINE.get_center()
+	var line := points.duplicate()
+	for i in line.size():
+		line[i] = Vector3(centre.x+i*track.step-track.length*.5,0,centre.y)
+	track.points = line
+	track.sand = sand.duplicate()
+	track.sand.fill(0.)
+	world.surface = surfaces.duplicate()
+	world.surface.fill(3)
+	var ok := true
+	for slope: int in [0,20]:
+		var plane := PackedFloat32Array()
+		var row := PackedFloat32Array()
+		row.resize(world.FINE_N)
+		for z in world.FINE_N:
+			row.fill((z*world.FINE_CELL-world.FINE.size.y*.5)*tan(deg_to_rad(slope)))
+			plane.append_array(row)
+		world.fine = plane
+		for car in load("res://vehicles/rally_car.gd").list():
+			var c = scene.instantiate()
+			c.setup(car.id)
+			root.add_child(c)
+			c.controls_enabled = true
+			var pose: Transform3D = track.pose_at(track.length*.5,30. if slope else 0.)
+			if slope==0:
+				weather.set_mode(&"clear")
+				if not (await _brake_turn(c,pose)): ok = false
+				if not (await _drop(c,pose)): ok = false
+				var road: float = await _top(c,track.pose_at(track.length*.5-900.),false)
+				var soft: float = await _top(c,track.pose_at(track.length*.5-900.,30.),true)
+				var ratio := soft/maxf(road,1.)
+				print(c.id," sand/road ",ratio)
+				if ratio<.85 or ratio>.95: ok = false
+				for mode in ["clear","rain","snow"]:
+					weather.set_mode(mode)
+					for dirt: bool in [false,true]:
+						var start: Transform3D = track.pose_at(track.length*.5,30. if dirt else 0.)
+						for kmh: float in [0.,30.]:
+							if not (await _spins(c,start,mode,dirt,kmh)): ok = false
+			if not quick:
+				if not (await _random_keys(c,pose,slope,weather)): ok = false
+			c.free()
+			if quick: break
+		if quick: break
+	world.fine = original
+	world.surface = surfaces
+	track.points = points
+	track.sand = sand
+	weather.set_mode(&"clear")
+	return ok

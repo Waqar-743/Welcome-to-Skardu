@@ -5,17 +5,36 @@ signal landed(strength: float)
 signal hit(strength: float)
 
 const DATA := [
-	["jeep","Kesar 17","Open jeep","Short wheelbase, quick turn-in and strong low gears.","b48347",147,102,1460,121,.78,1.18,2.0],
-	["wagon","Shigar 42","Station wagon","Heavy and planted across the fast plain.","d8ccb0",196,100,2080,124,.82,1.43,2.39],
-	["pickup","Braldu 63","Double cab","Long travel and a lively unladen rear axle.","496978",181,96,1850,125,.81,1.54,2.58],
-	["compact","Kacho 28","Three-door","A light, narrow truck for the tight sections.","7c886a",99,99,1080,115,.69,1.08,1.77]]
+	["jeep","Kesar 17","Open jeep","Short wheelbase, quick turn-in and strong low gears.","b48347",Settings.DRIVE_POWER[0],Settings.DRIVE_GRIP[0],Settings.DRIVE_MASS[0],Settings.DRIVE_TOP[0],.78,1.18,2.0],
+	["wagon","Shigar 42","Station wagon","Heavy and planted across the fast plain.","d8ccb0",Settings.DRIVE_POWER[1],Settings.DRIVE_GRIP[1],Settings.DRIVE_MASS[1],Settings.DRIVE_TOP[1],.82,1.43,2.39],
+	["pickup","Braldu 63","Double cab","Long travel and a lively unladen rear axle.","496978",Settings.DRIVE_POWER[2],Settings.DRIVE_GRIP[2],Settings.DRIVE_MASS[2],Settings.DRIVE_TOP[2],.81,1.54,2.58],
+	["compact","Kacho 28","Three-door","A light, narrow truck for the tight sections.","7c886a",Settings.DRIVE_POWER[3],Settings.DRIVE_GRIP[3],Settings.DRIVE_MASS[3],Settings.DRIVE_TOP[3],.69,1.08,1.77]]
+const FALLBACK_CRESTS := [620,1290,1780,3560,4180]
 const Splash := preload("splash.gd")
-const RATIOS := [0.,3.8,2.42,1.73,1.32,1.04]
+const RATIOS := Settings.DRIVE_RATIOS
+var wheel_slip := PackedFloat32Array([0,0,0,0])
+var wheel_load := PackedFloat32Array([0,0,0,0])
+var wheel_surface := PackedFloat32Array([0,0,0,0])
+var power_scale := 1.0
+var grip_scale := 1.0
+var command: Variant = null
+var audio := preload("car_audio.gd").new()
+var wheel_spin := PackedFloat32Array([0,0,0,0])
+var normals := PackedVector3Array()
+var spring := 0.
+var damper := 0.
+var rotation_help := 0.
+var loose := 0.
+var donut := 0.
+var lock_amount := 0.
+var road_angle := 0.
+var flare := 0.
+var surface := 0.
 var controls_enabled := false
 var autopilot := false
 var manual := false
-var rpm := 950.
-var redline := 5600.
+var rpm := Settings.DRIVE_IDLE
+var redline := Settings.DRIVE_REDLINE
 var gear := 1
 var throttle := 0.
 var brake_amount := 0.
@@ -41,8 +60,9 @@ var roughness := 0.
 var hold := false
 var rest_pose: Transform3D
 var wheel_speed := PackedFloat32Array([0,0,0,0])
+var placed := false
 var previous_speed := Vector3.ZERO
-var steer_angle := .55
+var steer_angle := Settings.DRIVE_LOCK
 
 static func list() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -57,10 +77,14 @@ func setup(key: StringName) -> void:
 			spec = a
 	half = Vector2(float(spec[9])+.16,spec[11])
 	mass = spec[7]
+	var index: int = DATA.find(spec)
+	spring = Settings.SPRING_RATE[index]
+	damper = Settings.SPRING_DAMP[index]
+	normals.resize(4)
 	wheels.clear()
 	for z in [-1,1]:
 		for x in [-1,1]:
-			wheels.append(Vector3(x*spec[9],-.64,z*spec[10]))
+			wheels.append(Vector3(x*spec[9],-Settings.SPRING_HEIGHT,z*spec[10]))
 
 func _ready() -> void:
 	preload("controls.gd").ensure()
@@ -71,8 +95,10 @@ func _ready() -> void:
 	linear_damp_mode = DAMP_MODE_REPLACE
 	angular_damp_mode = DAMP_MODE_REPLACE
 	linear_damp = 0
-	angular_damp = .35
-	inertia = mass*Vector3(half.y*.88,half.y*.83,.57)
+	angular_damp = Settings.SPRING_DRAG
+	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = Vector3.UP*Settings.SPRING_COM
+	inertia = mass*Vector3(half.y*Settings.SPRING_PITCH,half.y*Settings.SPRING_YAW,Settings.SPRING_ROLL)
 	var box := BoxShape3D.new()
 	box.size = Vector3(half.x*1.85,1.28,half.y*1.94)
 	var collider := CollisionShape3D.new()
@@ -82,13 +108,29 @@ func _ready() -> void:
 	add_child(model)
 	model.build(id)
 	add_child(preload("effects.gd").new())
-	add_child(preload("car_audio.gd").new())
+	add_child(audio)
 	add_child(splash)
 
 func place(t: Transform3D) -> void:
 	hold = false
+	placed = true
 	wheel_speed.fill(0)
-	global_transform = t.translated(t.basis.y*.64)
+	wheel_spin.fill(spin)
+	wheel_slip.fill(0)
+	wheel_load.fill(0)
+	wheel_surface.fill(0)
+	travel.fill(0)
+	on_ground = false
+	hand = false
+	rotation_help = 0.
+	loose = 0.
+	donut = 0.
+	lock_amount = 0.
+	road_angle = 0.
+	roughness = 0.
+	flare = 0.
+	surface = 0.
+	global_transform = t.translated(t.basis.y*Settings.SPRING_HEIGHT)
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	s = Track.locate(t.origin).s
@@ -99,7 +141,7 @@ func place(t: Transform3D) -> void:
 	air = 0
 	slip = 0
 	gear = 1
-	rpm = 950
+	rpm = Settings.DRIVE_IDLE
 	clutch = 0
 	shift_timer = 0
 	reset_physics_interpolation()
@@ -110,144 +152,249 @@ func speed_kmh() -> float:
 func ghost_state() -> PackedFloat32Array:
 	var p := global_position
 	var q := global_basis.get_rotation_quaternion()
-	return PackedFloat32Array([p.x,p.y,p.z,q.x,q.y,q.z,q.w,steer*steer_angle,spin])
+	return PackedFloat32Array([p.x,p.y,p.z,q.x,q.y,q.z,q.w,road_angle,spin])
 
 func shift(g: int) -> void:
-	if gear == g or shift_timer > 0 or g < -1 or g > 5: return
+	if gear == g or shift_timer > 0 or g < -1 or g >= RATIOS.size(): return
 	gear = g
 	gear_changed.emit(g)
 	clutch = 0
-	shift_timer = .38
+	shift_timer = Settings.DRIVE_SHIFT
+
+func jump_marks() -> Variant:
+	if "jumps" in Track: return Track.get("jumps")
+	return FALLBACK_CRESTS
 
 func pilot(v: float) -> Vector3:
-	var ahead := 5.0+maxf(v,0)*.52
+	var ahead := Settings.DRIVE_PREVIEW+maxf(v,0)*Settings.DRIVE_LOOK
 	var delta := global_basis.transposed()*(Track.pos_at(s+ahead)-global_position)
 	var turn := atan2(delta.x,-delta.z)
 	var grip := ground_grip()
-	var target := 33.5
-	if s>4090 and s<4280: target = 15.5
-	if id==&"compact":
-		for crest in [620,1290,1780,3560]:
-			if s>crest-90 and s<crest+55: target = minf(target,20.)
-	for j in range(0,181,6):
+	var target := Settings.DRIVE_CRUISE
+	for jump in jump_marks():
+		var crest: float = jump.s if jump is Dictionary else jump
+		var gap := wrapf(crest-s,-Track.length*.5,Track.length*.5)
+		if gap>Settings.DRIVE_APPROACH or gap < -Settings.DRIVE_RUNOUT: continue
+		var jump_limit := Settings.DRIVE_SHORT_JUMP if id==&"compact" else Settings.DRIVE_JUMP
+		if absf(crest-4180.)<Settings.DRIVE_APPROACH: jump_limit = Settings.DRIVE_TIGHT_JUMP
+		target = minf(target,jump_limit)
+	for j in range(0,Settings.DRIVE_PLAN+1,Settings.DRIVE_STRIDE):
 		var curve := absf(Track.curvature_at(s+j))
-		var limit := (4.12+.48*Weather.snow)*grip/maxf(curve,.001)+maxf(j-v*.6,0)*8.4*grip
+		var limit := (Settings.DRIVE_CORNER+Settings.DRIVE_ICE_CORNER*Weather.snow)*grip/maxf(curve,.001)
+		limit += maxf(j-v*Settings.DRIVE_MARGIN,0)*Settings.DRIVE_DECEL*grip
 		target = minf(target,sqrt(limit))
-	return Vector3(clampf(turn*1.35/steer_angle,-1,1),clampf((target-v)*.85,0,1),clampf((v-target)*.55,0,1))
+	return Vector3(clampf(turn*Settings.DRIVE_AIM/steer_angle,-1,1),clampf((target-v)*Settings.DRIVE_PILOT_GAS,0,1),clampf((v-target)*Settings.DRIVE_PILOT_BRAKE,0,1))
 
 func ground_grip() -> float:
-	return Weather.grip()*(1.-.068*Weather.wetness-.105*Weather.snow)
+	return Weather.grip()*(1.-Settings.DRIVE_RAIN*Weather.wetness-Settings.DRIVE_SNOW*Weather.snow)*maxf(grip_scale,0.)
 
 func drive(v: float,dt: float) -> float:
-	var input := Vector3(Input.get_axis("steer_left","steer_right"),Input.get_action_strength("accelerate"),Input.get_action_strength("brake"))
-	if autopilot: input = pilot(v)
-	if not controls_enabled: input = Vector3(pilot(v).x,0,.8) if v>1.5 else Vector3.BACK
-	hand = (not controls_enabled and v<1.5) or (not autopilot and Input.is_action_pressed("handbrake"))
-	if not autopilot and Input.is_action_just_pressed("toggle_gearbox"): manual = not manual
+	var player: bool = not autopilot and command == null
+	var input := Vector3.ZERO
+	if not controls_enabled:
+		input = Vector3(pilot(v).x,0,Settings.DRIVE_FINISH_BRAKE) if v>Settings.DRIVE_COAST else Vector3.BACK
+		if player and v<Settings.DRIVE_COAST: input.y = Input.get_action_strength("accelerate")
+	elif command is Vector3:
+		input = command
+	elif autopilot:
+		input = pilot(v)
+	else:
+		input = Vector3(Input.get_axis("steer_left","steer_right"),Input.get_action_strength("accelerate"),Input.get_action_strength("brake"))
+	hand = (not controls_enabled and v<Settings.DRIVE_COAST) or (player and Input.is_action_pressed("handbrake"))
+	if player and Input.is_action_just_pressed("toggle_gearbox"): manual = not manual
 	shift_timer = maxf(0,shift_timer-dt)
-	if manual and not autopilot:
+	if manual and player:
 		if Input.is_action_just_pressed("shift_up"): shift(gear+1)
 		if Input.is_action_just_pressed("shift_down"): shift(gear-1)
 	else:
-		if gear <= 0 and (input.y > .1 or autopilot) and v > -1: shift(1)
-		elif controls_enabled and not autopilot and input.z > .2 and input.y < .1 and absf(v)<.6: shift(-1)
-		elif gear > 0 and rpm > 4880 and v > 6 and controls_enabled: shift(gear+1)
-		elif gear > 1 and rpm < 2780: shift(gear-1)
+		if gear <= 0 and (input.y>Settings.DRIVE_AUTO_GAS or not player) and v > -Settings.DRIVE_FORWARD_SPEED: shift(1)
+		elif player and controls_enabled and input.z>Settings.DRIVE_AUTO_BRAKE and input.y<Settings.DRIVE_AUTO_GAS and absf(v)<Settings.DRIVE_REVERSE_SPEED: shift(-1)
+		elif gear>0 and controls_enabled and v*float(RATIOS[gear])*Settings.DRIVE_RPM>Settings.DRIVE_UP: shift(gear+1)
+		elif gear>1 and v*float(RATIOS[gear])*Settings.DRIVE_RPM<Settings.DRIVE_DOWN: shift(gear-1)
 		if gear == -1: input = Vector3(input.x,input.z,input.y)
-	steer = move_toward(steer,input.x,dt*(6 if absf(input.x)<.1 else 4))
-	throttle = move_toward(throttle,input.y,dt*5)
-	brake_amount = move_toward(brake_amount,input.z,dt*8)
-	var ratio: float = RATIOS[gear] if gear >= 0 else -3.9
-	var coupled := absf(v*ratio)*145.
-	clutch = move_toward(clutch,1 if controls_enabled and gear != 0 and shift_timer < .27 else 0,dt*5)
-	var revs := lerpf(950+throttle*4560,maxf(950+throttle*850,coupled),clutch)
-	rpm = lerpf(rpm,minf(redline+80,revs),dt*12)
-	var torque := float(spec[5])*1.64*(1.-.32*pow((rpm-3400.)/2800.,2))
-	var power := torque*ratio*12.6*clutch*throttle*lerpf(.65,1.,smoothstep(10.,23.,absf(v))) if rpm < redline else 0.
-	return power-signf(v)*clutch*mass*(1.-throttle)*absf(ratio)*.42
+	var rate := lerpf(Settings.DRIVE_RATE,Settings.DRIVE_FAST_RATE,smoothstep(0.,Settings.DRIVE_FAST,absf(v)))
+	steer = move_toward(steer,input.x,dt*(Settings.DRIVE_CENTER if is_zero_approx(input.x) else rate))
+	throttle = move_toward(throttle,input.y,dt*Settings.DRIVE_GAS)
+	brake_amount = move_toward(brake_amount,input.z,dt*Settings.DRIVE_BRAKE_RATE)
+	var ratio: float = RATIOS[gear] if gear >= 0 else -Settings.DRIVE_REVERSE
+	var coupled := absf(v*ratio)*Settings.DRIVE_RPM
+	clutch = move_toward(clutch,1. if controls_enabled and gear != 0 and shift_timer<Settings.DRIVE_ENGAGE else 0.,dt*Settings.DRIVE_CLUTCH)
+	var free_revs := Settings.DRIVE_IDLE+throttle*Settings.DRIVE_FREE
+	var loaded := maxf(Settings.DRIVE_IDLE+throttle*Settings.DRIVE_LAUNCH_RPM,coupled)
+	var revs := lerpf(free_revs,loaded,clutch)
+	if shift_timer>0.:
+		revs = loaded*(1.-Settings.DRIVE_DIP*shift_timer/Settings.DRIVE_SHIFT)
+	elif not on_ground:
+		revs = maxf(revs,free_revs)
+	else:
+		revs += flare*throttle*Settings.DRIVE_FLARE
+	rpm = lerpf(rpm,clampf(revs,Settings.DRIVE_IDLE,redline),dt*Settings.DRIVE_RESPONSE)
+	var torque := float(spec[5])*Settings.DRIVE_TORQUE*(1.-Settings.DRIVE_TAPER*pow((rpm-Settings.DRIVE_PEAK)/Settings.DRIVE_BAND,2))
+	var power := torque*ratio*Settings.DRIVE_FINAL*clutch*throttle*lerpf(Settings.DRIVE_LAUNCH,1.,smoothstep(Settings.DRIVE_LOW,Settings.DRIVE_HIGH,absf(v)))
+	power *= 1.-smoothstep(redline-Settings.DRIVE_LIMIT_BAND,redline,coupled)
+	return power*maxf(0.,power_scale)-signf(v)*clutch*mass*(1.-throttle)*absf(ratio)*Settings.DRIVE_OVERRUN
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
-	if hold and state.linear_velocity.length_squared()<.35:
+	if hold and state.linear_velocity.length_squared()<Settings.DRIVE_HOLD_LIMIT*Settings.DRIVE_HOLD_LIMIT:
 		state.transform = rest_pose
 		state.linear_velocity = Vector3.ZERO
 		state.angular_velocity = Vector3.ZERO
 
+func _slide_inputs(v: float,speed: float,beta: float,dt: float) -> void:
+	var active: bool = controls_enabled and not wading and (not autopilot or command != null)
+	var braking := brake_amount*smoothstep(Settings.DRIFT_TRIGGER,1.,absf(steer))*smoothstep(Settings.DRIFT_START,Settings.DRIFT_FULL,v+loose*Settings.DRIFT_KEEP)
+	if not active: braking = 0.
+	loose = move_toward(loose,braking,dt*(Settings.DRIFT_ATTACK if braking>loose else Settings.DRIFT_RELEASE))
+	lock_amount = move_toward(lock_amount,1. if hand else 0.,dt*(Settings.DRIFT_ATTACK if hand else Settings.DRIFT_RELEASE))
+	var spin_key := smoothstep(Settings.DRIFT_DONUT_KEY,1.,minf(absf(steer),throttle))
+	spin_key *= (1.-smoothstep(Settings.DRIFT_DONUT_LOW,Settings.DRIFT_DONUT_HIGH,speed))*(1.-brake_amount)
+	if not active or gear<=0 or hand or power_scale<=0.: spin_key = 0.
+	donut = move_toward(donut,spin_key,dt*(Settings.DRIFT_DONUT_IN if spin_key>donut else Settings.DRIFT_DONUT_OUT))
+	var intent := maxf(loose,lock_amount if active else 0.)
+	rotation_help = maxf(intent,move_toward(rotation_help,0.,dt*Settings.DRIFT_FADE))
+	var counter := clampf(beta*Settings.DRIFT_COUNTER*rotation_help,-steer_angle,steer_angle)
+	road_angle = clampf(steer*steer_angle-counter,-steer_angle,steer_angle)
+
+func _balance(b: Basis,v: float,side: float,beta: float,support: float) -> void:
+	var yaw := -angular_velocity.dot(b.y)
+	var damping := lerpf(Settings.DRIFT_YAW,Settings.DRIFT_HAND_YAW,lock_amount)
+	var twist := -yaw*damping*mass
+	var planted := clampf(support/(mass*9.81),0.,1.)
+	if rotation_help>0.:
+		var target := loose*(Settings.DRIFT_ANGLE+surface*Settings.DRIFT_LOOSE)
+		target = lerpf(target,Settings.DRIFT_HAND,lock_amount)*steer
+		target += beta*throttle*Settings.DRIFT_POWER_HOLD*(1.-absf(steer))
+		var rate := clampf((target-beta)*Settings.DRIFT_CATCH,-Settings.DRIFT_RATE,Settings.DRIFT_RATE)
+		twist = lerpf(twist,(rate-yaw)*inertia.y*Settings.DRIFT_RESPONSE,rotation_help)
+	if donut>0.:
+		# Bleed the front axle's ground speed while the rear spins round it.
+		var pivot := b.x*(side+yaw*float(spec[10]))-b.z*v
+		var pull := pivot.slide(Vector3.UP)*Settings.DRIFT_DONUT_PULL
+		pull /= sqrt(1.+pull.length_squared()/(Settings.DRIFT_DONUT_CAP*Settings.DRIFT_DONUT_CAP))
+		apply_central_force(-pull*mass*donut*planted)
+		twist = lerpf(twist,(steer*Settings.DRIFT_DONUT_RATE-yaw)*inertia.y*Settings.DRIFT_RESPONSE,donut)
+	apply_torque(-b.y*twist*planted-b.z*angular_velocity.dot(b.z)*mass*Settings.SPRING_ROLL_DAMP*planted)
+	if support<mass*Settings.SPRING_LIGHT and not wading:
+		var ahead := global_position+linear_velocity*Settings.SPRING_AHEAD
+		var up := World.normal_at(ahead.x,ahead.z)
+		apply_torque((b.y.cross(up)*Settings.SPRING_LEVEL-angular_velocity*Settings.SPRING_AIR_DAMP)*mass*(1.-planted))
+
 func _physics_process(dt: float) -> void:
-	if controls_enabled and not autopilot and Input.is_action_just_pressed("reset_car"):
-		# The race handles keyboard and pad recovery with a time penalty.
-		if not get_parent().has_method("reset_car"):
-			place(Track.pose_at(s))
+	if controls_enabled and command == null and not autopilot and Input.is_action_just_pressed("reset_car"):
+		if not get_parent().has_method("reset_car"): place(Track.pose_at(s))
 		return
 	var loc := Track.locate(global_position,s)
 	s = loc.s
 	var b := global_basis
 	var v := -linear_velocity.dot(b.z)
-	steer_angle = .56/(1+.052*absf(v))
+	if placed:
+		# Tests and rolling starts may supply velocity immediately after place().
+		placed = false
+		previous_speed = linear_velocity
+		wheel_speed.fill(v)
+	var lateral := linear_velocity.dot(b.x)
+	var beta := atan2(-lateral,maxf(v,Settings.DRIVE_SIDE_REF))
+	steer_angle = Settings.DRIVE_LOCK/(1.+Settings.DRIVE_FADE*absf(v))
 	var force := drive(v,dt)
 	var speed := linear_velocity.length()
 	var river := World.water_y(global_position.x,global_position.z)
-	wading = World.is_water(global_position.x,global_position.z) and global_position.y<maxf(river,World.height_at(global_position.x,global_position.z))+1.2
+	wading = World.is_water(global_position.x,global_position.z) and global_position.y<maxf(river,World.height_at(global_position.x,global_position.z))+Settings.DRIVE_RIVER_REACH
 	if wading:
-		# The river takes hold of the car and stops it within a few lengths.
-		force *= .25
-		apply_central_force(-linear_velocity*mass*1.9)
-		apply_torque((b.y.cross(Vector3.UP)*22.-angular_velocity*7.)*mass)
-	if (linear_velocity-previous_speed).length()>3.5: hit.emit((linear_velocity-previous_speed).length())
+		force *= Settings.DRIVE_RIVER_POWER
+		apply_central_force(-linear_velocity*mass*Settings.DRIVE_RIVER_DRAG)
+		apply_torque((b.y.cross(Vector3.UP)*Settings.DRIVE_RIVER_LEVEL-angular_velocity*Settings.DRIVE_RIVER_DAMP)*mass)
+	var impulse := (linear_velocity-previous_speed).length()
+	if impulse>Settings.SPRING_HIT: hit.emit(impulse)
 	previous_speed = linear_velocity
+	_slide_inputs(v,speed,beta,dt)
+	var tangent := Track.dir_at(s)
+	var across := Vector3(-tangent.z,0.,tangent.x)
+	surface = 0.
+	for i in 4:
+		var arm := b*wheels[i]
+		var p := global_position+arm
+		var edge := absf(loc.lateral+arm.dot(across))
+		wheel_surface[i] = smoothstep(Track.half_width-Settings.DRIVE_EDGE,Track.half_width+Settings.DRIVE_EDGE,edge)
+		surface += wheel_surface[i]*.25
+		var ground := World.height_at(p.x,p.z)
+		var afloat := wading and river-Settings.DRIVE_RIVER_DEPTH>ground
+		travel[i] = clampf((river-Settings.DRIVE_RIVER_DEPTH if afloat else ground)-p.y,-Settings.SPRING_DROOP,Settings.SPRING_BUMP)
+		normals[i] = Vector3.UP if afloat else World.normal_at(p.x,p.z)
 	sand = Track.sand_at(s)
-	var off := smoothstep(4.5,7.,absf(loc.lateral))
-	# The same puddles as on the picture slow the car.
 	var wet := Splash.depth_at(global_position.x,global_position.z)
-	var resistance := .24+sand*.28+off*(1.2+3.*sand)/(1.+speed*.055)+wet*.85
-	var drag := float(spec[5])*270./pow(float(spec[8])/3.6,3)
-	apply_central_force(-linear_velocity*(drag*speed+mass*resistance/maxf(1,speed)))
+	var resistance := Settings.DRIVE_ROLL+surface*(Settings.DRIVE_SAND_ROLL+Settings.DRIVE_DEEP*sand)+wet*Settings.DRIVE_WATER
+	var rated := float(spec[8])/3.6
+	var scale_factor := maxf(power_scale,Settings.DRIVE_MIN_SCALE)
+	var coefficient := Settings.DRIVE_DRAG+Settings.DRIVE_EXTRA_DRAG*smoothstep(Settings.DRIVE_DRAG_START,1.,speed/(rated*scale_factor))
+	var drag := float(spec[5])*coefficient/(rated*rated*rated)
+	# Scale power against quadratic drag so damage also changes terminal speed.
+	drag /= scale_factor
+	apply_central_force(-linear_velocity*drag*speed)
 	var support := 0.
 	var skid := 0.
-	var normals := PackedVector3Array()
+	var grip := ground_grip()*float(spec[6])*Settings.DRIVE_MU
+	var scrub := Settings.DRIVE_SCRUB-Settings.DRIVE_WET_SCRUB*Weather.wetness-Settings.DRIVE_ICE_SCRUB*Weather.snow
+	var com := b*center_of_mass
+	var front := (-b.z).rotated(b.y,-road_angle)
+	flare = donut
 	for i in 4:
-		var p := global_transform*wheels[i]
-		var ground := World.height_at(p.x,p.z)
-		# In the river the car floats with the water up to its doors instead of vanishing.
-		var afloat := wading and river-.75>ground
-		travel[i] = clampf((river-.75 if afloat else ground)-p.y,-.25,.32)
-		normals.append(Vector3.UP if afloat else World.normal_at(p.x,p.z))
-	for i in 4:
-		if travel[i]<=-.25: continue
+		wheel_load[i] = 0.
+		wheel_slip[i] = 0.
+		if travel[i]<=-Settings.SPRING_DROOP: continue
 		var arm := b*wheels[i]
-		var vel := linear_velocity+angular_velocity.cross(arm)
+		var vel := linear_velocity+angular_velocity.cross(arm-com)
 		var n := normals[i]
-		var load := mass*clampf(2.4525+travel[i]*42.-vel.dot(n)*4.7+(travel[i]-travel[i^1])*6.,0,19)
-		if load <= 0: continue
+		var compression := -vel.dot(n)
+		var bump := maxf(0.,travel[i]-Settings.SPRING_STOP)
+		var damping := damper+Settings.SPRING_LAND*smoothstep(Settings.SPRING_SOFT,Settings.SPRING_HARD,compression)
+		var press := 9.81*.25+travel[i]*spring+compression*damping+bump*bump*Settings.SPRING_PROGRESSIVE
+		press += (travel[i]-travel[i^1])*Settings.SPRING_BAR
+		var load := mass*clampf(press,0.,Settings.SPRING_LIMIT)*smoothstep(-Settings.SPRING_DROOP,-9.81*.25/spring,travel[i])
+		if load<=0.: continue
+		wheel_load[i] = minf(1.5,load/(mass*9.81*.25))
 		support += load
-		var forward := (-b.z).rotated(b.y,-steer*steer_angle if i<2 else 0.).slide(n).normalized()
+		var rear := i>=2
+		var forward := (-b.z if rear else front).slide(n).normalized()
 		var right := forward.cross(n)
 		var along := vel.dot(forward)
 		var side := vel.dot(right)
-		var locked := hand and i>=2
-		var mu := ground_grip()*float(spec[6])*.0065*(1.-.26*off-.08*sand)
-		var cap := load*mu
-		var angle := atan2(side,maxf(absf(along),4.))
-		var brake := maxf(brake_amount,1 if locked else 0)
-		var demand := force*.25-mass*brake*3.2*clampf(along,-1,1)
-		# Implicit wheel inertia step. Tangential tread speed in m/s.
-		var ref := maxf(absf(along),3.)
-		var k := 9.*load/ref
-		var effective_mass := mass*.012
+		var angle := atan2(side,maxf(absf(along),Settings.DRIVE_SIDE_REF))
+		var locked := lock_amount if rear else 0.
+		var brake := maxf(brake_amount,locked)
+		if not rear: brake *= lerpf(1.,Settings.DRIFT_FRONT,loose)
+		var demand := force*.25*(1.+donut if rear else 1.-donut)
+		demand -= mass*brake*Settings.DRIVE_BRAKE*clampf(along/Settings.DRIVE_ABS,-1,1)
+		# Implicit tread speed in m/s. Lock and powered spin share the same friction circle.
+		var ref := maxf(absf(along),Settings.DRIVE_REF)
+		var k := Settings.DRIVE_LONG*load/ref
+		var effective_mass := mass*Settings.DRIVE_INERTIA
 		var tread := (effective_mass*wheel_speed[i]+dt*(demand+k*along))/(effective_mass+dt*k)
-		wheel_speed[i] = 0. if locked else tread
+		if rear: tread = lerpf(tread,along+Settings.DRIFT_DONUT_TREAD,donut)
+		wheel_speed[i] = tread*(1.-locked)
 		var ratio := (wheel_speed[i]-along)/ref
-		var tyre := Vector2(ratio*9.,-angle*(2. if locked else (10. if i<2 else 12.)))*load
-		skid = maxf(skid,maxf(smoothstep(.15,.45,absf(angle)),smoothstep(.10,.60,absf(ratio)))*smoothstep(1.,5.,speed))
-		# Rounded friction peak, then progressive sliding on loose material.
-		var use := tyre.length()/maxf(cap,1.)
-		var slide := smoothstep(.11,.45,absf(angle))
-		var scrub := .81-.036*Weather.wetness-.085*Weather.snow
-		var budget := lerpf(1.-.12*slide,scrub,brake)
-		if locked: budget = .66
-		if use>.7:
-			tyre *= minf(budget,.7+.3*(1.-exp((.7-use)/.30)))/use
-		apply_force(n*load,arm)
-		apply_force(forward*tyre.x+right*tyre.y,arm+b.y*.18)
+		var stiffness := lerpf(Settings.DRIVE_REAR,Settings.DRIFT_LOCK_STIFF,locked) if rear else Settings.DRIVE_FRONT
+		var tyre := Vector2(ratio*Settings.DRIVE_LONG,-angle*stiffness)
+		var mu := grip*(1.-Settings.DRIVE_SAND_LOSS*wheel_surface[i])*(1.+Settings.DRIVE_LOAD*(1.-wheel_load[i]))
+		var budget := lerpf(1.,scrub,brake)
+		budget = lerpf(budget,Settings.DRIFT_LOCKED,locked)
+		budget *= lerpf(1.,scrub,smoothstep(Settings.DRIFT_SCRUB_START,Settings.DRIFT_SCRUB_FULL,absf(angle))*(1.-brake))
+		if rear:
+			budget *= lerpf(1.,Settings.DRIFT_REAR,loose)
+			budget *= lerpf(1.,Settings.DRIFT_DONUT_GRIP,donut)
+		var cap := mu*budget
+		var use := tyre.length()
+		var knee := Settings.DRIVE_KNEE*cap
+		if use>knee:
+			var width := cap-knee
+			tyre *= (knee+width*(1.-exp((knee-use)/maxf(width,.00001))))/use
+		var spinning := smoothstep(Settings.DRIFT_SPIN_START,Settings.DRIFT_SPIN_FULL,absf(ratio))
+		if ratio>0.: flare = maxf(flare,spinning)
+		var sliding := smoothstep(Settings.DRIFT_SKID_START,Settings.DRIFT_SKID_FULL,absf(angle))
+		wheel_slip[i] = maxf(sliding,spinning*smoothstep(Settings.DRIFT_SKID_LOW,Settings.DRIFT_SKID_HIGH,speed))
+		skid = maxf(skid,wheel_slip[i])
+		apply_force((n+forward*tyre.x+right*tyre.y)*load,arm)
+	if support>0.:
+		apply_central_force(-linear_velocity*mass*resistance/maxf(Settings.DRIVE_ROLL_REF,speed)*minf(1.,support/(mass*9.81)))
 	# The wheels carry the car. When it rolls, its body corners meet the ground instead of passing through.
 	for i in 8:
 		var arm := b*Vector3((half.x-.12)*(1 if i&1 else -1),1.02 if i&2 else -.12,(half.y-.25)*(1 if i&4 else -1))
@@ -255,25 +402,26 @@ func _physics_process(dt: float) -> void:
 		var depth := World.height_at(p.x,p.z)-p.y
 		if depth<=0.: continue
 		var n := World.normal_at(p.x,p.z)
-		var vel := linear_velocity+angular_velocity.cross(arm)
-		var press := mass*clampf(depth*55.-vel.dot(n)*5.,0,34)
+		var vel := linear_velocity+angular_velocity.cross(arm-com)
+		var press := mass*clampf(depth*Settings.SPRING_CORNER-vel.dot(n)*Settings.SPRING_CORNER_DAMP,0,Settings.SPRING_CORNER_CAP)
 		var rub := vel.slide(n)
-		apply_force(n*press-rub.normalized()*minf(press*.6,mass*2.2*rub.length()),arm)
-	slip = lerpf(slip,minf(1,skid),dt*8)
+		apply_force(n*press-rub.normalized()*minf(press*Settings.SPRING_RUB,mass*Settings.SPRING_RUB_RATE*rub.length()),arm)
+	slip = lerpf(slip,minf(1,skid),dt*Settings.DRIFT_SKID_RATE)
 	on_ground = support>0.
-	roughness = lerpf(roughness,absf(travel[0]-travel[2])+absf(travel[1]-travel[3]),.25)
+	roughness = lerpf(roughness,absf(travel[0]-travel[2])+absf(travel[1]-travel[3]),Settings.SPRING_ROUGH)
 	var was_held := hold
 	hold = false
 	# Integrate lost support as vertical impulse, including near-weightless crests.
-	if support<mass*3.7:
+	if support<mass*Settings.SPRING_LIGHT:
 		air += dt*(1.-support/(mass*9.81))
-	elif support>mass*7.:
-		if air>=.13: landed.emit(air*9.81)
+	elif support>mass*Settings.SPRING_HEAVY:
+		if air>=Settings.SPRING_AIR: landed.emit(air*9.81)
 		air = 0
-	if on_ground:
-		apply_torque(-b.y*angular_velocity.dot(b.y)*mass*(.5 if hand else 2.1))
-		if speed<.35 and (hand or throttle<.02 or brake_amount>.5):
-			if not was_held: rest_pose = global_transform
-			hold = true
-	spin = fmod(spin-v*dt/.385,TAU)
-	model.animate(steer*steer_angle,spin,travel)
+	_balance(b,v,lateral,beta,support)
+	if on_ground and speed<Settings.DRIVE_STOP and (hand or throttle<Settings.DRIVE_IDLE_PEDAL or brake_amount>Settings.DRIVE_PARK_BRAKE):
+		if not was_held: rest_pose = global_transform
+		hold = true
+	spin = fmod(spin-v*dt/Settings.SPRING_RADIUS,TAU)
+	for i in 4:
+		wheel_spin[i] = fmod(wheel_spin[i]-wheel_speed[i]*dt/Settings.SPRING_RADIUS,TAU)
+	model.animate(road_angle,spin,travel,wheel_spin)

@@ -1,0 +1,23 @@
+| Chosen | Other options | Why |
+|---|---|---|
+| Round combined tyre force exponentially above 70% of available grip and ease grip down as load rises | Hard clamp, separate longitudinal and lateral peaks | Braking progressively uses up the same grip needed for steering. |
+| Project each contact from the car’s continuous track offset and blend across 2.5 m centred on the shoulder | Read the closest mask pixel, switch all wheels together | The 2 m grid would change friction in steps. One axle can straddle the edge. |
+| Keep launch torque and increase drag near rated speed, with extra rolling resistance on sand | Increase air drag throughout the run | Preserve the run up to jumps and get a similar sand speed penalty across the four cars. |
+| Scale engine force and the onset of extra drag with power, and increase drag as power falls | Clip velocity at a speed limit | Damage can slow a car gradually while hills still affect its speed. |
+| Use pedal ramps and speed-dependent lock and steering rate | Instant keyboard steering | Short taps at speed leave room for corrections. |
+| Soften the loaded front brakes, reduce rear grip and assist yaw towards about 31° on a deliberate brake turn | Lock the rear axle under all braking, set the orientation directly | Preserve straight stops and make the slide respond to opposite lock or throttle. |
+| Fade in rear drive, a limited force slowing the front axle and a yaw target at full low-speed lock | Rely on engine torque alone | Make a repeatable tight turn possible even on snow. The assist fades with lost support. |
+| Keep handbrake lock separate and ramp it in and out | Instant rear lock | Preserve the powered handbrake flick without a sudden grip change. |
+| Disable deliberate slide triggers for the lap pilot and give a non-null command priority while controls are enabled | Let the pilot use every player assist | Keep automated braking on line and let a computer driver request a slide independently. |
+| Read jump distances or records with an s field, with 30 m/s general, 20 m/s compact and 15.5 m/s late crest limits | Use one approach speed for all chassis | The short car and the bend around 4180 m have less landing margin. |
+| Lower the centre of mass and use physical pitch and roll, progressive stops and separate roll damping | Move only the shell, clamp body angles | Keep the cabin, driver, cameras, collision body and replay aligned and allow crash rolls. |
+| Give the pickup the softest springs and the wagon the firmest, with modest extra compression damping | Equal rates, high landing damping | The first drop estimate used only about 7 cm of travel. Softer damping leaves a visible squat. |
+| Aim at the terrain normal 0.32 s ahead and damp angular velocity in flight | Align to world up, hold the take-off angle | Prepare for a sloped landing without continuous spin. |
+| Animate individual tread speeds on the live car and retain one spin angle in recordings | Extend the ghost packet | Show rear spin and lock while keeping old recordings readable. |
+| Bias the lagged chase direction towards sideways travel, with a 0.34 s vertical landing pulse at 11% amplitude inside | Roll the horizon, add random vibration | Keep the slide visible and dashboard movement small. |
+| Use coupled speed for shift decisions and let audible revs flare independently | Shift on flared rpm | Avoid repeated upshifts while spinning the wheels or jumping. |
+| Pitch gravel higher and quieter on pavement, use a brighter skid there and a low overrun layer | One gravel mix on both surfaces | Separate the surfaces and power states using the existing samples. |
+| Limit the main car bus at −2 dB and rank rivals once per frame, using the 3600 rpm loop within 43 m | Four loops on every car, fixed player index | Leave mix headroom and keep the camera target or standalone replay prominent. |
+| Temporarily replace the in-memory height and track arrays for level and 20° tests, then restore them | Pick an uneven section of the live course | Compare speed and grip at equal grades while retaining the real course for the lap suite. |
+| Two consecutive turns from rest and 30 km/h in opposite directions, 54 s terminal speed runs and seeded keyboard sequences | Single turn, short speed sample, unseeded inputs | Detect changing spin rates, allow slow cars to converge and reproduce failures. |
+| Estimate the horizontal tyre forces with quasi-static weight transfer and check vertical drops separately in Python | Duplicate the whole engine | Keep local tuning cheap. Only the headless suite exercises Jolt and the actual suspension together. |

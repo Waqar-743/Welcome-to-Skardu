@@ -174,10 +174,10 @@ func set_grime(value: float) -> void:
 	glass.set_shader_parameter("grime",grime)
 	tyre_finish.set_shader_parameter("grime",grime)
 
-func animate(angle: float,spin: float,travel: PackedFloat32Array) -> void:
+func animate(angle: float,spin: float,travel: PackedFloat32Array,turns := PackedFloat32Array()) -> void:
 	for i in 4:
 		var p := Vector3(width if i%2 else -width,-.25+travel[i],-axle if i<2 else axle)
-		var b := Basis(Vector3.UP,-angle if i<2 else 0.)*Basis(Vector3.RIGHT,spin)
+		var b := Basis(Vector3.UP,-angle if i<2 else 0.)*Basis(Vector3.RIGHT,spin if turns.is_empty() else turns[i])
 		if i%2==0: b = b*Basis(Vector3.UP,PI)
 		# Keep the larger tyres on the contact plane as the suspension moves.
 		if axle>1.4:
@@ -192,7 +192,7 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array) -> void:
 		var car = get_parent()
 		# The simulation wraps wheel spin each turn. A restart reuses this
 		# model, while checkpoint recovery should preserve the accumulated dirt.
-		var metres := absf(wrapf(spin-previous_spin,-PI,PI))*.385
+		var metres := absf(wrapf(spin-previous_spin,-PI,PI))*Settings.SPRING_RADIUS
 		previous_spin = spin
 		if car is RigidBody3D and not car.controls_enabled and car.s<5. and car.linear_velocity.length_squared()<1.:
 			set_grime(0.)
