@@ -4,11 +4,24 @@ const BONNET := Vector3(0,.99,-.82)
 ## Between the seats and behind the driver, looking past the the hair and shoulder at the road.
 const ONBOARD := Transform3D(Basis(Vector3(.9945,0,.1045),Vector3(.0163,.9877,-.1556),Vector3(-.1032,.1564,.9823)),Vector3(-.05,1.03,.80))
 const ONBOARD_FOV := 62.
-var target: Node3D
+var target: Node3D:
+	set(value):
+		if is_instance_valid(target) and target.has_signal("landed") and target.is_connected("landed",shake):
+			target.disconnect("landed",shake)
+		target = value
+		if is_instance_valid(value) and value.has_signal("landed"):
+			value.connect("landed",shake)
+		heading = Vector3.ZERO
+		impact = 0.
 var mode := 0
 var heading := Vector3.ZERO
 var time := 0.
-var shake_enabled := true
+var impact := 0.
+var age := 0.
+var shake_enabled := true:
+	set(value):
+		shake_enabled = value
+		if not value: impact = 0.
 var orbit_frame := -1
 
 func _ready() -> void:
@@ -19,6 +32,11 @@ func _ready() -> void:
 	process_priority = 50
 	near = .035
 	far = 40000
+
+func shake(strength: float) -> void:
+	if not shake_enabled or strength<=0.: return
+	impact = maxf(impact*(1.-age/Settings.CAM_DRIVE_DURATION),minf(1.,strength*Settings.CAM_DRIVE_IMPACT))
+	age = 0.
 
 func next_mode() -> void:
 	mode = (mode+1)%5
@@ -36,33 +54,43 @@ func _process(dt: float) -> void:
 	if not is_instance_valid(target) or not current or Engine.get_process_frames()==orbit_frame: return
 	if Input.is_action_just_pressed("camera_next"): next_mode()
 	var t := target.get_global_transform_interpolated()
-	var v := (target as RigidBody3D).linear_velocity.length() if target is RigidBody3D else 0.
+	var velocity := (target as RigidBody3D).linear_velocity if target is RigidBody3D else Vector3.ZERO
+	var v := velocity.length()
+	time += dt
+	age = minf(age+dt,Settings.CAM_DRIVE_DURATION)
+	var envelope := 1.-age/Settings.CAM_DRIVE_DURATION
+	var kick := impact*envelope*envelope*Settings.CAM_DRIVE_SHAKE*sin(age*Settings.CAM_DRIVE_FREQ)
 	var back := Input.is_action_pressed("look_back")
-	if "model" in target and is_instance_valid(target.model.driver):
+	if "model" in target and is_instance_valid(target.model) and is_instance_valid(target.model.driver):
 		var inside := mode==2 and not back
 		target.model.driver.visible = not inside
 		var dashboard: Mesh = target.model.interior if inside or (mode==4 and not back) else target.model.exterior
 		if target.model.cabin.mesh!=dashboard: target.model.cabin.mesh=dashboard
-	fov = (75 if mode==2 else 62)+minf(10,v*.32)
+	fov = (75 if mode==2 else 62)+minf(Settings.CAM_DRIVE_WIDE,v*Settings.CAM_DRIVE_SPEED)
 	if mode==4 and not back:
-		fov = ONBOARD_FOV+minf(6,v*.2)
-		global_transform = t*ONBOARD
+		fov = ONBOARD_FOV+minf(Settings.CAM_DRIVE_ONBOARD,v*Settings.CAM_DRIVE_ONBOARD_SPEED)
+		global_transform = (t*ONBOARD).translated_local(Vector3.UP*kick*Settings.CAM_DRIVE_CABIN)
 		return
 	if mode>=2 and not back:
-		global_transform = t.translated_local(Vector3(.39,.844,.355) if mode==2 else BONNET)
+		var seat := Vector3(.39,.844,.355) if mode==2 else BONNET
+		global_transform = t.translated_local(seat+Vector3.UP*kick*Settings.CAM_DRIVE_CABIN)
 		rotate_object_local(Vector3.RIGHT,-.22 if mode==2 else -.105)
 		return
 	var dir := t.basis.z
 	dir.y = 0
+	if dir.is_zero_approx(): dir = Vector3.BACK if heading.is_zero_approx() else heading
 	dir = dir.normalized()
-	heading = dir if heading.is_zero_approx() else heading.lerp(dir,1-exp(-dt*8)).normalized()
+	# Blend only the lateral component so reversing never flips the camera.
+	var right := Vector3(dir.z,0.,-dir.x)
+	var weight := Settings.CAM_DRIVE_SLIDE*smoothstep(Settings.CAM_DRIVE_SLOW,Settings.CAM_DRIVE_FAST,v)
+	if not back: dir = (dir-right*velocity.normalized().dot(right)*weight).normalized()
+	heading = dir if heading.is_zero_approx() else heading.lerp(dir,1-exp(-dt*Settings.CAM_DRIVE_LAG)).normalized()
 	var d := heading*(-1 if back else 1)
 	var p := t.origin
-	time += dt
 	var y := 2.15 if mode==0 else 3.8
-	var shake := 0.
-	if shake_enabled and "roughness" in target: shake = sin(time*53)*minf(.04,target.roughness*.14)
-	var wanted := p+d*(6.4 if mode==0 else 9.5)+Vector3.UP*(y+shake)
+	var bump := 0.
+	if shake_enabled and "roughness" in target: bump = sin(time*Settings.CAM_DRIVE_RIPPLE)*minf(Settings.CAM_DRIVE_CAP,target.roughness*Settings.CAM_DRIVE_ROAD)
+	var wanted := p+d*(6.4 if mode==0 else 9.5)+Vector3.UP*(y+bump+kick)
 	for f: float in [.4,.7,1.]:
 		var point := p.lerp(wanted,f)
 		wanted.y += maxf(0,World.height_at(point.x,point.z)+.48-point.y)/f
