@@ -399,7 +399,7 @@ func _draw():
 		elif page=="pause":
 			label(75,216,"STAGE PAUSED",32)
 			for i in 4: item(i,["Resume","Restart","Settings","Main menu"][i],"",["resume","retry","settings","home"][i])
-			label(76,548,"R   Recover  +%d s      Backspace   Restart"%Settings.RECOVER_PENALTY,17)
+			label(76,548,("R   Recover  +%d s      "%Settings.RECOVER_PENALTY if r.back=="drive" else "")+"Backspace   Restart",17)
 		elif page=="wreck": wreck()
 		elif page=="loading": label(76,348,"PREPARING STAGE",28)
 		elif page=="result": result()

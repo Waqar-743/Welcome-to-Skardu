@@ -308,6 +308,7 @@ func start():
 
 func retry():
 	switch("count")
+	read_best()
 	run=Replay.new()
 	penalty=0
 	lap=1
@@ -414,6 +415,7 @@ func next_gate():
 func _drive(dt: float):
 	if damage.broken:
 		route.eligible=false
+		route.clean=false
 		car.controls_enabled=false
 		slow_left=Settings.CRASH_DURATION
 		switch("slow")
