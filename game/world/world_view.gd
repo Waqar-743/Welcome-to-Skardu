@@ -28,6 +28,7 @@ var _ground: Dictionary = {}
 var _meshes: Array = []
 var _trunk := CylinderShape3D.new()
 var _stones := {}
+var _boulders := {}
 var _trees: Array[MultiMeshInstance3D] = []        ## detailed trees around the player; the tiles hold flat far copies
 var _trees_at := Vector2.INF
 var _contact := preload("res://world/contact.gd").new()
@@ -36,6 +37,8 @@ var _contact := preload("res://world/contact.gd").new()
 func _ready() -> void:
 	var detail: Texture2D = load("res://world_data/detail.png")
 	_terrain_mat = _mat("terrain", {
+		asphalt_lightness = Settings.ASPHALT_LIGHTNESS, sand_drifts = Settings.SAND_DRIFTS,
+		ripple_strength = Settings.RIPPLE_STRENGTH, tyre_strength = Settings.TYRE_STRENGTH, paint_strength = Settings.PAINT_STRENGTH,
 		gravel = load("res://world_data/gravel.png"),
 		drift = load("res://world_data/drift.png"), height_tex = World.height_texture(), color_tex = load("res://world_data/ground_color.webp"),
 		data_tex = load("res://world_data/terrain_data.png"), splat_tex = load("res://world_data/splat.png"),
@@ -384,7 +387,7 @@ func _reseat(a: PackedFloat32Array, kind: int) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	for i in range(0, a.size(), 16):
 		if World.FINE.has_point(Vector2(a[i + 3], a[i + 11])):
-			if absf(Track.lateral_at(a[i + 3], a[i + 11])) < (22.0 if kind < 3 else 9.0):
+			if kind >= 3 or absf(Track.lateral_at(a[i + 3], a[i + 11])) < 22.0:
 				continue
 			a[i + 7] = World.height_at(a[i + 3], a[i + 11]) - 0.05
 		out.append_array(a.slice(i, i + 16))
@@ -510,6 +513,40 @@ const SAPLINGS := [Vector3(1421, -13, 3.9), Vector3(1456, 23, 2.7),
 	Vector3(3624, 14, 4.4), Vector3(3636, -21, 3.1), Vector3(3680, 16, 2.6)]
 
 
+# One existing rock mesh per 256 m tile. Reuse this batch for the loose
+# pebbles as well. Only the larger stones have a collision sphere.
+func _scatter_stones(rng: RandomNumberGenerator) -> void:
+	var tiles := World.rock_tiles()
+	for key: Vector2i in tiles:
+		var group: PackedVector3Array = tiles[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _meshes[rng.randi_range(3,4)][0]
+		mm.instance_count = group.size()
+		var body := _body(2)
+		add_child(body)
+		for i in group.size():
+			var stone := group[i]
+			var r := stone.y
+			var p := World.ground(stone.x,stone.z)
+			var b := Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3(1.08,rng.randf_range(.92,1.23),1.)*r)
+			mm.set_instance_transform(i,Transform3D(b,p-Vector3.UP*.06*r))
+			_contact.add_plant(p,r)
+			if r < .5:
+				continue
+			var slot := roundi(r*10.)
+			if not _boulders.has(slot):
+				var sphere := SphereShape3D.new()
+				sphere.radius = r
+				_boulders[slot] = sphere
+			PhysicsServer3D.body_add_shape(body.get_rid(),_boulders[slot].get_rid(),Transform3D(Basis(),p-Vector3.UP*.10*r))
+		var batch := MultiMeshInstance3D.new()
+		batch.multimesh = mm
+		batch.visibility_range_end = PEBBLES+88.
+		batch.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(batch)
+
+
 func _scatter() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9507
@@ -519,61 +556,47 @@ func _scatter() -> void:
 	sprigs.set_shader_parameter("atlas", preload("res://props/nature/scrub.png"))
 	shrub.material = sprigs
 	for start in range(0,5000,100):
-		for kind in 2:
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_custom_data = kind == 0
-			var stone := 0 if kind == 0 else 3 + rng.randi_range(0,1)
-			mm.mesh = shrub if kind == 0 else _meshes[stone][0]
-			var body := _body(2) if kind == 1 else null
-			if body:
-				add_child(body)
-			var instances: Array[Transform3D] = []
-			var cards: Array[Color] = []
-			if kind == 0:
-				for tree: Vector3 in SAPLINGS:
-					if tree.x < start or tree.x >= start+100:
-						continue
-					var base := Track.pose_at(tree.x, tree.y).origin
-					instances.append(Transform3D(Basis.from_scale(Vector3(tree.z*.82,tree.z,tree.z*.82)),base))
-					cards.append(Color(3., rng.randf(), 0.))
-					_contact.add_plant(base, 1.05)
-			for group in (54 if kind == 0 else 14):
-				var s := start + rng.randf()*100.
-				if rng.randf() < .69 * Track.sand_at(s):
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = shrub
+		var instances: Array[Transform3D] = []
+		var cards: Array[Color] = []
+		for tree: Vector3 in SAPLINGS:
+			if tree.x < start or tree.x >= start+100:
+				continue
+			var base := Track.pose_at(tree.x, tree.y).origin
+			instances.append(Transform3D(Basis.from_scale(Vector3(tree.z*.82,tree.z,tree.z*.82)),base))
+			cards.append(Color(3., rng.randf(), 0.))
+			_contact.add_plant(base, 1.05)
+		for group in 54:
+			var s := start + rng.randf()*100.
+			if rng.randf() < .69 * Track.sand_at(s):
+				continue
+			var side := -1. if rng.randf()<.5 else 1.
+			var t := Track.pose_at(s, (9. + 55.*pow(rng.randf(),1.55)) * side)
+			for j in rng.randi_range(2,6):
+				var p := t.origin + Vector3(rng.randfn()*2.5,0,rng.randfn()*2.5)
+				if absf(Track.lateral_at(p.x,p.z)) < 8. or World.is_water(p.x,p.z):
 					continue
-				var side := -1. if rng.randf()<.5 else 1.
-				var t := Track.pose_at(s, (9. + 55.*pow(rng.randf(),1.55)) * side)
-				for j in rng.randi_range(2,6):
-					var p := t.origin + Vector3(rng.randfn()*2.5,0,rng.randfn()*2.5)
-					if absf(Track.lateral_at(p.x,p.z)) < (8. if kind == 0 else 11.) or World.is_water(p.x,p.z):
-						continue
-					p.y = World.height_at(p.x,p.z)
-					if kind == 0:
-						var tile := mini(2,rng.randi_range(0,4))
-						var h := rng.randf_range(.21,.64) if tile == 2 else rng.randf_range(.38,1.13)
-						var w := h*rng.randf_range(.92,1.8)
-						instances.append(Transform3D(Basis.from_scale(Vector3(w,h,w)),p-Vector3.UP*.026))
-						cards.append(Color(float(tile),rng.randf(),0.))
-						_contact.add_plant(p,w*.57)
-					else:
-						var scale_factor := rng.randf_range(.07,.49)
-						var b := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_factor)
-						instances.append(Transform3D(b,p-Vector3.UP*.06*scale_factor))
-						_contact.add_plant(p,scale_factor*.9)
-			mm.instance_count = instances.size()
-			for i in instances.size():
-				mm.set_instance_transform(i,instances[i])
-				if body:
-					_add_stone(body.get_rid(), stone, instances[i])
-				if kind == 0:
-					mm.set_instance_custom_data(i,cards[i])
-			var batch := MultiMeshInstance3D.new()
-			batch.multimesh = mm
-			batch.extra_cull_margin = 3.
-			batch.visibility_range_end = 169. if kind == 0 else 108.
-			batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(batch)
+				p.y = World.height_at(p.x,p.z)
+				var tile := mini(2,rng.randi_range(0,4))
+				var h := rng.randf_range(.21,.64) if tile == 2 else rng.randf_range(.38,1.13)
+				var w := h*rng.randf_range(.92,1.8)
+				instances.append(Transform3D(Basis.from_scale(Vector3(w,h,w)),p-Vector3.UP*.026))
+				cards.append(Color(float(tile),rng.randf(),0.))
+				_contact.add_plant(p,w*.57)
+		mm.instance_count = instances.size()
+		for i in instances.size():
+			mm.set_instance_transform(i,instances[i])
+			mm.set_instance_custom_data(i,cards[i])
+		var batch := MultiMeshInstance3D.new()
+		batch.multimesh = mm
+		batch.extra_cull_margin = 3.
+		batch.visibility_range_end = 169.
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(batch)
+	_scatter_stones(rng)
 
 
 # --- ground collision ------------------------------------------------------

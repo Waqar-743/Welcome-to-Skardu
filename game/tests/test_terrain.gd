@@ -45,6 +45,29 @@ func _run() -> void:
 			var hit: Dictionary = track.locate(track.pose_at(i,offset).origin)
 			check(absf(wrapf(hit.s-i,-2500,2500))<.5 and absf(hit.lateral-offset)<.2,"Pose round trip at %d" % i)
 	check(grade < .28, "Maximum grade %f" % grade)
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world_data/rally.json"))
+	var jumps: Array = data.get("jumps",[])
+	check(jumps.size() >= 5 and jumps.size() <= 7, "Expected 5 to 7 baked jumps")
+	var last_jump := 120.
+	for crest: float in jumps:
+		check(crest >= last_jump and crest < track.length,"Jump order or start clearance")
+		for offset in range(-16,61):
+			check(absf(track.curvature_at(crest+offset)) < .01,"Jump near tight bend at %d" % crest)
+		var top: Vector3 = track.pose_at(crest).origin
+		var before: Vector3 = track.pose_at(crest-4.).origin
+		var after: Vector3 = track.pose_at(crest+4.).origin
+		check((2.*top.y-before.y-after.y)/16. > 9.81/625.,"Weak jump at %d" % crest)
+		last_jump = crest+60.
+	var centre: Vector2 = w.FINE.get_center()
+	var rocks: PackedVector3Array = w.rocks_near(centre.x,centre.y,2200.)
+	check(not rocks.is_empty(),"Missing solid rocks")
+	for stone: Vector3 in rocks:
+		var clearance: float = absf(track.lateral_at(stone.x,stone.z))-stone.y-track.half_width
+		check(clearance >= 3.5,"Rock inside road clearance at %s" % stone)
+		check(not Rect2(4048,-2754,230,151).has_point(Vector2(stone.x,stone.z)),"Paddock rock")
+		var local: PackedVector3Array = w.rocks_near(stone.x,stone.z,.1)
+		check(local.has(stone),"Missing rock in local query")
+	print("terrain jumps=",jumps," rocks=",rocks.size())
 	var probe := ColorRect.new()
 	probe.size = Vector2(32,32)
 	var material := ShaderMaterial.new()

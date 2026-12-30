@@ -20,7 +20,7 @@ var surface: PackedByteArray
 var fine: PackedFloat32Array
 var info: Dictionary
 var landmarks: Dictionary = {}
-const DAY = 15.75             ## low afternoon sun: dunes only show their shape in raking light
+const DAY := Settings.DAY             ## low afternoon sun: dunes only show their shape in raking light
 var time_of_day := DAY          ## hours 0..24, advanced by the sky
 var day_length_minutes := 0.0  ## real minutes per game day; 0 freezes time
 var quality := 1                ## 0 low, 1 medium, 2 high
@@ -146,3 +146,75 @@ func set_focus(node: Node3D) -> void:
 func apply_quality(level: int) -> void:
 	quality = clampi(level, 0, 2)
 	quality_changed.emit(quality)
+
+
+# The same discs drive the tile meshes, collision spheres and spatial queries.
+# Build once on first use, after Track has loaded the packed distance field.
+const ROCK_CELL := 64
+var _rock_cells := {}
+var _rock_tiles := {}
+
+
+func _place_group(rng: RandomNumberGenerator, x: float, z: float, roadside: bool) -> void:
+	var h := height_at(x,z)
+	var hollow := (height_at(x-16,z)+height_at(x+16,z)+height_at(x,z-16)+height_at(x,z+16))*.25-h
+	if rng.randf() > clampf(.54+hollow*.28, .13, .95):
+		return
+	var radius := rng.randi_range(7, 12 if roadside else 16)*.1
+	for j in rng.randi_range(3,6):
+		var px := x if j == 0 else x+rng.randfn()*2.6
+		var pz := z if j == 0 else z+rng.randfn()*2.6
+		var at := Vector2(px,pz)
+		if not FINE.has_point(at) or is_water(px,pz):
+			continue
+		if Rect2(4048,-2754,230,151).has_point(at):
+			continue
+		var r := radius if j == 0 else (rng.randi_range(5,8)*.1 if j == 1 else rng.randf_range(.08,.29))
+		# The CPU mask rounds to a 2 m vertex. Allow its full diagonal error.
+		if absf(Track.lateral_at(px,pz)) < Track.half_width+3.5+r+1.5:
+			continue
+		var stone := Vector3(px,r,pz)
+		var tile := Vector2i((at/256.).floor())
+		if not _rock_tiles.has(tile):
+			_rock_tiles[tile] = PackedVector3Array()
+		_rock_tiles[tile].append(stone)
+		if r < .5:
+			continue
+		var key := Vector2i((at/ROCK_CELL).floor())
+		if not _rock_cells.has(key):
+			_rock_cells[key] = PackedVector3Array()
+		_rock_cells[key].append(stone)
+
+
+func rock_tiles() -> Dictionary:
+	if _rock_tiles.is_empty():
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 45186
+		for z in 12:
+			for x in 12:
+				for j in Settings.ROCK_GROUPS:
+					_place_group(rng, FINE.position.x+(x+rng.randf())*256., FINE.position.y+(z+rng.randf())*256., false)
+		var spacing := maxi(1,Settings.ROADSIDE_SPACING)
+		for s in range(0,int(Track.length),spacing):
+			var side := 1. if rng.randf()<.5 else -1.
+			var p := Track.pose_at(s+rng.randf()*spacing,side*rng.randf_range(11.,38.)).origin
+			_place_group(rng,p.x,p.z,true)
+	return _rock_tiles
+
+
+## Solid rocks with centres in the search circle, packed as (x, radius, z).
+func rocks_near(x: float, z: float, radius: float) -> PackedVector3Array:
+	if _rock_tiles.is_empty():
+		rock_tiles()
+	var found := PackedVector3Array()
+	for j in range(floori((z-radius)/ROCK_CELL),floori((z+radius)/ROCK_CELL)+1):
+		for i in range(floori((x-radius)/ROCK_CELL),floori((x+radius)/ROCK_CELL)+1):
+			var key := Vector2i(i,j)
+			if not _rock_cells.has(key):
+				continue
+			for p: Vector3 in _rock_cells[key]:
+				var dx := x-p.x
+				var dz := z-p.z
+				if dx*dx+dz*dz <= radius*radius:
+					found.append(p)
+	return found
