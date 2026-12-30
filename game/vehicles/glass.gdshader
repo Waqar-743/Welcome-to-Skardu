@@ -4,7 +4,28 @@ render_mode cull_disabled, blend_mix, depth_draw_never;
 uniform sampler2D grain : source_color;
 global uniform float wetness;
 varying vec3 local;
-void vertex(){local=VERTEX;}
+uniform float phase;
+uniform float banner = 9.;      // top edge of the windscreen, which carries the event name
+uniform vec3 ink;
+float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+// Beads sit in a jittered grid and appear one after another once the blade has passed. xy bend, z cover.
+vec3 beads(vec2 at,float age){
+	vec2 cell=floor(at);
+	float h=hash(cell);
+	float k=hash(cell+17.3);
+	float grown=smoothstep(k*2.6,k*2.6+.10,age);
+	float r=(.13+.29*h*h)*grown;
+	vec2 d=(fract(at)-.5-(vec2(h,k)-.5)*(.9-2.*r))/max(r,.001);
+	float cover=(1.-smoothstep(.72,1.,length(d)))*step(.001,r)*step(.35,hash(cell+5.1));
+	return vec3(d,cover);
+}
+varying float outside;
+varying float front;
+void vertex(){
+	local=VERTEX;
+	front=step(.5,abs(NORMAL.z));
+	outside=step((inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).z,-.75);
+}
 void fragment(){
 	if(!FRONT_FACING) NORMAL=-NORMAL;
 	vec2 p=local.xy-vec2(local.x<.06?-.563:.132,1.242);
@@ -19,5 +40,29 @@ void fragment(){
 	ALBEDO=mix(vec3(.06,.083,.1),vec3(.55,.44,.33),dirt);
 	ROUGHNESS=.18+.35*dirt;
 	EMISSION=(.34+.32*grazing)*panorama(r,.15)+dirt*.134;
+	float alpha_drop=0.;
+	if(wetness>.01 && inside>.4 && local.z<-.2 && front>.5){
+		float th=atan(p.y,p.x)-.12;
+		float swept=smoothstep(.09,.115,arc)*(1.-smoothstep(.495,.52,arc))*step(0.,th)*step(th,1.62);
+		float at=acos(clamp(1.-th/.81,-1.,1.));
+		float since=min(mod(phase-at,TAU),mod(phase+at,TAU))/5.7;
+		float age=mix(9.,since,swept);
+		vec3 a=beads(local.xy*46.+vec2(0.,phase*0.),age);
+		vec3 b=beads(local.xy*103.+7.,age*1.5);
+		vec3 bead=a.z>b.z?a:b;
+		vec3 through=mat3(INV_VIEW_MATRIX)*normalize(-VIEW-vec3(bead.xy*1.15,0.));
+		float rim=smoothstep(.45,1.,length(bead.xy));
+		vec3 wet=panorama(through,.12)*(1.05-.62*rim)+vec3(.35)*(1.-smoothstep(.0,.3,length(bead.xy-vec2(-.3,.38))));
+		EMISSION=mix(EMISSION,wet,bead.z);
+		alpha_drop=bead.z*.82*wetness;
+	}
 	ALPHA=mix(.51+.18*grazing,.063,inside)+dirt*(.21+wetness*.21);
+	ALPHA=max(ALPHA,alpha_drop);
+	if(front>.5 && local.z<-.2 && local.y>banner-.135 && abs(local.x)<.70){
+		vec2 q=vec2(.5-local.x/.98,(banner-.012-local.y)/.123);
+		float text=q.x>0. && q.x<1. && q.y>0. && q.y<1. ? smoothstep(.25,.7,texture(grain,vec2(.5,.5)+q*vec2(.5,.0625)).r) : 0.;
+		ALBEDO=mix(ALBEDO,mix(ink,vec3(.86,.83,.74),text),outside);
+		EMISSION=mix(EMISSION*.4,ALBEDO*.12,outside);
+		ALPHA=mix(max(ALPHA,.45),.97,outside);
+	}
 }

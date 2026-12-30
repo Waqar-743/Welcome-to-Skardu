@@ -74,7 +74,7 @@ func _process(dt):
 		"rain":Weather.wetness,"snow":Weather.snow*.76,"wind":minf(1,.18+speed*.028)}
 	gain[["crowd","cheer2","cheer3"][variant]]=near*minf(1,speed*.065)
 	for key in beds:
-		var target=gain[key] if key=="theme" or r.screen in ["drive","sweep","count","result"] else 0.0
+		var target=gain[key] if key=="theme" or r.screen in ["drive","sweep","count","result","replay"] else 0.0
 		var p=beds[key]
 		var gain_now=lerpf(db_to_linear(p.volume_db),target,minf(dt*5,1))
 		p.volume_db=linear_to_db(maxf(.0001,gain_now))

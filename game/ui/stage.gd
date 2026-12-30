@@ -4,12 +4,13 @@ const PAPER=Color("fff2d9")
 const SUN=Color("ff9b49")
 const MUTED=Color("aac2c4")
 # First row, vertical pitch and row count. Drawing and pointer input share these.
-const LAYOUT={"menu":[310,55,4],"settings":[165,53,9],"pause":[260,54,4],"result":[537,52,2]}
+const LAYOUT={"menu":[310,55,4],"settings":[165,53,9],"pause":[260,54,4],"result":[504,49,3]}
 var r
 var font
 var urdu
 var textures={}
 var route=PackedVector2Array()
+var shade=GradientTexture2D.new()
 var bounds: Rect2
 var factor: float
 
@@ -18,6 +19,15 @@ func _ready():
 		set_process(false)
 		hide()
 		return
+	# Dark corners, like a lens. Drawn once over the picture and under the instruments.
+	shade.fill=GradientTexture2D.FILL_RADIAL
+	shade.fill_from=Vector2(.5,.5)
+	shade.fill_to=Vector2(1.04,1.04)
+	shade.width=128
+	shade.height=128
+	shade.gradient=Gradient.new()
+	shade.gradient.offsets=PackedFloat32Array([.52,.78,1.])
+	shade.gradient.colors=PackedColorArray([Color(0,0,0,0),Color(0,0,0,.10),Color(0,0,0,.36)])
 	font=load("res://fonts/Plex.ttf")
 	urdu=load("res://fonts/Naskh.ttf")
 	for name in ["web/loading.jpg","web/icon.png"]:
@@ -93,6 +103,8 @@ func vehicle_card():
 
 func _draw():
 	var page=r.screen
+	if page in ["drive","count","sweep","result","replay","pause"]:
+		draw_texture_rect(shade,Rect2(-position/scale,get_viewport_rect().size/scale),false)
 	if page in ["drive","count"]:
 		box(30,28,244,98)
 		label(44,69,stamp(r.elapsed),34)
@@ -120,6 +132,17 @@ func _draw():
 		if page=="count" or r.elapsed<.65:
 			box(575,166,130,90)
 			label(601 if page=="drive" else 622,235,"GO" if page=="drive" else str(ceili(r.countdown)),60,SUN)
+	elif page=="replay":
+		var wide=get_viewport_rect().size.x/scale.x
+		var tall=get_viewport_rect().size.y/scale.y
+		var left=-position.x/scale.x
+		var over=-position.y/scale.y
+		box(left,over,wide,46,Color.BLACK)
+		box(left,over+tall-46,wide,46,Color.BLACK)
+		draw_circle(Vector2(40,over+23),6,Color("d8412f"))
+		label(56,over+30,"REPLAY    "+stamp(r.show.clock)+"    "+r.vehicles[r.index].name,18)
+		label(1040,over+30,r.show.NAMES[r.show.choice if r.show.choice else 0],18,MUTED)
+		label(40,over+tall-16,"C   Camera        LEFT / RIGHT   10 seconds        ESC   Back",16,MUTED)
 	elif page!="sweep":
 		if page=="menu" and r.preview and r.row in [1,2]:
 			if r.row==1: vehicle_card()
@@ -157,12 +180,13 @@ func _draw():
 			label(74,235,stamp(r.elapsed),41)
 			if r.pb.best: label(284,231,"%+.2f s"%r.diff,23)
 			for i in r.run.splits.size():
-				label(76,270+24*i,"CP %02d"%(i+1) if i<9 else "FINISH",17,MUTED)
-				label(200,270+24*i,stamp(r.run.splits[i]),18)
-				if r.pb.best: label(345,270+24*i,"%+.2f"%(r.run.splits[i]-r.pb.splits[i]),17,SUN)
-			label(76,518,"Penalty   +%d s"%r.penalty,17)
+				label(76,266+22*i,"CP %02d"%(i+1) if i<9 else "FINISH",17,MUTED)
+				label(200,266+22*i,stamp(r.run.splits[i]),18)
+				if r.pb.best: label(345,266+22*i,"%+.2f"%(r.run.splits[i]-r.pb.splits[i]),17,SUN)
+			label(76,490,"Penalty   +%d s"%r.penalty,17)
 			item(0,"Retry")
-			item(1,"Main menu")
+			item(1,"Watch replay","","camera")
+			item(2,"Main menu")
 		label(76,663,"ARROWS   Select      ENTER   Confirm      Scroll or click",15,MUTED)
 	if r.prefs[6]:
 		box(1118,90,132,36)

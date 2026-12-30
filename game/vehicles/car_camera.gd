@@ -1,6 +1,9 @@
 class_name CarCamera extends Camera3D
 
 const BONNET := Vector3(0,.99,-.82)
+## Between the seats and behind the driver, looking past the helmet at the road.
+const ONBOARD := Transform3D(Basis(Vector3(.9945,0,.1045),Vector3(.0163,.9877,-.1556),Vector3(-.1032,.1564,.9823)),Vector3(-.05,1.03,.80))
+const ONBOARD_FOV := 62.
 var target: Node3D
 var mode := 0
 var heading := Vector3.ZERO
@@ -18,7 +21,7 @@ func _ready() -> void:
 	far = 40000
 
 func next_mode() -> void:
-	mode = (mode+1)%4
+	mode = (mode+1)%5
 	heading = Vector3.ZERO
 
 func orbit(t: float) -> void:
@@ -38,9 +41,13 @@ func _process(dt: float) -> void:
 	if "model" in target and is_instance_valid(target.model.driver):
 		var inside := mode==2 and not back
 		target.model.driver.visible = not inside
-		var dashboard: Mesh = target.model.interior if inside else target.model.exterior
+		var dashboard: Mesh = target.model.interior if inside or (mode==4 and not back) else target.model.exterior
 		if target.model.cabin.mesh!=dashboard: target.model.cabin.mesh=dashboard
 	fov = (75 if mode==2 else 62)+minf(10,v*.32)
+	if mode==4 and not back:
+		fov = ONBOARD_FOV+minf(6,v*.2)
+		global_transform = t*ONBOARD
+		return
 	if mode>=2 and not back:
 		global_transform = t.translated_local(Vector3(.39,.844,.355) if mode==2 else BONNET)
 		rotate_object_local(Vector3.RIGHT,-.22 if mode==2 else -.105)

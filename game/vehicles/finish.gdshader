@@ -14,9 +14,16 @@ varying float bonnet;
 uniform vec4 instruments;
 uniform float sweep;
 uniform bool sloped;
+uniform vec3 body = vec3(0.);      // paint colour that carries the livery, black for none
+uniform vec3 accent;
+uniform vec3 second;
+uniform vec2 name_cell;
+uniform vec3 name_ink;
+varying vec3 facing;
 mat2 turn(float a){return mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)));}
 void vertex(){
 	local=VERTEX;
+	facing=NORMAL;
 	moving=step(1.5,UV.x);
 	mirror=step(7.5,UV.x);
 	upward=max(0.,NORMAL.y);
@@ -52,6 +59,29 @@ void fragment(){
 	float mud=smoothstep(.18,.89,1.14-local.y+fan*.39+(.76-grain_value)*.73);
 	float dirt=(1.-label)*(rubber?.3:mud);
 	vec3 paint=mix(COLOR.rgb,texture(grain,UV).rgb,label);
+	if(body.r>0. && label<.5 && moving<.5){
+		float same=step(.9985,dot(normalize(COLOR.rgb+1e-4),normalize(body)));
+		float w=fwidth(local.z)+fwidth(local.y)+.002;
+		vec3 dressed=paint;
+		if(facing.x*sign(local.x)>.55 && local.y>.4 && abs(local.x)>.70){
+			// Raked bands ahead of the rear wheel and a coloured sill.
+			float d=local.z+.62*(local.y-.8);
+			#define BAND(a,b) (smoothstep(a-w,a+w,d)*(1.-smoothstep(b-w,b+w,d)))
+			dressed=mix(dressed,accent,BAND(.235,.40));
+			dressed=mix(dressed,second,BAND(.435,.50));
+			dressed=mix(dressed,accent,BAND(-.59,-.49));
+			dressed=mix(dressed,second,1.-smoothstep(.70-w,.70+w,local.y));
+			vec2 q=vec2((axle+.02-local.z)*sign(local.x)/.58+.5,.5-(local.y-1.092)/.145);
+			if(all(greaterThan(q,vec2(0.))) && all(lessThan(q,vec2(1.))))
+				dressed=mix(dressed,name_ink,smoothstep(.25,.75,textureLod(grain,name_cell+q*vec2(.25,.0625),log2(max(1.,w*420.))).r));
+		} else if(facing.y>.45 && local.y>.9 && (local.z<-.64 || local.y>1.8)){
+			float x=abs(local.x);
+			float e=fwidth(x)+.0015;
+			dressed=mix(dressed,accent,smoothstep(.05-e,.05+e,x)*(1.-smoothstep(.20-e,.20+e,x)));
+			dressed=mix(dressed,second,smoothstep(.222-e,.222+e,x)*(1.-smoothstep(.243-e,.243+e,x)));
+		}
+		paint=mix(paint,dressed*(.86+.2*grain_value),same);
+	}
 	paint=mix(paint,vec3(.66,.57,.45),.063*upward*(1.-label));
 	float chip=smoothstep(.05,.37,.61-grain_value)*smoothstep(.73,.89,abs(local.x))*(1.-label);
 	ALBEDO=mix(paint,vec3(.41,.32,.236)*grain_value,dirt*.55+chip*.29);
@@ -72,6 +102,8 @@ void fragment(){
 	}
 	ROUGHNESS=.39+.54*dirt+.23*moving;
 	SPECULAR=mix(.29,.053,moving);
+	// The lining under the roof is in shade.
+	if(!rubber && facing.y<-.5 && local.y>1.6){ALBEDO*=.45;paint*=.35;}
 	if(rubber) ALBEDO+=vec3(.034,.029,.026);
 	vec3 r=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
 	float fresnel=pow(1.-clamp(dot(VIEW,NORMAL),0.,1.),3.);

@@ -48,7 +48,7 @@ func mix_layer(key: String,gain: float,pitch: float) -> void:
 
 func _process(_dt: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	var inside: bool = camera != null and "mode" in camera and camera.mode==2
+	var inside: bool = camera != null and "mode" in camera and camera.mode in [2,4]
 	if cockpit != inside:
 		cockpit = inside
 		filter.cutoff_hz = 1280

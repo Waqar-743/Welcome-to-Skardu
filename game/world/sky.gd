@@ -34,8 +34,8 @@ func _ready() -> void:
 	var curve := Gradient.new()
 	curve.offsets = PackedFloat32Array([0., .23, .46, .62, .73, .81, 1.])
 	curve.colors = PackedColorArray([
-		Color.BLACK, Color(.224,.224,.224), Color(.46,.46,.46), Color(.646,.646,.646),
-		Color(.828,.828,.828), Color(.965,.965,.965), Color.WHITE
+		Color.BLACK, Color(.206,.206,.206), Color(.452,.452,.452), Color(.650,.650,.650),
+		Color(.836,.836,.836), Color(.965,.965,.965), Color.WHITE
 	])
 	var correction := GradientTexture1D.new()
 	correction.gradient = curve

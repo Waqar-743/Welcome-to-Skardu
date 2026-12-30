@@ -12,6 +12,14 @@ var interior: Mesh
 var exterior: Mesh
 var axle := 1.18
 var width := .78
+var glass: ShaderMaterial
+var glow: MultiMeshInstance3D
+## Two stripe colours, then lamp positions above the contact plane: x, y, z, radius. The jeep lights its own four lamps.
+const LIVERY := {
+	jeep=["f0e4c8","7a2320",Vector2(.5,.375),[Vector4(.444,.984,-1.905,.101),Vector4(.261,.714,-2.06,.087)],[]],
+	wagon=["a3282a","22365c",Vector2(.75,.375),[Vector4(.661,.948,-2.44,.125)],[Vector4(.135,.80,-2.50,.092),Vector4(.375,.80,-2.50,.092)]],
+	pickup=["f0e6cc","d8742a",Vector2(.5,.4375),[Vector4(.663,.98,-2.62,.10)],[Vector4(.12,.86,-2.79,.092),Vector4(.345,.86,-2.79,.092)]],
+	compact=["efe5cb","c2552b",Vector2(.75,.4375),[Vector4(.535,.944,-1.745,.10)],[Vector4(.105,.775,-1.84,.082),Vector4(.31,.775,-1.84,.082)]]}
 
 func finish(shader: Shader) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -54,7 +62,9 @@ func build(id: StringName, ghost := false) -> void:
 	else:
 		paint = finish(preload("res://vehicles/finish.gdshader"))
 		shell.set_surface_override_material(0,paint)
-		shell.set_surface_override_material(1,finish(preload("res://vehicles/glass.gdshader")))
+		glass = finish(preload("res://vehicles/glass.gdshader"))
+		shell.set_surface_override_material(1,glass)
+		dress(id)
 		driver = MeshInstance3D.new()
 		cabin = MeshInstance3D.new()
 		for part in [driver,cabin]:
@@ -73,6 +83,82 @@ func build(id: StringName, ghost := false) -> void:
 		tyres.material_override = rubber
 	animate(0,0,PackedFloat32Array([0,0,0,0]))
 
+func dress(id: StringName) -> void:
+	var look: Array = LIVERY[id]
+	for spec: Array in preload("res://vehicles/rally_car.gd").DATA:
+		if spec[0]==String(id):
+			var c := Color({"jeep":"b48347","wagon":"ded5bd","pickup":"496878","compact":"7a8966"}[spec[0]])
+			paint.set_shader_parameter("body",Vector3(minf(.7,pow(c.r,2.2)),minf(.7,pow(c.g,2.2)),minf(.7,pow(c.b,2.2))))
+	for k in 2:
+		var tone := Color(look[k]).srgb_to_linear()
+		paint.set_shader_parameter(["accent","second"][k],Vector3(tone.r,tone.g,tone.b))
+	paint.set_shader_parameter("name_cell",look[2])
+	var ink := Color(look[0 if id==&"compact" else 1]).srgb_to_linear()
+	paint.set_shader_parameter("name_ink",Vector3(ink.r,ink.g,ink.b))
+	glass.set_shader_parameter("banner",{"jeep":1.80,"wagon":1.895,"pickup":1.84,"compact":1.872}[String(id)])
+	var dark := Color(look[1]).srgb_to_linear()
+	glass.set_shader_parameter("ink",Vector3(dark.r,dark.g,dark.b)*.8)
+	var lit: Array = look[3]+look[4]
+	if not look[4].is_empty(): add_child(pods(look[4]))
+	glow = MultiMeshInstance3D.new()
+	glow.position.y = -.64
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glow.extra_cull_margin = 3.
+	glow.multimesh = MultiMesh.new()
+	glow.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	glow.multimesh.mesh = QuadMesh.new()
+	glow.multimesh.instance_count = lit.size()*2
+	for i in lit.size()*2:
+		var p: Vector4 = lit[i>>1]
+		glow.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*p.w*9.5),Vector3(p.x if i&1 else -p.x,p.y,p.z)))
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://vehicles/glow.gdshader")
+	mat.render_priority = 11
+	glow.material_override = mat
+	add_child(glow)
+	glow.visible = Weather.mode!=&"clear"
+	Weather.changed.connect(func(mode: StringName) -> void: glow.visible = mode!=&"clear")
+
+## Round rally lamps on a bar, built here because the baked bodies do not have them.
+func pods(at: Array) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_uv(Vector2(.5,.82))
+	var ring := func(c: Vector3,r0: float,z0: float,r1: float,z1: float,tint: Color,n: Vector3) -> void:
+		st.set_color(tint)
+		for i in 20:
+			var u := i*TAU/20.
+			var v := (i+1)*TAU/20.
+			var q := [Vector3(cos(u)*r0,sin(u)*r0,z0),Vector3(cos(v)*r0,sin(v)*r0,z0),Vector3(cos(v)*r1,sin(v)*r1,z1),Vector3(cos(u)*r1,sin(u)*r1,z1)]
+			for k: int in [0,1,2,0,2,3]:
+				var w: Vector3 = q[k]
+				st.set_normal(n if n!=Vector3.ZERO else Vector3(w.x,w.y,0.).normalized())
+				st.add_vertex(c+w)
+	for p: Vector4 in at:
+		for x: float in [-p.x,p.x]:
+			var c := Vector3(x,p.y,p.z)
+			ring.call(c,p.w*.45,.13,p.w*1.08,.035,Color(.018,.018,.02),Vector3.ZERO)
+			ring.call(c,p.w*1.08,.035,p.w*1.08,-.012,Color(.33,.33,.31),Vector3.ZERO)
+			ring.call(c,p.w*1.08,-.012,p.w*.93,-.012,Color(.33,.33,.31),Vector3.FORWARD)
+			ring.call(c,p.w*.93,-.004,p.w*.42,.012,Color(.55,.52,.44),Vector3.FORWARD)
+			ring.call(c,p.w*.42,.012,.001,.004,Color(.66,.62,.50),Vector3.FORWARD)
+	# Mounting bar behind the lamps.
+	var wide: float = at[-1].x+.12
+	var bar := Vector3(0,at[0].y-.02,at[0].z+.075)
+	st.set_color(Color(.03,.029,.027))
+	for i in 8:
+		var u := i*TAU/8.
+		var v := (i+1)*TAU/8.
+		for k: Array in [[-wide,u],[wide,u],[wide,v],[-wide,u],[wide,v],[-wide,v]]:
+			var out := Vector3(0,cos(k[1]),sin(k[1]))
+			st.set_normal(out)
+			st.add_vertex(bar+Vector3(k[0],0,0)+out*.02)
+	var node := MeshInstance3D.new()
+	node.mesh = st.commit()
+	node.position.y = -.64
+	node.material_override = paint
+	return node
+
 func animate(angle: float,spin: float,travel: PackedFloat32Array) -> void:
 	for i in 4:
 		var p := Vector3(width if i%2 else -width,-.25+travel[i],-axle if i<2 else axle)
@@ -90,4 +176,5 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array) -> void:
 		var car = get_parent()
 		paint.set_shader_parameter("brakes",1.7 if car.brake_amount>.1 else 0.)
 		paint.set_shader_parameter("instruments",Vector4(angle*4.2,car.rpm/8000.,car.speed_kmh()/160.,car.gear))
+		glass.set_shader_parameter("phase",fposmod(Time.get_ticks_msec()*.0057,TAU))
 		paint.set_shader_parameter("sweep",Weather.wetness*(.81-.81*cos(Time.get_ticks_msec()*.0057)))

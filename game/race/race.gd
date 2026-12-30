@@ -43,6 +43,7 @@ var flash = 0.0
 var run = Replay.new()
 var pb = Replay.new()
 var path = ""
+var show = null               ## the television replay while it runs
 var menu_best = 0.0
 
 func _ready():
@@ -201,6 +202,27 @@ func retry():
 	audio.play("tay_yaar",true)
 	audio.play("beep")
 
+func can_replay():
+	return not run.invalid and run.frames.size()>run.STRIDE*30
+
+func watch(on: bool):
+	if on==(show!=null): return
+	if on:
+		show=preload("broadcast.gd").new()
+		add_child(show)
+		show.open(run,vehicles[index].id)
+		show.process_mode=Node.PROCESS_MODE_PAUSABLE
+		show.eye.current=true
+		ghost.hide()
+	else:
+		show.free()
+		show=null
+		camera.current=true
+	car.visible=not on
+	car.process_mode=Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_PAUSABLE
+	if not testing: World.set_focus(show.car if on else car)
+	switch("replay" if on else "result")
+
 func reset_car():
 	var last=Track.checkpoints[gate-1]
 	progress=last if missed else clampf(progress,last,next_gate()-5)
@@ -289,6 +311,9 @@ func tick(dt):
 	elif screen=="drive":
 		var p=Track.locate(car.global_position,fposmod(progress,Track.length))
 		advance(p.s,p.distance,dt)
+	elif screen=="replay":
+		progress=show.s
+		if show.finished(): watch(false)
 
 func _process(_dt):
 	if screen=="menu" and preview and row in [1,2]:
@@ -309,7 +334,7 @@ func _process(_dt):
 	if screen=="loading":
 		warm_frames+=1
 		# Draw the cockpit and bonnet once behind the loading card, so their shaders are ready.
-		if "mode" in camera: camera.mode=[0,2,2,3,0][mini(warm_frames,4)]
+		if "mode" in camera: camera.mode=[0,2,4,3,0][mini(warm_frames,4)]
 		if camera.has_method("orbit") and warm_frames>3: camera.orbit(warm_frames*.82)
 	if screen=="sweep" and camera.has_method("orbit"):
 		camera.orbit(sweep*1.6)
@@ -340,7 +365,7 @@ func _input(e):
 			elif slot>=0 and e.button_index==MOUSE_BUTTON_LEFT:
 				handle(KEY_LEFT if edit and hud.previous(pos) else KEY_ENTER)
 	elif e is InputEventJoypadButton and e.pressed:
-		var buttons={JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_BACK:KEY_BACKSPACE,JOY_BUTTON_X:KEY_R}
+		var buttons={JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_BACK:KEY_BACKSPACE,JOY_BUTTON_X:KEY_R,JOY_BUTTON_Y:KEY_C}
 		if e.button_index in buttons: handle(buttons[e.button_index])
 	elif e is InputEventKey and e.pressed and not e.echo:
 		handle(e.keycode)
@@ -354,6 +379,11 @@ func handle(k):
 		elif k==KEY_R and screen=="drive": reset_car()
 		return
 	if screen=="loading": return
+	if screen=="replay":
+		if k in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER,KEY_BACKSPACE]: watch(false)
+		elif k==KEY_C: show.next_camera()
+		elif k in [KEY_LEFT,KEY_RIGHT]: show.skip(10 if k==KEY_RIGHT else -10)
+		return
 	if k==KEY_ESCAPE:
 		if screen=="pause": switch(back)
 		elif screen=="settings": switch("pause" if back!="menu" else "menu")
@@ -400,4 +430,6 @@ func handle(k):
 				if row==0:
 					if record: pb=run
 					retry()
+				elif row==1:
+					if can_replay(): watch(true)
 				else: switch("menu")

@@ -125,7 +125,27 @@ func _run():
 	check(not race.Replay.new().restore(race.path,10),"corrupt")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(race.path))
 	var count=race.get_child_count()
-	mouse(race,222,553,MOUSE_BUTTON_LEFT)
+	mouse(race,222,575,MOUSE_BUTTON_LEFT)
+	check(race.screen=="replay" and race.show!=null and not race.car.visible,"replay opens")
+	if race.show:
+		var seen={}
+		for i in 900:
+			race.show._process(1.0/30)
+			seen[race.show.shot]=true
+			var p=race.show.eye.global_position
+			check(p.is_finite() and p.y>root.get_node("World").height_at(p.x,p.z)-.05,"replay camera under the ground")
+			check(race.show.eye.global_position.distance_to(race.show.car.global_position)<100,"replay camera lost the car")
+		check(seen.size()>=4,"replay cuts")
+		check(race.show.car.global_position.distance_to(track.pose_at(race.show.clock*v).origin)<.6,"replay position")
+		for i in 8:
+			race.handle(KEY_C)
+			race.show._process(1.0/30)
+		race.handle(KEY_RIGHT)
+		race.handle(KEY_LEFT)
+		race.show.clock=race.show.length
+		race.tick(1.0/60)
+	check(race.screen=="result" and race.show==null and race.car.visible,"replay ends")
+	mouse(race,222,525,MOUSE_BUTTON_LEFT)
 	check(race.screen=="count","result click")
 	for i in 20: race.handle(KEY_BACKSPACE)
 	check(count==race.get_child_count() and race.screen=="count","retry")
