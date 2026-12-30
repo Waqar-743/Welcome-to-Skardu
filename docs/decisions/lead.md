@@ -30,3 +30,12 @@
 | Last chosen car and weather are remembered | Always start with the jeep in clear weather | Fewer clicks for returning players |
 | A rolled car lies where it stopped and shows "Rolled over, press R" | Put it back on its wheels by itself; make rolling impossible | Believable, and the +5 s keeps it a real mistake |
 | The ghost fades out while it overlaps your car | Always visible | It covered the view in close races |
+| From the rally clip you sent: a television replay after the finish, with eight cameras and a director that cuts between them | Save a video file; replay from the chase camera only | Closest to what makes the clip look good, and it costs nothing while racing |
+| The replay skips the five seconds a recovery holds the car still, and works out engine sound and wheel travel from the recorded path | Record everything; silent replay | Existing records and ghosts stay valid, files stay small |
+| Fifth driving view: between the seats, past the driver's helmet | Replace the driver's-seat view | The clip's best shot; the plain cockpit is easier to drive from |
+| Rally liveries: raked bands, coloured sill, bonnet stripes, car name, event name on the windscreen | Plain paint; invented sponsor names | Reads as a rally at once. No sponsors, because invented ones may match a real company |
+| Four rally lamps on each car, lit only in rain and snow, drawn as glow | Real light beams; always lit | Real lights cost too much on this graphics chip, and daylight does not need them |
+| Raindrops on the windscreen that each wiper stroke clears | Rain only in the air; blurred glass | Makes the wipers mean something; blurring needs a second picture of the scene |
+| Slightly deeper contrast and dark picture corners | Heavy film look with grain and motion blur; no change | Hints at the clip without hiding the road or costing speed |
+| Golden dusk light from the clip was not copied | Evening stage as a fourth weather | You asked for daytime |
+| No names, car shape or logos from the clip | Copy its livery | Ideas are free to borrow, the design is not |

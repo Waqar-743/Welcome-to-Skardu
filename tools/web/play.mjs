@@ -25,7 +25,7 @@ try {
   const t0 = Date.now(); await cdp('Page.navigate', { url: `http://127.0.0.1:8070/index.html?a=perf${process.env.ARGS || ''}` });
   while (!log.some(l => l.startsWith('PERF')) && Date.now() - t0 < 180000) await wait(300);
   console.log('running after', ((Date.now() - t0) / 1000).toFixed(1), 's'); await wait(3000); await shot('1_menu'); console.log('menu', await frames(4));
-  await tap('Enter', 'Enter', 13); await wait(1500); await shot('2_after_enter'); await wait(9000); await shot('3_start'); console.log(await car());
+  await gd('var r=tree.get_first_node_in_group("rally_control")\nif r.screen!="menu": r.switch("menu")\nr.start()\nreturn 1'); await wait(1500); await shot('2_after_enter'); await wait(9000); await shot('3_start'); console.log(await car());
   if (process.env.AUTOPILOT) await gd('tree.get_first_node_in_group("rally_control").car.autopilot=true\nreturn 1'); else await send('rawKeyDown', 'KeyW', 'w', 87);
   const secs = +process.env.SECS || 40; for (let i = 0; i < secs / 10; i++) { const prof = process.env.PROFILE && i >= 1; if (prof) { await cdp('Profiler.enable'); await cdp('Profiler.setSamplingInterval', { interval: 500 }); await cdp('Profiler.start'); }
     if (prof && i === 1) await wait(10);

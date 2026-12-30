@@ -9,7 +9,7 @@ Double-click **`Play Sarfaranga Rally.bat`**. It starts a small local server and
 |---|---|
 | W A S D or arrows | Drive, brake, reverse, steer |
 | Space | Handbrake |
-| C | Camera: chase, far, driver's seat, bonnet |
+| C | Camera: chase, far, driver's seat, bonnet, over the driver's shoulder |
 | X | Look back |
 | M, then Q / E | Automatic or manual gears, shift down / up |
 | H | Horn |
@@ -24,3 +24,6 @@ Menus also work with the mouse. The game pauses when its window loses focus. If 
 - Tests: `bash tools/godot.sh 600 --headless --fixed-fps 60 --quit-after 40000 -s res://tests/test_race.gd` (also `test_cars.gd`, `test_terrain.gd`).
 - Browser build: `tools/colab/web.sh` on a Colab machine (see `tools/colab/rig.py`), or export the preset `Web` and copy `game/web/loading.jpg` and `icon.png` beside `index.html`.
 - Real-browser test: `AUTOPILOT=1 SECS=60 node tools/web/play.mjs` (`ARGS="&a=weather=rain"`, `PROFILE=1`, `TRACE=1`).
+
+## Replay
+After the finish choose **Watch replay**. A director cuts between trackside, low front, side, wheel, rear, drone and onboard cameras. `C` holds one camera, Left and Right jump 10 seconds, `Esc` goes back.
