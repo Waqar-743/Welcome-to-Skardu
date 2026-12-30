@@ -2,9 +2,10 @@ shader_type spatial;
 render_mode unshaded, cull_back, blend_mix, depth_draw_never, fog_disabled;
 uniform bool tyre;
 uniform vec3 centre;
+uniform float show = 1.;
 varying float fade;
 void vertex(){
-	fade=smoothstep(2.8,6.,distance(CAMERA_POSITION_WORLD,centre));
+	fade=smoothstep(2.8,6.,distance(CAMERA_POSITION_WORLD,centre))*show;
 	if(fade<=0.) VERTEX=vec3(0.);
 }
 void fragment(){

@@ -28,3 +28,5 @@
 | Ghost is a clear pale teal shell | Dotted (dithered) shell; solid second car | The dots looked like picture noise |
 | Menu photo is a real picture from the game | The generated painting | The painting showed a car that is not in the game |
 | Last chosen car and weather are remembered | Always start with the jeep in clear weather | Fewer clicks for returning players |
+| A rolled car lies where it stopped and shows "Rolled over, press R" | Put it back on its wheels by itself; make rolling impossible | Believable, and the +5 s keeps it a real mistake |
+| The ghost fades out while it overlaps your car | Always visible | It covered the view in close races |

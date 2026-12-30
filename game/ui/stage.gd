@@ -110,6 +110,7 @@ func _draw():
 		box(1029,674,203*clampf(r.car.rpm/r.car.redline,0,1),6,SUN)
 		var warning=("Off course    Press R  (+5 s)" if r.off_course else "Missed gate    Press R  (+5 s)") if r.missed else ("WRONG WAY" if r.wrong else ("RETURN TO COURSE" if r.outside>0 else ""))
 		if r.in_river: warning="In the river    Press R  (+5 s)"
+		elif page=="drive" and r.car.basis.y.y<.3 and r.car.speed_kmh()<15: warning="Rolled over    Press R  (+5 s)"
 		if warning:
 			box(958,28,292,50)
 			label(975,61,warning,20,SUN)

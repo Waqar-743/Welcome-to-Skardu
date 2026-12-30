@@ -17,7 +17,7 @@ Double-click **`Play Sarfaranga Rally.bat`**. It starts a small local server and
 | Backspace | Restart the run |
 | Esc | Pause |
 
-Menus also work with the mouse. The game pauses when its window loses focus. If it runs slowly, use Settings: Quality Low helps most. Best times and ghosts are stored in the browser, one for each car and weather.
+Menus also work with the mouse. The game pauses when its window loses focus. If it runs slowly, make the browser window smaller and close other programs; that helps far more than the Quality setting. Quality High is meant for stronger computers. Best times and ghosts are stored in the browser, one for each car and weather.
 
 ## Work on it
 - Godot 4.8 (GL Compatibility), project in `game/`. Contracts and folder ownership: `docs/ARCHITECTURE.md`. Decisions: `docs/decisions/`. Sources and licences: `docs/CREDITS.md`.

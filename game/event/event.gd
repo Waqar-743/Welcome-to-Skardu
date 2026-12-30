@@ -35,7 +35,7 @@ func _ready():
 			tent(Track.pose_at(55,-24).rotated_local(UP,PI*.5),2)
 			park()
 		for side in [-1,1]:
-			flag(Track.pose_at(s,7*side),3.9,side,10+sector)
+			flag(Track.pose_at(s,7*side),3.9,side,10+sector if sector else 20)
 		for k in range(s+20,s+500,20):
 			var turn=Track.curvature_at(k)
 			if abs(turn)<.0025: continue

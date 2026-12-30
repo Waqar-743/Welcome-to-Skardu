@@ -260,7 +260,9 @@ func advance(s: float,lateral: float,dt: float):
 	if not run.invalid and run.frames.size()/run.STRIDE<=floori(elapsed*15+.000001):
 		run.record(elapsed,progress,car.ghost_state())
 	ghost.visible=pb.best>0 and prefs[5] and elapsed<=pb.best
-	if ghost.visible: ghost.show_state(pb.sample(elapsed))
+	if ghost.visible:
+		if "model" in ghost and "show" in ghost.model: ghost.model.show=smoothstep(3.2,6.5,ghost.global_position.distance_to(car.global_position))
+		ghost.show_state(pb.sample(elapsed))
 
 func _physics_process(dt):
 	if not testing: tick(dt)
@@ -369,12 +371,14 @@ func handle(k):
 				index=posmod(index+d,vehicles.size())
 				if preview: preview.select(index)
 				read_best()
+				remember()
 			elif row==2:
 				weather=posmod(weather+d,3)
 				Weather.set_mode(Weather.MODES[weather])
 				if preview and Weather.wetness==0:
 					for m in preview.models: m.paint.set_shader_parameter("sweep",0.0)
 				read_best()
+				remember()
 			elif ok and row==0: start()
 			elif ok:
 				back="menu"

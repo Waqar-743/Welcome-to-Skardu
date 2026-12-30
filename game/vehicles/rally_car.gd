@@ -233,7 +233,7 @@ func _physics_process(dt: float) -> void:
 		wheel_speed[i] = 0. if locked else tread
 		var ratio := (wheel_speed[i]-along)/ref
 		var tyre := Vector2(ratio*9.,-angle*(2. if locked else (10. if i<2 else 12.)))*load
-		skid = maxf(skid,maxf(smoothstep(.10,.42,absf(angle)),smoothstep(.10,.60,absf(ratio)))*smoothstep(1.,5.,speed))
+		skid = maxf(skid,maxf(smoothstep(.15,.45,absf(angle)),smoothstep(.10,.60,absf(ratio)))*smoothstep(1.,5.,speed))
 		# Rounded friction peak, then progressive sliding on loose material.
 		var use := tyre.length()/maxf(cap,1.)
 		var slide := smoothstep(.11,.45,absf(angle))
@@ -244,6 +244,17 @@ func _physics_process(dt: float) -> void:
 			tyre *= minf(budget,.7+.3*(1.-exp((.7-use)/.30)))/use
 		apply_force(n*load,arm)
 		apply_force(forward*tyre.x+right*tyre.y,arm+b.y*.18)
+	# The wheels carry the car. When it rolls, its body corners meet the ground instead of passing through.
+	for i in 8:
+		var arm := b*Vector3((half.x-.12)*(1 if i&1 else -1),1.02 if i&2 else -.12,(half.y-.25)*(1 if i&4 else -1))
+		var p := global_position+arm
+		var depth := World.height_at(p.x,p.z)-p.y
+		if depth<=0.: continue
+		var n := World.normal_at(p.x,p.z)
+		var vel := linear_velocity+angular_velocity.cross(arm)
+		var press := mass*clampf(depth*55.-vel.dot(n)*5.,0,34)
+		var rub := vel.slide(n)
+		apply_force(n*press-rub.normalized()*minf(press*.6,mass*2.2*rub.length()),arm)
 	slip = lerpf(slip,minf(1,skid),dt*8)
 	on_ground = support>0.
 	roughness = lerpf(roughness,absf(travel[0]-travel[2])+absf(travel[1]-travel[3]),.25)

@@ -4,6 +4,7 @@ var wheels := MultiMesh.new()
 var shell := MeshInstance3D.new()
 var ghost_materials: Array[ShaderMaterial] = []
 var ghost_masks: Array[ShaderMaterial] = []
+var show := 1.0                ## ghost only: 0 while it overlaps the player's car
 var paint: Material
 var driver: MeshInstance3D
 var cabin: MeshInstance3D
@@ -82,7 +83,9 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array) -> void:
 			p.y+=.041
 		wheels.set_instance_transform(i,Transform3D(b,p))
 	for mat in ghost_materials+ghost_masks:
-		if is_inside_tree():mat.set_shader_parameter("centre",global_position)
+		if is_inside_tree():
+			mat.set_shader_parameter("centre",global_position)
+			mat.set_shader_parameter("show",show)
 	if paint:
 		var car = get_parent()
 		paint.set_shader_parameter("brakes",1.7 if car.brake_amount>.1 else 0.)
