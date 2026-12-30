@@ -24,12 +24,12 @@ func _enter_tree() -> void:
 	_count = points.size()
 	curvature = PackedFloat32Array(d.curvature)
 	sand = PackedFloat32Array(d.sand)
-	_mask = FileAccess.get_file_as_bytes("res://world_data/rally_mask.bin").decompress(World.FINE_N * World.FINE_N * 2, FileAccess.COMPRESSION_DEFLATE)
+	_mask = FileAccess.get_file_as_bytes("res://world_data/rally_mask.bin").decompress(World.FINE_N * World.FINE_N * 4, FileAccess.COMPRESSION_DEFLATE)
 
 
 func mask_texture() -> ImageTexture:
 	if _mask_tex == null:
-		_mask_tex = ImageTexture.create_from_image(Image.create_from_data(World.FINE_N, World.FINE_N, false, Image.FORMAT_RH, _mask))
+		_mask_tex = ImageTexture.create_from_image(Image.create_from_data(World.FINE_N, World.FINE_N, false, Image.FORMAT_RGH, _mask))
 	return _mask_tex
 
 
@@ -39,7 +39,7 @@ func lateral_at(x: float, z: float) -> float:
 	var v := (z - World.FINE.position.y) * 0.5
 	if u < 0.0 or v < 0.0 or u >= World.FINE_N - 1 or v >= World.FINE_N - 1:
 		return 60.0
-	return _mask.decode_half((int(v + 0.5) * World.FINE_N + int(u + 0.5)) * 2)
+	return _mask.decode_half((int(v + 0.5) * World.FINE_N + int(u + 0.5)) * 4)   # the second half is the river level, see tools/track/pack_levels.gd
 
 
 ## Point on the centreline.

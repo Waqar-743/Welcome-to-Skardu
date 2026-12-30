@@ -11,9 +11,8 @@ uniform sampler2D data_tex : filter_linear, repeat_disable;   // normal.xz, sky 
 uniform sampler2D splat_tex : filter_linear, repeat_disable;  // veg, sand, rock, water
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D fine_tex : filter_nearest, repeat_disable;               // race area, 2 m heights
-uniform sampler2D river_level : filter_linear, repeat_disable;
 uniform sampler2D rally_surface : filter_linear, repeat_disable;           // normal.xz, openness, sand
-uniform sampler2D rally_mask : filter_linear, repeat_disable;              // signed metres from the centre of the piste
+uniform sampler2D rally_mask : filter_linear, repeat_disable;              // signed metres from the centre of the piste, river level. No room for another texture in browsers.
 const vec2 RALLY = vec2(2816.0, -5120.0);
 global uniform float wetness;
 global uniform float snow_cover;
@@ -200,7 +199,7 @@ void fragment() {
 		// Signed distance along the bank, using the same sloping river as
 		// the water mesh. Limit capillary darkening to a narrow fringe.
 		if (wpos.y < 21.) {
-			float level = texture(river_level,(rq/16.+.5)/193.).r;
+			float level = texture(rally_mask,(rq/2.+.5)/1537.).g;
 			float grade = max(.065,length(n.xz)/max(.3,n.y));
 			float shore = (wpos.y-level)/grade + (dust.g-.5)*.95;
 			soaked = rally*(1.-smoothstep(.32,1.62,shore));

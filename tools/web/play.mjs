@@ -8,7 +8,7 @@ const p = spawn(exe, [`--user-data-dir=${dir}`, `--remote-debugging-port=${port}
 try {
   let tab; for (let i = 0; i < 40 && !tab; i++) { await wait(500); try { tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page'); } catch {} }
   const ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); let id = 0; const on = {}, log = [];
-  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) on[d.id]?.(d); else if (d.method === 'Runtime.consoleAPICalled') log.push(d.params.args.map(a => a.value).join(' ')); };
+  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) on[d.id]?.(d); else if (d.method === 'Log.entryAdded') log.push('ERROR browser ' + d.params.entry.level + ': ' + d.params.entry.text); else if (d.method === 'Runtime.consoleAPICalled') log.push(d.params.args.map(a => a.value).join(' ')); };
   const cdp = (method, params = {}) => new Promise(r => { on[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
   const js = async e => (await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result.result?.value;
   const gd = code => js(`gd(${JSON.stringify(code)})`);
@@ -17,7 +17,7 @@ try {
   const tap = async (code, key, vk, ms = 90) => { await send('rawKeyDown', code, key, vk); await wait(ms); await send('keyUp', code, key, vk); await wait(300); };
   const frames = async s => js(`new Promise(d=>{const t=[];let l=performance.now(),e=l+${s * 1000};const f=n=>{t.push(n-l);l=n;if(n<e)requestAnimationFrame(f);else{t.shift();const q=[...t].sort((a,b)=>a-b),m=t.reduce((a,b)=>a+b,0);d((1000*t.length/m).toFixed(1)+' fps, median '+q[t.length>>1].toFixed(1)+' ms, p95 '+q[t.length*.95|0].toFixed(1)+', p99 '+q[t.length*.99|0].toFixed(1)+', worst '+q.at(-1).toFixed(0)+', over 100 ms: '+t.filter(x=>x>100).length)}};requestAnimationFrame(f)})`);
   const car = async () => gd('var c=tree.get_first_node_in_group("rally_control").car\nif c==null: return "no car"\nvar l=main.get_node("/root/Track").locate(c.global_position)\nreturn "s=%.0f lateral=%.1f speed=%.0f gear=%d" % [l.s,l.lateral,c.speed_kmh(),c.gear]');
-  await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Page.bringToFront'); await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Page.enable'); await cdp('Page.bringToFront'); await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   if (process.env.TRACE) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const P=WebGL2RenderingContext.prototype,g=P.getParameter,l=P.linkProgram,ss=P.shaderSource,at=P.attachShader;window.PQ={};window.LK=[];
     P.getParameter=function(x){const t=performance.now(),r=g.call(this,x);const q=PQ[x]||(PQ[x]=[0,0,String(r).slice(0,30)]);q[0]++;q[1]+=performance.now()-t;return r};
     P.shaderSource=function(s,x){s.src=x;return ss.call(this,s,x)};P.attachShader=function(p,s){(p.sh||(p.sh=[])).push(s);return at.call(this,p,s)};

@@ -39,3 +39,6 @@ Order of importance from the owner: 1. the real map and realistic picture, 2. cr
 8. Ship `game/tests/test_<area>.gd`, run as `bash tools/godot.sh 120 --headless --path game --quit-after 4000 -s res://tests/test_<area>.gd`, exit code 0 on pass. Autoloads are not ready in `_initialize`: `_run.call_deferred()` and `await process_frame` first, then `root.get_node("World")`.
 9. Write every taste or design decision you make that no document asked for, WITH the alternatives you weighed, into `docs/decisions/<team>.md` as table rows `| Chosen | Other options | Why |`. Write it while you work.
 10. Final report, short: files, sizes, draw calls and triangles, what you checked with your own eyes, picture paths, and bluntly what is still weak.
+
+## Texture limit of the ground
+Browsers allow 16 textures per material and the engine uses several itself. `terrain.gdshader` is at the limit with 12: one more makes the whole ground disappear in the browser without any error, although desktop Godot draws it. Put new data into a free channel instead. The river level is the second channel of `world_data/rally_mask.bin`; run `tools/track/pack_levels.gd` after `tools/track/bake_track.py`.

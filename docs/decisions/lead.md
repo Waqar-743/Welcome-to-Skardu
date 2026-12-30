@@ -39,3 +39,4 @@
 | Slightly deeper contrast and dark picture corners | Heavy film look with grain and motion blur; no change | Hints at the clip without hiding the road or costing speed |
 | Golden dusk light from the clip was not copied | Evening stage as a fourth weather | You asked for daytime |
 | No names, car shape or logos from the clip | Copy its livery | Ideas are free to borrow, the design is not |
+| Flag marshals are photo-like people from the crowd set | The old modelled figure with a painted face | Up close the figure looked like a clay doll beside the others |
