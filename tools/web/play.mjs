@@ -22,7 +22,7 @@ try {
     P.getParameter=function(x){const t=performance.now(),r=g.call(this,x);const q=PQ[x]||(PQ[x]=[0,0,String(r).slice(0,30)]);q[0]++;q[1]+=performance.now()-t;return r};
     P.shaderSource=function(s,x){s.src=x;return ss.call(this,s,x)};P.attachShader=function(p,s){(p.sh||(p.sh=[])).push(s);return at.call(this,p,s)};
     P.linkProgram=function(p){const x=(p.sh||[]).map(s=>s.src||'').join(' ');LK.push([Math.round(performance.now()),(x.match(/#define [A-Z_0-9]+/g)||[]).slice(0,40).map(d=>d.slice(8)).join(' '),[...new Set(x.match(/\\bm_[a-z_0-9]+/g)||[])].slice(0,9).join(' ')]);return l.call(this,p)}})()` });
-  const t0 = Date.now(); await cdp('Page.navigate', { url: `http://127.0.0.1:8070/index.html?a=perf${process.env.ARGS || ''}` });
+  const t0 = Date.now(); await cdp('Page.navigate', { url: `${process.env.BASE || "http://127.0.0.1:8070"}/index.html?a=perf${process.env.ARGS || ''}` });
   while (!log.some(l => l.startsWith('PERF')) && Date.now() - t0 < 180000) await wait(300);
   console.log('running after', ((Date.now() - t0) / 1000).toFixed(1), 's'); await wait(3000); await shot('1_menu'); console.log('menu', await frames(4));
   await gd('var r=tree.get_first_node_in_group("rally_control")\nif r.screen!="menu": r.switch("menu")\nr.start()\nreturn 1'); await wait(1500); await shot('2_after_enter'); await wait(9000); await shot('3_start'); console.log(await car());

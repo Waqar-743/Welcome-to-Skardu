@@ -40,3 +40,12 @@
 | Golden dusk light from the clip was not copied | Evening stage as a fourth weather | You asked for daytime |
 | No names, car shape or logos from the clip | Copy its livery | Ideas are free to borrow, the design is not |
 | Flag marshals are photo-like people from the crowd set | The old modelled figure with a painted face | Up close the figure looked like a clay doll beside the others |
+| Driver as a slightly stylised modelled character | Photo projected on the face; photorealistic scan; keep the helmet with only a name | Private photos stay out of the game files, and the figure fits the look and the triangle budget. The hairstyle, beard and name carry the resemblance. |
+| Name on both sides, rear panel, seat back, chest, sleeve and back of the suit | Only on the back; replacing the car names | The seat hides the driver's back from most cameras, so the seat back and car carry the name too. |
+| The driver stands beside the chosen car in the menu | Only seated; a separate driver page | The face and hair are otherwise hardly seen while racing. |
+| Menu shows the real 3D car for any choice other than jeep and clear | Always the photograph; always 3D | The photograph loads at once, but must not contradict the chosen car or weather. |
+| Driver mesh with three automatic coarser versions, which start early | One mesh; hiding the driver at a distance | Costs less in far replay views and in the shadow, with no visible jump in the pictures. |
+| Visible puddles slow the car | Keep the old hidden pattern along the track | What the player sees is what the car feels. |
+| A big splash covers the windscreen for up to two seconds | No effect on the view; mud that stays | A small driving consequence without blocking the road for long. |
+| Dust fuller and warmer than first delivered, without bright rims | Thin grey dust; the first version with glowing edges | The chase view showed too little dust, and the edges looked like flames. |
+| Dirt builds up over one lap and resets at a restart | Always dirty; always clean | The car tells how far it has come. |
