@@ -14,6 +14,11 @@ const SAND_DRIFTS := .78 # More sand blows over the road.
 const RIPPLE_STRENGTH := 1.38 # Higher values deepen the wind ripples.
 const TYRE_STRENGTH := .17 # Higher values darken the rubber on bends.
 const PAINT_STRENGTH := .43 # Higher values make the remaining paint brighter.
+const SNOW_PRESS := .14 # Larger values darken the pressed snow under tyres.
+const SAND_CONTRAST := .22 # Larger values deepen shade on dune faces.
+const SCRUB_HEIGHT := 1.0 # Higher values grow taller shrubs and tufts.
+const PLANT_CONTACT := .15 # Higher values darken the ground under plants and stones.
+const ROAD_DUST := .14 # Higher values leave more fine sand on the asphalt.
 
 # DRIVING
 const DRIVE_POWER := [147,196,181,99] # More horsepower by car (jeep, wagon, pickup, compact).
@@ -249,7 +254,6 @@ const SOUND_DRIVE_HIGH := 2.4 # Raise the highest allowed pitch.
 const SOUND_DRIVE_RIVAL := .067 # Louder nearby rivals.
 const SOUND_DRIVE_RANGE := 43. # Hear rivals farther away.
 
-
 # WHEEL EFFECTS
 const DUST_POOL := [18,34,20,28,20] # More slots keep more jets, puffs, veils, clods and impacts.
 const DUST_LIGHT_POOL := [5,8,5,8,4] # More slots keep more particles on each nearby rival.
@@ -344,8 +348,6 @@ const BLOWN_NEAR := 6. # More metres clear a bigger space around the camera.
 const BLOWN_FULL := 23.5 # More metres keep nearby patches smaller on screen.
 const BLOWN_EYE := 2.15 # Higher keeps the veils larger in raised camera views.
 const BLOWN_MIN_PIXELS := 5. # Higher hides more edge-on veils before they turn into lines.
-const SNOW_PRESS := .14 # Larger values darken the pressed snow under tyres.
-const SAND_CONTRAST := .22 # Larger values deepen shade on dune faces.
 
 # OFF-ROAD
 const CHECKPOINT_WIDTH := 14. # More metres on each side count at a gate.
@@ -406,10 +408,6 @@ const RECOVER_BUTTON := 100. # Higher makes the recovery button taller in pixels
 const REPAIR_HEALTH := 65. # Higher restores more health at the last checkpoint.
 const REPAIR_PENALTY := 10 # More seconds cost more time after an Easy wreck.
 
-# Roadside detail
-const SCRUB_HEIGHT := 1.0 # Higher values grow taller shrubs and tufts.
-const PLANT_CONTACT := .15 # Higher values darken the ground under plants and stones.
-const ROAD_DUST := .14 # Higher values leave more fine sand on the asphalt.
 # GRID AND TIMING
 const START_RIVALS := 3 # More opponents on first launch. Zero starts as a time trial.
 const START_LAPS := 1 # More laps on first launch.

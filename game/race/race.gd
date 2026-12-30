@@ -32,7 +32,8 @@ class Route:
 	var good := 0.
 	var gate := 1
 	var missed := false
-	var eligible := true
+	var eligible := true ## the whole race
+	var clean := true ## this lap
 	var uncounted := false
 	var left_start := false
 	var previous := Vector3.ZERO
@@ -69,6 +70,7 @@ var grid_origin := Vector3.ZERO
 var false_start := false
 var field := preload("field.gd").new()
 var simulation := false
+var focused := true
 var race_arg := ""
 var records := ConfigFile.new()
 var records_path := "user://race_times.cfg"
@@ -214,14 +216,15 @@ func read_best():
 	menu_lap=menu_best
 
 func save_result():
-	if not route.eligible or auto: return
+	if auto: return
 	var old: Vector2=records.get_value("records",path.get_file(),Vector2.ZERO)
 	var prior=old.x if old.x>0 else pb.best
-	record=not prior or elapsed<prior
+	record=route.eligible and (not prior or elapsed<prior)
 	if record and not rivals and not run.invalid:
 		run.best=elapsed
 		run.save(path)
-	var fastest=best_lap if not old.y or best_lap<old.y else old.y
+	if not route.eligible and not best_lap: return
+	var fastest=best_lap if best_lap and (not old.y or best_lap<old.y) else old.y
 	if laps==1 and prior: fastest=minf(fastest,prior)
 	if testing and records_path=="user://race_times.cfg": return
 	records.set_value("records",path.get_file(),Vector2(elapsed if record else prior,fastest))
@@ -481,7 +484,7 @@ func advance(s: float,distance: float,dt: float):
 		flash=2.0
 		if finish:
 			last_lap=t-lap_start
-			if best_lap==0. or last_lap<best_lap: best_lap=last_lap
+			if route.clean and (best_lap==0. or last_lap<best_lap): best_lap=last_lap
 			if lap==laps:
 				elapsed=t
 				run.record(t,race_distance(),car.ghost_state())
@@ -489,6 +492,7 @@ func advance(s: float,distance: float,dt: float):
 				return
 			lap+=1
 			lap_start=t
+			route.clean=true
 			progress-=Track.length
 			route.gate=1
 			route.good=0.
@@ -507,10 +511,12 @@ func advance(s: float,distance: float,dt: float):
 		if (near_line and pass_at.x>=0.) or bypass:
 			route.missed=true
 			route.eligible=false
+			route.clean=false
 		var at_start=absf(wrapf(s,-Track.length*.5,Track.length*.5))<Settings.ROAD_SEARCH
 		if at_start and (missed or gate>1 or route.left_start) and crossing(before,pos,0.).x>=0.:
 			route.missed=true
 			route.eligible=false
+			route.clean=false
 			route.uncounted=true
 	if not missed and not route.river and not route.stuck and distance<=Track.half_width and progress<next_gate():
 		route.good=progress
@@ -557,7 +563,12 @@ func tick(dt):
 		audio.play("get_ready",true)
 	elif screen=="sweep":
 		sweep-=dt
-		if sweep<=0: retry()
+		if sweep<=0:
+			retry()
+			# Never count down in a window nobody is looking at.
+			if not focused and not testing and not auto:
+				back="count"
+				switch("pause")
 	elif screen=="count":
 		if not false_start and car.global_position.slide(Vector3.UP).distance_to(grid_origin.slide(Vector3.UP))>Settings.START_TOLERANCE:
 			false_start=true
@@ -673,6 +684,8 @@ func _process(_dt):
 	
 
 func _notification(what):
+	if what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_WM_WINDOW_FOCUS_IN]: focused=true
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]: focused=false
 	# A hidden or unfocused window stops the clock and the engine.
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT] and (screen=="slow" or (not testing and not auto and screen in ["count","drive"])):
 		back=screen
@@ -680,7 +693,6 @@ func _notification(what):
 
 func _input(e):
 	if not hud: return
-	if e is InputEventScreenTouch: hud.touch=true
 	var tap=e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.device!=InputEvent.DEVICE_ID_EMULATION)
 	if screen=="drive" and tap and e.pressed and hud.show_recover():
 		var p=hud.get_global_transform_with_canvas().affine_inverse()*e.position
@@ -688,6 +700,8 @@ func _input(e):
 			reset_car()
 			get_viewport().set_input_as_handled()
 			return
+	# The first touch only brings up the button.
+	if e is InputEventScreenTouch: hud.touch=true
 	if (e is InputEventMouseMotion or e is InputEventMouseButton) and screen in hud.LAYOUT:
 		var pos=hud.get_global_transform_with_canvas().affine_inverse()*e.position
 		var slot=hud.hit(screen,pos)
@@ -716,8 +730,12 @@ func handle(k):
 		elif k==KEY_R and screen=="drive": reset_car()
 		return
 	if screen=="loading": return
-	if screen=="wreck" and k==KEY_BACKSPACE:
+	if screen in ["wreck","pause"] and k==KEY_BACKSPACE:
 		retry()
+		return
+	if screen=="pause" and k==KEY_R and back=="drive":
+		switch("drive")
+		reset_car()
 		return
 	if screen=="replay":
 		if k in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER,KEY_BACKSPACE]: watch(false)

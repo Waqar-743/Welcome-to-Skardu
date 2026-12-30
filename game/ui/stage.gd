@@ -323,7 +323,7 @@ func _draw():
 		label(45,149,"LAP %d / %d"%[r.lap,r.laps],18,SUN)
 		right(258,149,"POS %d / %d"%[r.rank,r.rivals+1] if r.rivals else "TIME TRIAL",17)
 		var best=r.best_lap if r.best_lap else r.menu_lap
-		label(45,177,stamp(r.elapsed-r.lap_start),17)
+		if r.laps>1: label(45,177,stamp(r.elapsed-r.lap_start),17)
 		right(258,177,"Best "+(stamp(best) if best else "—"),16,MUTED)
 		box(30,510,188,188)
 		draw_polyline(route,MUTED,3,true)

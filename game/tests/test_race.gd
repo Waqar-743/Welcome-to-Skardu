@@ -216,6 +216,25 @@ func grid_rules(r,track):
 	r.best_lap-=.2
 	r.save_result()
 	check(not r.record and r.records.get_value("records",r.path.get_file()).y<saved.y,"lap improves independently")
+	# A missed gate spoils its own lap and the race, not the next lap.
+	r.retry()
+	r.tick(3.)
+	r.route.eligible=false
+	r.route.clean=false
+	finish_lap(r,track)
+	check(r.lap==2 and r.best_lap==0. and r.route.clean and not r.route.eligible,"missed lap does not count")
+	finish_lap(r,track)
+	check(r.screen=="result" and r.best_lap>0. and not r.record,"clean lap after a missed one")
+	r.retry()
+	r.tick(3.)
+	r.back="drive"
+	r.switch("pause")
+	var cost: int=r.penalty
+	r.handle(KEY_R)
+	check(r.screen=="drive" and r.penalty==cost+Settings.RECOVER_PENALTY,"recover from pause")
+	r.switch("pause")
+	r.handle(KEY_BACKSPACE)
+	check(r.screen=="count" and r.penalty==0,"restart from pause")
 	r.retry()
 	check(not d.retired and not d.done() and d.car.visible and d.car.can_process(),"finisher rejoins next grid")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(r.records_path))
