@@ -1,7 +1,7 @@
 class_name CarCamera extends Camera3D
 
 const BONNET := Vector3(0,.99,-.82)
-## Between the seats and behind the driver, looking past the helmet at the road.
+## Between the seats and behind the driver, looking past the the hair and shoulder at the road.
 const ONBOARD := Transform3D(Basis(Vector3(.9945,0,.1045),Vector3(.0163,.9877,-.1556),Vector3(-.1032,.1564,.9823)),Vector3(-.05,1.03,.80))
 const ONBOARD_FOV := 62.
 var target: Node3D

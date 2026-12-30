@@ -6,6 +6,7 @@ global uniform float wetness;
 varying vec3 local;
 uniform float phase;
 uniform float grime;
+uniform float soak;             // water just thrown over the screen, wiped off within two seconds
 uniform float banner = 9.;      // top edge of the windscreen, which carries the event name
 uniform vec3 ink;
 float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -44,12 +45,12 @@ void fragment(){
 	ROUGHNESS=.18+.35*dirt;
 	EMISSION=(.34+.32*grazing)*panorama(r,.15)+dirt*.134;
 	float alpha_drop=0.;
-	if(wetness>.01 && inside>.4 && local.z<-.2 && front>.5 && !lamp){
+	if(max(wetness,soak)>.01 && inside>.4 && local.z<-.2 && front>.5 && !lamp){
 		float th=atan(p.y,p.x)-.12;
 		float swept=smoothstep(.09,.115,arc)*(1.-smoothstep(.495,.52,arc))*step(0.,th)*step(th,1.62);
 		float at=acos(clamp(1.-th/.81,-1.,1.));
 		float since=min(mod(phase-at,TAU),mod(phase+at,TAU))/5.7;
-		float age=mix(9.,since,swept);
+		float age=mix(9.,since,swept*(1.-soak));
 		vec3 a=beads(local.xy*46.+vec2(0.,phase*0.),age);
 		vec3 b=beads(local.xy*103.+7.,age*1.5);
 		vec3 bead=a.z>b.z?a:b;
@@ -57,7 +58,7 @@ void fragment(){
 		float rim=smoothstep(.45,1.,length(bead.xy));
 		vec3 wet=panorama(through,.12)*(1.05-.62*rim)+vec3(.35)*(1.-smoothstep(.0,.3,length(bead.xy-vec2(-.3,.38))));
 		EMISSION=mix(EMISSION,wet,bead.z);
-		alpha_drop=bead.z*.82*wetness;
+		alpha_drop=bead.z*.82*max(wetness,soak);
 	}
 	ALPHA=mix(.51+.18*grazing,.063,inside)+dirt*(.21+wetness*.21);
 	ALPHA=max(ALPHA,alpha_drop);

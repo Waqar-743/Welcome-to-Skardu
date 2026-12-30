@@ -18,7 +18,13 @@ func _initialize() -> void:
 			st.set_tangent(Plane(data[k+12], data[k+13], data[k+14], 1.))
 			st.add_vertex(Vector3(data[k], data[k+1], data[k+2]))
 		st.index()
-		var mesh := st.commit()
+		# Godot picks a coarser version by the size on screen, also for the shadow.
+		var importer := ImporterMesh.new()
+		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, suit, id)
+		importer.generate_lods(60., 25., [])
+		for k in importer.get_surface_lod_count(0):
+			print(id, " lod ", k, " size ", importer.get_surface_lod_size(0, k), " triangles ", importer.get_surface_lod_indices(0, k).size()/3)
+		var mesh := importer.get_mesh()
 		assert(mesh.get_surface_count() == 1)
 		assert(mesh.surface_get_array_index_len(0) == data.size() / 15)
 		assert(data.size() / 45 <= (6500 if id == "pilot" else 9000))

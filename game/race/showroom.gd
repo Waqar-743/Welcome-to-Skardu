@@ -9,6 +9,7 @@ var panoramas := []
 var eye := Camera3D.new()
 var angle := 2.35
 var selected := -1
+var stand := MeshInstance3D.new()   ## the player beside the car
 
 func speed_kmh():
 	return 0.0
@@ -29,8 +30,12 @@ func prepare(catalog):
 		add_child(model)
 		model.build(spec.id)
 		model.cabin.mesh=model.interior
+		model.driver.hide()
 		model.hide()
 		models.append(model)
+	stand.mesh=load("res://vehicles/pilot_stand.res")
+	stand.rotation.y=-.62
+	add_child(stand)
 	select(0)
 	frame(0)
 
@@ -40,6 +45,10 @@ func select(i):
 	selected=i
 	models[i].show()
 	half=Vector2(models[i].width+.16,models[i].axle+1)
+	# At the front corner of the driver's door, with both boots on the ground.
+	stand.position=Vector3(models[i].width+.83,0,-.62)
+	var at:=stand.global_position
+	stand.global_position.y=World.height_at(at.x,at.z)
 
 func frame(dt):
 	angle+=dt*.16

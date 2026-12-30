@@ -18,6 +18,7 @@ var on_ground := true
 var wading := false
 var travel := PackedFloat32Array([0,0,0,0])
 var pull := 0.
+var splash := preload("res://vehicles/splash.gd").new()
 
 func setup(id: StringName) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -26,7 +27,7 @@ func setup(id: StringName) -> void:
 	half = Vector2(model.width+.16,model.axle+1.)
 	add_child(preload("res://vehicles/effects.gd").new())
 	add_child(preload("res://vehicles/car_audio.gd").new())
-	add_child(preload("res://vehicles/splash.gd").new())
+	add_child(splash)
 	add_to_group("vehicle")
 
 func speed_kmh() -> float:

@@ -74,8 +74,10 @@ func build(id: StringName, ghost := false) -> void:
 		for part in [driver,cabin]:
 			add_child(part)
 			part.position.y = -.64
-			part.material_override = paint
-		driver.mesh = load("res://vehicles/driver.res")
+		cabin.material_override = paint
+		# The player, with an own material. The mesh holds coarser versions for distant views.
+		driver.mesh = load("res://vehicles/pilot.res")
+		driver.lod_bias = .6
 		var own := "_"+String(id) if ResourceLoader.exists("res://vehicles/cabin_"+String(id)+".res") else ""
 		interior = load("res://vehicles/cabin"+own+".res")
 		exterior = load("res://vehicles/cabin_lod"+(own if ResourceLoader.exists("res://vehicles/cabin_lod"+own+".res") else "")+".res")
@@ -198,5 +200,6 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array) -> void:
 			set_grime(grime+metres/5000.)
 		paint.set_shader_parameter("brakes",1.7 if car.brake_amount>.1 else 0.)
 		paint.set_shader_parameter("instruments",Vector4(angle*4.2,car.rpm/8000.,car.speed_kmh()/160.,car.gear))
+		glass.set_shader_parameter("soak",car.splash.soak if "splash" in car else 0.)
 		glass.set_shader_parameter("phase",fposmod(Time.get_ticks_msec()*.0057,TAU))
 		paint.set_shader_parameter("sweep",Weather.wetness*(.81-.81*cos(Time.get_ticks_msec()*.0057)))
