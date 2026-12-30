@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode blend_mix, cull_disabled, depth_draw_never, unshaded;
-uniform sampler2D spray : filter_linear, repeat_enable;
+uniform sampler2D spray : filter_linear_mipmap, repeat_enable;
 uniform float clock;
 uniform float lifetime;
 uniform float drop_size;
@@ -43,7 +43,10 @@ void fragment() {
 		ALBEDO=mix(vec3(.405,.418,.424),vec3(.231,.145,.083),soil)+water*.076;
 	} else {
 		water = max(water,drip*(1.-smoothstep(.019,.054,length(q*vec2(1.72,.52)))));
-		ALBEDO = mix(vec3(.58,.59,.57),vec3(1.,.99,.94),water);
+		// A little mist between the beads, so a cluster reads as spray and not as white grains.
+		float mist = textureLod(spray,uv,4.5).g*(1.-smoothstep(.08,.25,dot(q,q)))*(1.-drip);
+		ALBEDO = mix(vec3(.47,.50,.52),vec3(.84,.86,.86),water);
+		water = water*.74+mist*.8;
 	}
 	ALPHA = opacity*water*.94;
 }
