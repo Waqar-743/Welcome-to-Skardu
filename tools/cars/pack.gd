@@ -1,7 +1,8 @@
 extends SceneTree
 
 func _initialize() -> void:
-	for id in ["jeep","wagon","compact","pickup","tyre","cabin","driver"]:
+	for id in ["jeep","wagon","compact","pickup","tyre","driver",
+			"cabin_jeep","cabin_wagon","cabin_pickup","cabin_compact"]:
 		var f := FileAccess.open("/content/"+id+".dat",FileAccess.READ)
 		for level in 2:
 			var mesh := ArrayMesh.new()
@@ -17,5 +18,11 @@ func _initialize() -> void:
 					st.add_vertex(Vector3(data[i],data[i+1],data[i+2]))
 				st.index()
 				st.commit(mesh)
-			ResourceSaver.save(mesh,"res://vehicles/"+id+("_lod" if level else "")+".res",ResourceSaver.FLAG_COMPRESS)
+			var suffix := "_lod" if level else ""
+			var path: String = id + suffix
+			if id.begins_with("cabin_"):
+				path = "cabin" + suffix + id.trim_prefix("cabin")
+			ResourceSaver.save(mesh,"res://vehicles/"+path+".res",ResourceSaver.FLAG_COMPRESS)
+			if id=="cabin_jeep":
+				ResourceSaver.save(mesh,"res://vehicles/cabin"+suffix+".res",ResourceSaver.FLAG_COMPRESS)
 	quit()

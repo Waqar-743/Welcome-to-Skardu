@@ -32,6 +32,7 @@ void vertex(){
 		float tag=round(UV.x);
 		vec2 pivot=vec2(.39,1.08);
 		float a=-instruments.x;
+		if(tag==2.) a*=1.-smoothstep(.005,.19,VERTEX.z);   // the sleeve bends between glove and elbow
 		if(tag==3. || tag==4.){
 			pivot=vec2(tag==3.?.292:.49,1.198);
 			a=2.28-4.56*(tag==3.?instruments.y:instruments.z);

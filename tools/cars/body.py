@@ -119,6 +119,26 @@ def light(x,y,z,r):
         box(L,x+r*k*.206,y,z-.026,.004,h*2,.004)
     ball("f9edcc",x,y,z-.033,.026,.019,.009,8)
 
+def scoop():
+    # Arched lip tapering into the bonnet. The mouth returns inside the lip.
+    section=[(-1,0),(-.97,.45),(-.87,.83),(-.72,.94),(-.43,.98),(0,1),
+             (.43,.98),(.72,.94),(.87,.83),(.97,.45),(1,0)]
+    def hoop(z,w,h,base):
+        return [(x*w,base+h*y,z) for x,y in section]
+    foot=[(-1.91,.277,.009),(-1.883,.304,.019),(-1.81,.32,.021),
+          (-1.57,.307,.025),(-1.411,.281,.014),(-1.36,.247,.004)]
+    loft("262629",[hoop(z,w,h,1.269) for z,w,h in foot])
+    lip=hoop(-1.91,.262,.071,1.283)
+    panel(P,[lip,hoop(-1.914,.273,.082,1.281),hoop(-1.893,.289,.099,1.279),
+             hoop(-1.827,.305,.108,1.28),hoop(-1.714,.305,.099,1.282),
+             hoop(-1.565,.291,.066,1.283),hoop(-1.414,.261,.019,1.276),
+             hoop(-1.372,.235,.006,1.273)])
+    throat=hoop(-1.846,.253,.064,1.288)
+    panel("191c1f",[lip,throat])
+    plate("0b0c0d",throat)
+    for x in [-.17,0,.17]:
+        box("2a2b2c",x,1.317,-1.87,.007,.068,.043)
+
 def nose():
     z=-l+.073
     box(P,0,.844,z+.087,1.17 if jeep else 2*w+.062,.534,.18,.055)
@@ -172,8 +192,7 @@ def nose():
             tube(K,(side*.452,.49,z-.18),(side*.499,1.,z-.20),.038)
             light(side*.684,.549,z-.179,.063)
         tube(K,(-.49,1.,z-.20),(.49,1.,z-.20),.044,10)
-        box(P,0,1.306,-1.647,.603,.097,.492,.041)
-        box(D,0,1.313,-1.893,.502,.053,.028,.01)
+        scoop()
     box(W,0,.397,z+.087,1.,.192,.088,0,-.43)
     for i in range(5):box(D,(i-2)*.135,.381,z+.023,.079,.055,.021)
     for d in [-1,1]:
@@ -330,7 +349,7 @@ for j,(name,P,w,a,l) in enumerate([("jeep","b48347",.78,1.18,1.913),("wagon","de
     box(K,0,.892,0,.17,.238,1.13,.028)
     box("34312d",0,.803,.541 if pick else .864,1.262,.161,.591)
     box(P,0,.861,(-l+front+.1)*.5,1.151 if jeep else 2*w-.272,.563,l+front-.123,.059)
-    crown(P,-l+.039,front+.015,.568 if jeep else w+.042,.643 if jeep else w+.026,1.134 if jeep else (1.114 if small else 1.231),1.211,bulge=.061 if jeep or small else .033)
+    crown(P,-l+.039,front+.015,.568 if jeep else w+.042,.643 if jeep else w+.026,1.134 if jeep else (1.114 if small else 1.231),1.211,bulge=.125 if small else (.061 if jeep else .033))
     for side in [-1,1]:
         tube(K,(side*(.565 if jeep else w-.155),1.138 if jeep or small else 1.25,-l+.121),(side*(.628 if jeep else w-.145),1.221,front-.041),.007)
     nose()

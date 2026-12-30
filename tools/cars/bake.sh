@@ -3,4 +3,4 @@ set -e
 /content/godot --headless --path game -s ../tools/cars/pack.gd
 /content/godot --headless --path game --import > /content/import.log 2>&1
 cd game/vehicles
-zip -q /content/baked.zip {jeep,compact,pickup,wagon,tyre}{,_lod}.res driver.res cabin.res cabin_lod.res wear.jpg
+zip -q /content/baked.zip {jeep,compact,pickup,wagon,tyre}{,_lod}.res driver.res cabin*.res wear.jpg

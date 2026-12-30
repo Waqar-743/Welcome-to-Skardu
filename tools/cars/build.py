@@ -88,6 +88,8 @@ def save(name,lod=2600):
                 m=obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
             m.calc_loop_triangles()
             print(name,level,len(m.loop_triangles))
+            if name.startswith("cabin_"):
+                assert len(m.loop_triangles)<=16000
             for glass in [False,True]:
                 data=bytearray()
                 for tri in m.loop_triangles:
@@ -104,3 +106,5 @@ def save(name,lod=2600):
 exec(Path("tools/cars/chassis.py").read_text(encoding="utf-8-sig"))
 exec(Path("tools/cars/body.py").read_text(encoding="utf-8-sig"))
 exec(Path("tools/cars/cabin.py").read_text(encoding="utf-8-sig"))
+# Restore the livery mask after generating the instrument atlas.
+exec(Path("tools/cars/livery.py").read_text(encoding="utf-8-sig"))

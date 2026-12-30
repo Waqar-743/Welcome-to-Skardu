@@ -19,6 +19,14 @@ func run():
 	focus.transform = stage
 	world.set_focus(focus)
 	for i in 26: await process_frame
+	if "--driver" in OS.get_cmdline_user_args():
+		camera.set_process(false)
+		for id in ["jeep","wagon","pickup","compact"]:
+			await driver_photos(id, camera, stage)
+		camera.target = null
+		for i in 12: await process_frame
+		quit()
+		return
 	for id in ["jeep","wagon","pickup","compact"]:
 		var car=load("res://vehicles/rally_car.tscn").instantiate()
 		car.setup(id)
@@ -68,3 +76,42 @@ func run():
 	ghost.free()
 	for i in 6: await process_frame
 	quit()
+
+## Supplement dress.gd with both steering stops, a cutaway and the bonnet view.
+func driver_photos(id, camera, stage):
+	var car = load("res://vehicles/rally_car.tscn").instantiate()
+	car.setup(id)
+	root.add_child(car)
+	car.place(stage)
+	camera.target = car
+	for i in 20: await process_frame
+	car.freeze = true
+	car.set_physics_process(false)
+	car.set_process(false)
+	var model = car.model
+	var groups := {}
+	for uv in model.interior.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]:
+		if uv.x>1.5: groups[roundi(uv.x)] = true
+	for tag in range(2,9):
+		assert(groups.has(tag))
+	print(id," animation tags ",groups.keys())
+	for mesh in [model.driver.mesh, model.interior, model.exterior, model.shell.mesh,
+			load("res://vehicles/%s_lod.res" % id)]:
+		var triangles := 0
+		for s in mesh.get_surface_count():
+			triangles += int(mesh.surface_get_array_index_len(s) / 3.)
+		print(id," ",mesh.resource_path," surfaces=",mesh.get_surface_count()," triangles=",triangles)
+	for shot in ["over","cockpit","bonnet","left","right","profile","profileL","profileR"]:
+		camera.mode = 3 if shot=="bonnet" else (2 if shot=="cockpit" else 4)
+		camera._process(.05)
+		var angle: float = {"left":-.56,"right":.56,"profileL":-.56,"profileR":.56}.get(shot,0.)
+		model.animate(angle,0.,car.travel)
+		if shot.begins_with("profile"):
+			model.shell.hide()
+			var t = car.global_transform
+			camera.look_at_from_position(t*Vector3(1.66,.82,.09),t*Vector3(.39,.67,.09))
+			camera.fov = 46.
+		for i in 4: await process_frame
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_jpg("/content/review/%s_clear_%s.jpg" % [id,shot],.95)
+	car.free()

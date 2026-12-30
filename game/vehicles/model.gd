@@ -72,8 +72,9 @@ func build(id: StringName, ghost := false) -> void:
 			part.position.y = -.64
 			part.material_override = paint
 		driver.mesh = load("res://vehicles/driver.res")
-		interior = load("res://vehicles/cabin.res")
-		exterior = load("res://vehicles/cabin_lod.res")
+		var own := "_"+String(id) if ResourceLoader.exists("res://vehicles/cabin_"+String(id)+".res") else ""
+		interior = load("res://vehicles/cabin"+own+".res")
+		exterior = load("res://vehicles/cabin_lod"+(own if ResourceLoader.exists("res://vehicles/cabin_lod"+own+".res") else "")+".res")
 		cabin.mesh = exterior
 		paint.set_shader_parameter("sloped",id!=&"jeep")
 		paint.set_shader_parameter("axle",axle)
