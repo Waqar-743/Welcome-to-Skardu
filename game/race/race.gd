@@ -55,7 +55,25 @@ var missed: bool:
 var wrong: bool:
 	get: return route.wrong
 var penalty = 0
-var difficulty := 1
+var difficulty := Settings.START_DIFFICULTY
+var rivals := Settings.START_RIVALS
+var laps := Settings.START_LAPS
+var lap := 1
+var lap_start := 0.
+var last_lap := 0.
+var best_lap := 0.
+var rank := 1
+var standings := []
+var grid_origin := Vector3.ZERO
+var false_start := false
+var field := preload("field.gd").new()
+var simulation := false
+var race_arg := ""
+var records := ConfigFile.new()
+var records_path := "user://race_times.cfg"
+var menu_lap := 0.
+var auto_idle := 0.
+var auto_anchor := 0.
 var damage := preload("damage.gd").new()
 var slow_left := 0.
 var preview
@@ -75,18 +93,19 @@ func _ready():
 	_fit_barriers()
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--race="): race_arg=arg.trim_prefix("--race=")
 		if arg.begins_with("--eventpage="): capture=arg.trim_prefix("--eventpage=")
-	auto="--autoplay" in OS.get_cmdline_user_args() or capture=="drive"
+	auto=race_arg!="" or "--autoplay" in OS.get_cmdline_user_args() or capture=="drive"
 	weather=Weather.MODES.find(Weather.mode)
 	vehicles=load("res://vehicles/rally_car.gd").list() if ResourceLoader.exists(CAR) else Dummy.list()
 	add_to_group("rally_control")
-	if ResourceLoader.exists(CAR):
+	if ResourceLoader.exists(CAR) and not simulation:
 		preview=preload("showroom.gd").new()
 		add_child(preview)
 		preview.prepare(vehicles)
 		if not testing: World.set_focus(preview)
 		if capture in ["vehicle","weather"]:
-			row=1 if capture=="vehicle" else 2
+			row=1 if capture=="vehicle" else 5
 			capture="menu"
 	var layer=CanvasLayer.new()
 	add_child(layer)
@@ -107,7 +126,15 @@ func _ready():
 		if not "--weather" in " ".join(OS.get_cmdline_user_args()):
 			weather=clampi(int(cfg.get_value("last","weather",weather)),0,2)
 			if Weather.mode!=Weather.MODES[weather]: Weather.set_mode(Weather.MODES[weather])
+		rivals=clampi(int(cfg.get_value("last","rivals",rivals)),0,5)
+		laps=clampi(int(cfg.get_value("last","laps",laps)),1,5)
+		difficulty=clampi(int(cfg.get_value("last","difficulty",difficulty)),0,2)
 		if preview: preview.select(index)
+		records.load(records_path)
+	if auto:
+		rivals=0
+		laps=1
+		if race_arg!="": parse_race(race_arg)
 	apply()
 	read_best()
 	if capture=="settings":
@@ -144,32 +171,64 @@ func apply():
 	AudioServer.set_bus_volume_db(0,linear_to_db(prefs[2]*.25))
 	remember()
 
+func parse_race(value: String):
+	var parts=value.split(",")
+	if parts.size()!=3: return
+	rivals=clampi(int(parts[0]),0,5)
+	laps=clampi(int(parts[2]),1,5)
+	if parts[1].is_valid_int(): difficulty=clampi(int(parts[1]),0,2)
+	else:
+		for i in Settings.DIFFICULTY.size():
+			if parts[1].to_lower()==Settings.DIFFICULTY[i].title.to_lower(): difficulty=i
+
 func remember():
-	if testing: return
+	if testing or auto: return
 	var cfg=ConfigFile.new()
 	cfg.set_value("last","car",str(vehicles[index].id))
 	cfg.set_value("last","weather",weather)
+	cfg.set_value("last","rivals",rivals)
+	cfg.set_value("last","difficulty",difficulty)
+	cfg.set_value("last","laps",laps)
 	for i in prefs.size(): cfg.set_value("options",str(i),prefs[i])
 	cfg.save("user://rally.cfg")
 
 func save_path():
+	return "user://%s_%s_%s_%d_%d.sar"%["race" if rivals else "trial",vehicles[index].id,Weather.MODES[weather],laps,difficulty]
+
+func legacy_path():
 	return "user://stage_%s_%s.sar"%[vehicles[index].id,Weather.MODES[weather]]
 
 func read_best():
-	menu_best=0.0
-	if testing: return
-	if times.is_empty():
-		for spec in vehicles:
-			for mode in Weather.MODES:
-				var key="user://stage_%s_%s.sar"%[spec.id,mode]
-				var last=Replay.new()
-				last.restore(key,Track.checkpoints.size())
-				times[key]=last.best
-	menu_best=times.get(save_path(),0.0)
+	var key=save_path()
+	var saved: Vector2=records.get_value("records",key.get_file(),Vector2.ZERO)
+	menu_best=saved.x
+	menu_lap=saved.y
+	if testing or rivals or laps>1 or menu_best: return
+	var old=legacy_path()
+	if not times.has(old):
+		var last=Replay.new()
+		last.restore(old,Track.checkpoints.size())
+		times[old]=last.best
+	menu_best=times[old]
+	menu_lap=menu_best
+
+func save_result():
+	if not route.eligible or auto: return
+	var old: Vector2=records.get_value("records",path.get_file(),Vector2.ZERO)
+	var prior=old.x if old.x>0 else pb.best
+	record=not prior or elapsed<prior
+	if record and not rivals and not run.invalid:
+		run.best=elapsed
+		run.save(path)
+	var fastest=best_lap if not old.y or best_lap<old.y else old.y
+	if laps==1 and prior: fastest=minf(fastest,prior)
+	if testing and records_path=="user://race_times.cfg": return
+	records.set_value("records",path.get_file(),Vector2(elapsed if record else prior,fastest))
+	records.save(records_path)
 
 func switch(page):
 	screen=page
-	Engine.time_scale=Settings.CRASH_SLOW if page=="slow" else 1.
+	if not simulation: Engine.time_scale=Settings.CRASH_SLOW if page=="slow" else 1.
 	if preview:
 		preview.visible=page=="menu"
 		if preview.visible: preview.add_to_group("vehicle")
@@ -179,6 +238,7 @@ func switch(page):
 			if not testing: World.set_focus(preview)
 	if car and page=="menu":
 		read_best()
+		field.suspend(true)
 		car.controls_enabled=false
 		car.hide()
 		if car is RigidBody3D: car.freeze=true
@@ -192,7 +252,10 @@ func _exit_tree():
 
 func start():
 	remember()
+	read_best()
 	switch("loading")
+	field.clear()
+	field=preload("field.gd").new()
 	if car:
 		car.free()
 		ghost.free()
@@ -201,8 +264,10 @@ func start():
 	path=save_path()
 	if not testing: Weather.set_mode(Weather.MODES[weather])
 	pb=Replay.new()
-	if not testing: pb.restore(path,Track.checkpoints.size())
-	var real=not testing and ResourceLoader.exists(CAR)
+	if not testing and not rivals:
+		if not pb.restore(path,Track.checkpoints.size()*laps) and laps==1:
+			pb.restore(legacy_path(),Track.checkpoints.size())
+	var real=(not testing or simulation) and ResourceLoader.exists(CAR)
 	car=load(CAR).instantiate() if real else Dummy.new()
 	ghost=load("res://vehicles/ghost_car.tscn").instantiate() if real else Dummy.new()
 	camera=load("res://vehicles/car_camera.gd").new() if real else Camera3D.new()
@@ -223,7 +288,11 @@ func start():
 	if car is RigidBody3D: car.freeze=true
 	car.autopilot=auto
 	car.controls_enabled=false
-	car.place(Track.pose_at(0))
+	field.prepare(self)
+	var spot=field.grid(field.player_slot)
+	car.place(Track.pose_at(spot.x,spot.y))
+	if simulation:
+		for i in rivals: field.add_driver(self)
 	ghost.show_state(car.ghost_state())
 	warm_frames=0
 	ready_ground=testing
@@ -237,6 +306,15 @@ func retry():
 	switch("count")
 	run=Replay.new()
 	penalty=0
+	lap=1
+	lap_start=0.
+	last_lap=0.
+	best_lap=0.
+	rank=field.player_slot+1
+	standings=[]
+	false_start=false
+	auto_idle=0.
+	auto_anchor=field.grid(field.player_slot).x
 	route=Route.new()
 	damage.multiplier=Settings.DIFFICULTY[difficulty].player_damage
 	damage.repair()
@@ -247,10 +325,19 @@ func retry():
 	diff=0
 	ghost.hide()
 	car.controls_enabled=false
-	if car is RigidBody3D: car.freeze=true
-	car.place(Track.pose_at(0))
-	route.previous=car.global_position
-	countdown=3.0
+	var spot=field.grid(field.player_slot)
+	if car is RallyCar:
+		car.freeze=false
+		car.staging=true
+		car.model.set_grime(0.)
+		car.place(Track.pose_at(spot.x,spot.y),spot.x)
+	else: car.place(Track.pose_at(spot.x,spot.y))
+	field.reset(self)
+	progress=spot.x
+	route.good=progress
+	grid_origin=car.global_position
+	route.previous=grid_origin
+	countdown=Settings.START_SECONDS
 	audio.reset()
 	audio.play("tay_yaar",true)
 	audio.play("beep")
@@ -271,6 +358,8 @@ func watch(on: bool):
 		show.free()
 		show=null
 		camera.current=true
+	field.suspend(on)
+	if car is RallyCar: car.freeze=on
 	car.visible=not on
 	car.process_mode=Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_PAUSABLE
 	if not testing: World.set_focus(show.car if on else car)
@@ -286,9 +375,12 @@ func reset_car():
 	_recover(minf(target,next_gate()-Settings.RECOVER_GAP),Settings.RECOVER_PENALTY)
 
 func _recover(target: float,cost: int):
+	target=field.free_station(target,car)
+	if not is_finite(target): return
 	progress=target
 	route.good=target
-	car.place(Track.pose_at(target))
+	if car is RallyCar: car.place(Track.pose_at(target),target)
+	else: car.place(Track.pose_at(target))
 	route.previous=car.global_position
 	route.searched=Vector3.INF
 	penalty+=cost
@@ -302,7 +394,7 @@ func _recover(target: float,cost: int):
 	route.reversing=0.
 	route.wrong=false
 	flash=0.
-	run.record(elapsed,progress,car.ghost_state())
+	run.record(elapsed,race_distance(),car.ghost_state())
 	audio.seek(progress)
 
 func repair_car():
@@ -384,23 +476,28 @@ func advance(s: float,distance: float,dt: float):
 		route.uncounted=false
 		var t=elapsed+dt*pass_at.x
 		run.splits.append(t)
-		if pb.best: diff=t-pb.splits[gate-1]
+		if pb.best: diff=t-pb.splits[run.splits.size()-1]
 		flash=2.0
 		if finish:
-			elapsed=t
-			run.record(t,progress,car.ghost_state())
-			record=route.eligible and not auto and not run.invalid and (not pb.best or t<pb.best)
-			if record:
-				run.best=t
-				run.save(path)
-				times[path]=t
-			car.controls_enabled=false
-			switch("result")
-			audio.play("new_record" if record else "stage_complete",true)
-			return
-		route.gate+=1
-		route.good=line
-		audio.play(["checkpoint","good_pace","keep_pushing","checkpoint","shah_baash","on_track","well_done","keep_pushing","last_sector"][gate-2],true)
+			last_lap=t-lap_start
+			if best_lap==0. or last_lap<best_lap: best_lap=last_lap
+			if lap==laps:
+				elapsed=t
+				run.record(t,race_distance(),car.ghost_state())
+				_finish()
+				return
+			lap+=1
+			lap_start=t
+			progress-=Track.length
+			route.gate=1
+			route.good=0.
+			route.left_start=false
+			audio.seek(0.)
+			audio.play("checkpoint",true)
+		else:
+			route.gate+=1
+			route.good=line
+			audio.play(["checkpoint","good_pace","keep_pushing","checkpoint","shah_baash","on_track","well_done","keep_pushing","last_sector"][gate-2],true)
 	else:
 		# Ignore distant extensions of this line on unrelated bends. A cut
 		# that jumps over the expected station still requires a return.
@@ -418,19 +515,40 @@ func advance(s: float,distance: float,dt: float):
 		route.good=progress
 	elapsed+=dt
 	flash-=dt
-	if pb.best and flash<=0: diff=elapsed-pb.time_at(progress)
+	if pb.best and flash<=0: diff=elapsed-pb.time_at(race_distance())
 	if not run.invalid and run.frames.size()/run.STRIDE<=floori(elapsed*15+.000001):
-		run.record(elapsed,progress,car.ghost_state())
+		run.record(elapsed,race_distance(),car.ghost_state())
 	ghost.visible=pb.best>0 and prefs[5] and elapsed<=pb.best
 	if ghost.visible:
 		if "model" in ghost and "show" in ghost.model: ghost.model.show=smoothstep(3.2,6.5,ghost.global_position.distance_to(car.global_position))
 		ghost.show_state(pb.sample(elapsed))
 
+func race_distance() -> float:
+	return (lap-1)*Track.length+progress
+
+func _finish():
+	save_result()
+	car.controls_enabled=false
+	standings=field.results(self)
+	var totals=[]
+	for i in standings.size():
+		var entry=standings[i]
+		if entry.player: rank=i+1
+		else: totals.append("%.2f"%entry.total if is_finite(entry.total) else "DNF")
+	if race_arg!="": _report(totals,"%.2f"%elapsed,laps)
+	if not simulation:
+		for d in field.drivers: d.car.controls_enabled=false
+	switch("result")
+	audio.play("new_record" if record else "stage_complete",true)
+
+func _report(totals: Array,total: String,completed: int):
+	print("RACE position=%d of=%d laps=%d total=%s best_lap=%.2f rivals=[%s]"%[rank,rivals+1,completed,total,best_lap,",".join(totals)])
+
 func _physics_process(dt):
-	if not testing: tick(dt)
+	if not testing or simulation: tick(dt)
 
 func tick(dt):
-	if screen=="loading" and ready_ground and warm_frames>=(3 if testing else 7):
+	if screen=="loading" and ready_ground and (not field.plan or field.drivers.size()==rivals) and warm_frames>=(3 if testing else 7):
 		ghost.hide()
 		switch("sweep")
 		audio.play("get_ready",true)
@@ -438,28 +556,65 @@ func tick(dt):
 		sweep-=dt
 		if sweep<=0: retry()
 	elif screen=="count":
+		if not false_start and car.global_position.slide(Vector3.UP).distance_to(grid_origin.slide(Vector3.UP))>Settings.START_TOLERANCE:
+			false_start=true
+			penalty+=Settings.START_PENALTY
 		var n=ceil(countdown)
 		countdown-=dt
 		if countdown<.00001:
 			switch("drive")
-			if car is RigidBody3D: car.freeze=false
+			if car is RallyCar: car.staging=false
+			if false_start:
+				var spot=field.grid(field.player_slot)
+				if car is RallyCar: car.place(Track.pose_at(spot.x,spot.y),spot.x)
+				else: car.place(Track.pose_at(spot.x,spot.y))
+				route.previous=car.global_position
+			field.release()
 			car.controls_enabled=true
+			elapsed=float(penalty)
 			audio.play("go")
-			run.record(0,0,car.ghost_state())
+			run.record(elapsed,progress,car.ghost_state())
 		elif ceil(countdown)<n:
 			audio.play("beep")
 	elif screen=="drive":
+		field.step(self,dt)
 		_drive(dt)
+		if screen=="drive":
+			rank=1+field.ahead(lap-1,gate,progress)
+			if auto and (race_arg!="" or simulation): _auto_recover(dt)
+	elif screen=="result" and simulation:
+		field.step(self,dt)
 	elif screen=="slow":
+		field.step(self,dt)
 		slow_left-=dt/Settings.CRASH_SLOW
-		if slow_left<=.000001: switch("wreck")
+		if slow_left<=.000001:
+			if simulation: switch("result")
+			else:
+				if race_arg!="":
+					var totals=[]
+					for entry in field.results(self):
+						if not entry.player: totals.append("%.2f"%entry.total if is_finite(entry.total) else "DNF")
+					rank=rivals+1
+					_report(totals,"DNF",lap-1)
+				switch("wreck")
 	elif screen=="replay":
 		progress=show.s
 		if show.finished(): watch(false)
 
+# Keep an unattended benchmark running after a spin. Charge normal recovery time.
+func _auto_recover(dt: float):
+	auto_idle+=dt
+	if race_distance()-auto_anchor>=Settings.RECOVER_MOVE and not missed and not route.river:
+		auto_anchor=race_distance()
+		auto_idle=0.
+	if auto_idle>=Settings.RECOVER_WAIT:
+		reset_car()
+		auto_anchor=race_distance()
+		auto_idle=0.
+
 ## The menu photograph shows the jeep in clear weather. Any other choice is shown as it is.
 func live():
-	return screen=="menu" and preview and (row in [1,2] or weather!=0 or str(vehicles[index].id)!="jeep")
+	return screen=="menu" and preview and (row in [1,5] or weather!=0 or str(vehicles[index].id)!="jeep")
 
 func _process(_dt):
 	if live():
@@ -478,6 +633,9 @@ func _process(_dt):
 					get_tree().quit()
 	if not car or testing: return
 	if screen=="loading":
+		if field.plan and field.drivers.size()<rivals:
+			field.add_driver(self)
+			warm_frames=0
 		warm_frames+=1
 		# Draw the cockpit and bonnet once behind the loading card, so their shaders are ready.
 		if "mode" in camera: camera.mode=[0,2,4,3,0][mini(warm_frames,4)]
@@ -511,7 +669,7 @@ func _input(e):
 		var slot=hud.hit(screen,pos)
 		if e is InputEventMouseMotion and slot>=0: row=slot
 		if e is InputEventMouseButton and e.pressed:
-			var edit=(screen=="menu" and slot in [1,2]) or (screen=="settings" and slot in range(8))
+			var edit=(screen=="menu" and slot in range(1,6)) or (screen=="settings" and slot in range(8))
 			if slot>=0 and (edit or e.button_index==MOUSE_BUTTON_LEFT): row=slot
 			if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 				var up=e.button_index==MOUSE_BUTTON_WHEEL_UP
@@ -560,7 +718,13 @@ func handle(k):
 				if preview: preview.select(index)
 				read_best()
 				remember()
-			elif row==2:
+			elif row in [2,3,4]:
+				if row==2: rivals=posmod(rivals+d,6)
+				if row==3: difficulty=posmod(difficulty+d,3)
+				if row==4: laps=1+posmod(laps-1+d,5)
+				read_best()
+				remember()
+			elif row==5:
 				weather=posmod(weather+d,3)
 				Weather.set_mode(Weather.MODES[weather])
 				if preview and Weather.wetness==0:
@@ -591,8 +755,7 @@ func handle(k):
 		"result":
 			if ok:
 				if row==0:
-					if record: pb=run
+					if record and not rivals and run.best: pb=run
 					retry()
-				elif row==1:
-					if can_replay(): watch(true)
+				elif row==1 and can_replay(): watch(true)
 				else: switch("menu")

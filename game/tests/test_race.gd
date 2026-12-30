@@ -112,6 +112,101 @@ func rules(race,track):
 	race.tick(.1)
 	check(not race.route.rim and edge.has_point(Vector2(race.car.position.x,race.car.position.z)) and race.gate==1,"rim return")
 
+func grid_rules(r,track):
+	r.parse_race("5,Medium,2")
+	r.simulation=true
+	r.auto=false
+	r.records_path="user://test_race_grid.cfg"
+	r.start()
+	r.retry()
+	var field=r.field
+	check(field.drivers.size()==5 and field.traffic.size()==6 and r.rank==6,"six on grid")
+	var numbers={17:true}
+	for d in field.drivers:
+		check(d.progress<0. and d.progress>r.progress,"behind line, in front of player")
+		check(not numbers.has(d.number),"unique number")
+		check(d.number==[47,68,23,12,42][d.slot],"number matches door")
+		numbers[d.number]=true
+		check(not d.car.is_in_group("vehicle") and d.car.effects_level==1,"no rival contact shadow")
+		for c in field.traffic:
+			if d.car!=c: check(c.position.distance_to(d.car.position)>3.,"grid clearance")
+	Input.action_press("accelerate")
+	r.car.drive(0.,1./60.)
+	check(r.car.throttle>0. and not r.car.hand and r.car.clutch==0.,"rev without launching")
+	Input.action_press("handbrake")
+	r.car.drive(0.,1./60.)
+	Input.action_release("handbrake")
+	r.car.drive(0.,1./60.)
+	Input.action_release("accelerate")
+	check(r.car.clutch>0. and not r.car.hand,"manual launch")
+	r.car.position+=Vector3.RIGHT*.45
+	r.tick(.5)
+	check(not r.false_start,"within tolerance")
+	r.car.position+=Vector3.RIGHT*.2
+	r.tick(.5)
+	r.tick(2.)
+	check(r.false_start and r.penalty==Settings.START_PENALTY and r.elapsed==r.penalty,"one false start penalty")
+	check(r.car.position.distance_to(r.grid_origin)<.01,"no start advantage")
+	r.retry()
+	r.tick(3.)
+	check(r.penalty==0 and not r.false_start and r.rank==6,"clean restart")
+	var d=field.drivers[0]
+	var stopped=field.drivers[1].car
+	stopped.s=fposmod(d.car.s+20.,track.length)
+	stopped.road_side=d.car.road_side
+	var block=field.drivers[2].car
+	block.s=d.car.s
+	block.road_side=d.car.road_side+Settings.RIVAL_SPACE
+	d.decide([d.car,stopped,block],r.progress,r.car.position,15.)
+	check(d.passing==stopped and d.desired<stopped.road_side and d.limit<15.,"brake and pass on free side")
+	stopped.s=fposmod(d.car.s-Settings.RIVAL_MERGE-1.,track.length)
+	d.decide([d.car,stopped],r.progress,r.car.position,15.)
+	check(not d.passing and absf(d.desired)<Settings.RIVAL_SPACE,"merge after passing")
+	d.stalled=Settings.RECOVER_WAIT
+	d.car.wading=true
+	field.step(r,.02)
+	check(d.penalty==Settings.RECOVER_PENALTY and not d.car.wading,"stalled rival returns with penalty")
+	r.retry()
+	r.tick(3.)
+	d.gate=2
+	d.progress=530.
+	check(field.ahead(0,1,820.)==1,"gates outrank distance")
+	check(field.ahead(0,2,525.)==1 and field.ahead(0,2,535.)==0,"same gate distance")
+	check(field.ahead(1,1,1.)==0,"lap outranks gates")
+	var at=field.free_station(field.drivers[1].progress,d.car,r.car.position)
+	check(track.pos_at(at).distance_to(r.car.position)>=Settings.RIVAL_HIDDEN,"safe return out of view")
+	for c in field.traffic:
+		if c!=d.car: check(track.pos_at(at).distance_to(c.position)>=Settings.RIVAL_CLEAR,"safe return clear")
+	# Sweep through two laps while the real cars stay stationary between calls.
+	finish_lap(r,track)
+	check(r.lap==2 and r.gate==1 and r.screen=="drive" and r.best_lap>0.,"second lap")
+	check(r.rank==1 and r.progress<4. and r.run.splits.size()==10,"lap reset and live order")
+	d.total=1.
+	d.best=.5
+	field.drivers[1].car.damage.strike(80.,Vector3.LEFT,Vector3.RIGHT)
+	finish_lap(r,track)
+	check(r.screen=="result" and r.rank==2 and r.standings.size()==6,"race result")
+	check(r.standings[1].player and r.standings[2].estimate and is_inf(r.standings[-1].total),"finish, estimate and wreck")
+	check(r.record and r.run.splits.size()==20 and not r.ghost.visible,"race splits")
+	var cfg=ConfigFile.new()
+	check(cfg.load(r.records_path)==OK,"saved records")
+	var saved=cfg.get_value("records",r.path.get_file(),Vector2.ZERO)
+	check(is_equal_approx(saved.x,r.elapsed) and is_equal_approx(saved.y,r.best_lap),"saved lap and race")
+	r.difficulty=2
+	check(r.path!=r.save_path(),"separate difficulty")
+	r.difficulty=1
+	r.laps=1
+	check(r.path!=r.save_path(),"separate lap count")
+	r.laps=2
+	r.rivals=0
+	check(r.path!=r.save_path(),"separate time trial")
+	r.rivals=5
+	r.elapsed+=2.
+	r.best_lap-=.2
+	r.save_result()
+	check(not r.record and r.records.get_value("records",r.path.get_file()).y<saved.y,"lap improves independently")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(r.records_path))
+
 func _run():
 	await process_frame
 	var track=root.get_node("Track")
@@ -120,22 +215,30 @@ func _run():
 	root.add_child(race)
 	race.hud.scale=Vector2(.8,.8)
 	race.hud.position=Vector2(55,90)
-	mouse(race,125,383)
+	mouse(race,125,300)
 	check(race.row==1,"vehicle hover")
 	if race.preview:
 		var nodes=race.preview.find_children("*","",true,false).size()
 		var model=race.preview.models[0]
 		for i in 30:
-			mouse(race,461,380,MOUSE_BUTTON_LEFT)
+			mouse(race,461,300,MOUSE_BUTTON_LEFT)
 			check(race.index==(i+1)%race.vehicles.size() and race.preview.models[race.index].visible,"vehicle click")
 		check(nodes==race.preview.find_children("*","",true,false).size() and model==race.preview.models[0],"preview leak")
-		mouse(race,315,380,MOUSE_BUTTON_LEFT)
-		mouse(race,433,380,MOUSE_BUTTON_WHEEL_UP)
+		mouse(race,315,300,MOUSE_BUTTON_LEFT)
+		mouse(race,433,300,MOUSE_BUTTON_WHEEL_UP)
 		check(race.index==0,"previous car")
-	mouse(race,420,435,MOUSE_BUTTON_WHEEL_DOWN)
+	mouse(race,420,350,MOUSE_BUTTON_WHEEL_DOWN)
+	mouse(race,420,402,MOUSE_BUTTON_LEFT)
+	mouse(race,420,450,MOUSE_BUTTON_LEFT)
+	check(race.rivals==1 and race.difficulty==2 and race.laps==2,"grid menu")
+	mouse(race,420,350,MOUSE_BUTTON_WHEEL_UP)
+	mouse(race,315,402,MOUSE_BUTTON_LEFT)
+	mouse(race,315,450,MOUSE_BUTTON_LEFT)
+	check(race.rivals==0 and race.difficulty==1 and race.laps==1,"trial menu")
+	mouse(race,420,500,MOUSE_BUTTON_WHEEL_DOWN)
 	check(race.weather==1 and root.get_node("Weather").mode=="rain","weather wheel")
-	mouse(race,420,435,MOUSE_BUTTON_WHEEL_UP)
-	mouse(race,420,495,MOUSE_BUTTON_LEFT)
+	mouse(race,420,500,MOUSE_BUTTON_WHEEL_UP)
+	mouse(race,420,550,MOUSE_BUTTON_LEFT)
 	check(race.screen=="settings","settings click")
 	var quality=race.prefs[0]
 	mouse(race,400,181,MOUSE_BUTTON_LEFT)
@@ -247,5 +350,6 @@ func _run():
 	race.path="user://test_event.sar"
 	finish_lap(race,track)
 	check(race.screen=="result" and not race.record and not FileAccess.file_exists(race.path),"autoplay record")
+	grid_rules(race,track)
 	print("Race failures ",fails)
 	quit(int(fails>0))

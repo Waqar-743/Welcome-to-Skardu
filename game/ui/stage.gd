@@ -9,7 +9,7 @@ const VIEWS=["Chase","Far chase","Cockpit","Bonnet","Onboard"]
 const VIEW_ICONS=["view_chase","view_chase","view_cockpit","view_bonnet","view_onboard"]
 const SHOT_ICONS={5:"view_chase",6:"view_drone",7:"view_onboard"}
 # First row, vertical pitch and row count. Drawing and pointer input share these.
-const LAYOUT={"menu":[310,55,4],"settings":[165,53,9],"pause":[260,54,4],"result":[504,49,3],"wreck":[308,54,3]}
+const LAYOUT={"menu":[227,51,7],"settings":[165,53,9],"pause":[260,54,4],"result":[504,49,3],"wreck":[308,54,3]}
 var touch=false
 var r
 var font
@@ -109,6 +109,7 @@ func stamp(t):
 
 func rows(page):
 	if page=="wreck" and r.difficulty!=0: return 2
+	if page=="result" and not r.can_replay(): return 2
 	return LAYOUT[page][2]
 
 func show_recover():
@@ -164,7 +165,42 @@ func gap_color(t):
 func gap(t):
 	return "%+.2f"%t if roundi(t*100)!=0 else "0.00"
 
+func result_actions():
+	item(0,"Restart","","retry")
+	if r.can_replay(): item(1,"Watch replay","","replay")
+	item(rows("result")-1,"Menu","","home")
+
+func classification():
+	box(516,34,364,464)
+	box(516,34,364,6,SUN)
+	label(74,85,"NEW RECORD" if r.record else "RACE COMPLETE",24,SUN)
+	label(72,146,"P%d / %d"%[r.rank,r.standings.size()],48)
+	label(289,144,stamp(r.elapsed),42)
+	label(554,89,"%d %s    /    %s"%[r.laps,"LAP" if r.laps==1 else "LAPS",Settings.DIFFICULTY[r.difficulty].title.to_upper()],18,MUTED)
+	label(554,140,Weather.MODES[r.weather].capitalize(),21)
+	box(64,169,795,33,Color("193c4a"))
+	for col in [[76,"POS"],[137,"DRIVER"],[340,"CAR"],[511,"BEST LAP"],[643,"PEN"],[759,"TOTAL"]]:
+		label(col[0],192,col[1],15,MUTED)
+	for i in r.standings.size():
+		var entry=r.standings[i]
+		var y=230+i*41
+		var ink=INK if entry.player else PAPER
+		if entry.player: box(64,y-27,795,39,SUN)
+		elif i%2: box(64,y-27,795,39,Color("ffffff09"))
+		label(80,y,i+1,19,ink)
+		label(137,y,entry.driver,19,ink)
+		label(340,y,entry.model,19,ink)
+		right(595,y,stamp(entry.best) if entry.best else "—",18,ink)
+		right(683,y,"+%ds"%entry.penalty if entry.penalty else "—",18,ink)
+		var total=stamp(entry.total) if is_finite(entry.total) else "DNF"
+		right(844,y,("~ " if entry.estimate else "")+total,19,ink)
+	label(76,482,"~ Estimated finish     /     Totals include penalties",16,MUTED)
+	result_actions()
+
 func result():
+	if r.rivals or r.laps>1:
+		classification()
+		return
 	var best=r.pb.best>0
 	pic("gold" if r.record else "silver",396,53,88,88)
 	label(74,79,"NEW RECORD" if r.record else "STAGE COMPLETE",24,SUN)
@@ -201,9 +237,7 @@ func result():
 			right(483,y,gap(delta),18,gap_color(delta))
 		else:
 			right(483,y,"—",18,MUTED)
-	item(0,"Retry","","retry")
-	item(1,"Watch replay","","replay")
-	item(2,"Main menu","","home")
+	result_actions()
 
 func replay():
 	var show=r.show
@@ -252,7 +286,8 @@ func warnings():
 		label(975,61,warning,21,SUN)
 	elif r.flash>0:
 		box(958,28,292,50)
-		label(975,61,"CP %02d    "%(r.gate-1)+stamp(r.run.splits[-1]),22)
+		var split="LAP %d    "%(r.lap-1) if r.gate==1 else "CP %02d    "%(r.gate-1)
+		label(975,61,split+stamp(r.run.splits[-1]-r.lap_start if r.gate!=1 else r.last_lap),22)
 	if show_recover():
 		var area=recover_rect()
 		var y=area.get_center().y
@@ -283,9 +318,16 @@ func _draw():
 		label(44,69,stamp(r.elapsed),34)
 		label(45,103,"CP  %02d / %02d"%[r.gate-1,Track.checkpoints.size()-1],17,MUTED)
 		if r.pb.best: label(167,103,"%+.2f"%r.diff,18,SUN if r.diff>0 else Color("84efbf"))
+		box(30,126,244,66)
+		label(45,149,"LAP %d / %d"%[r.lap,r.laps],18,SUN)
+		right(258,149,"POS %d / %d"%[r.rank,r.rivals+1] if r.rivals else "TIME TRIAL",17)
+		var best=r.best_lap if r.best_lap else r.menu_lap
+		label(45,177,stamp(r.elapsed-r.lap_start),17)
+		right(258,177,"Best "+(stamp(best) if best else "—"),16,MUTED)
 		box(30,510,188,188)
 		draw_polyline(route,MUTED,3,true)
 		if r.ghost.visible: draw_circle(dot_at(r.ghost.position),5,PAPER)
+		for d in r.field.drivers: draw_circle(dot_at(d.car.position),4,MUTED if d.done() else PAPER)
 		draw_circle(dot_at(r.car.position),6,SUN)
 		box(1012,594,238,104)
 		label(1027,656,"%03d"%roundi(r.car.speed_kmh()*(.62137 if r.prefs[3] else 1.0)),52)
@@ -295,7 +337,14 @@ func _draw():
 		box(1029,674,203*clampf(r.car.rpm/r.car.redline,0,1),6,SUN)
 		condition_bar()
 		if page=="drive": warnings()
-		if page=="count" or r.elapsed<.65:
+		if r.false_start and r.field.clock<Settings.START_WARNING:
+			box(467,272,346,45)
+			label(491,302,"FALSE START     +%d seconds"%Settings.START_PENALTY,21,SUN)
+		elif page=="count" and not r.auto:
+			box(428,272,424,45)
+			var pulled="staged_hand" in r.car and r.car.staged_hand
+			label(448,301,"Release the handbrake at GO" if pulled else "Hold throttle to rev   /   Wait for GO to launch",17)
+		if page=="count" or r.field.clock<.65:
 			box(575,166,130,90)
 			label(601 if page=="drive" else 622,235,"GO" if page=="drive" else str(ceili(r.countdown)),60,SUN)
 		if hint_left>0:
@@ -307,7 +356,7 @@ func _draw():
 	elif page!="sweep":
 		if r.live():
 			if r.row==1: vehicle_card()
-			elif r.row==2 and Weather.mode==&"rain":
+			elif r.row==5 and Weather.mode==&"rain":
 				box(1060,636,160,50)
 				pic("rain_lamps",1070,643,36,36)
 				label(1113,668,"Lamps on",18)
@@ -320,19 +369,19 @@ func _draw():
 			label(156,92,"SARFARANGA RALLY",30)
 			draw_string(urdu,Vector2(158,128),"سرفرنگا ریلی",HORIZONTAL_ALIGNMENT_LEFT,-1,27,SUN)
 		if page=="menu":
-			label(76,210,"SKARDU     /     COLD DESERT",19,MUTED)
-			label(73,259,"5.00 km    TIME TRIAL",32)
-			label(76,289,"BEST    "+(stamp(r.menu_best) if r.menu_best else "—"),18,SUN)
-			item(0,"START STAGE","","stopwatch")
-			item(1,"Vehicle",r.vehicles[r.index].name,["jeep","suv","pickup","car"][r.index%4])
-			item(2,"Weather",Weather.MODES[r.weather].capitalize(),"weather_"+Weather.MODES[r.weather])
-			item(3,"Settings","","settings")
-			label(76,552,r.vehicles[r.index].get("description",""),15,MUTED)
-			pic("keyboard",74,562,32,32)
-			label(115,586,"WASD   Drive      SPACE   Handbrake",18)
-			label(76,617,"C  Camera     M  Gearbox     Q/E  Shift",17)
-			pic("horn",381,594,30,30)
-			label(416,617,"H  Horn",17)
+			label(74,170,"SKARDU    /    5.00 km    /    "+("RACE" if r.rivals else "TIME TRIAL"),21,MUTED)
+			label(74,205,"BEST    "+(stamp(r.menu_best) if r.menu_best else "—"),18,SUN)
+			label(285,205,"LAP    "+(stamp(r.menu_lap) if r.menu_lap else "—"),18,MUTED)
+			item(0,"START RACE" if r.rivals else "START STAGE","","stopwatch")
+			item(1,"Car",r.vehicles[r.index].name,["jeep","suv","pickup","car"][r.index%4])
+			item(2,"Rivals",str(r.rivals) if r.rivals else "Time trial","car")
+			item(3,"Difficulty",Settings.DIFFICULTY[r.difficulty].title,"gold")
+			item(4,"Laps",str(r.laps),"stopwatch")
+			item(5,"Weather",Weather.MODES[r.weather].capitalize(),"weather_"+Weather.MODES[r.weather])
+			item(6,"Settings","","settings")
+			label(76,602,r.vehicles[r.index].get("description",""),15,MUTED)
+			label(76,628,"WASD Drive    SPACE Handbrake    C Camera",16)
+			label(76,649,"M Gearbox      Q/E Shift      H Horn      R Recover",16)
 		elif page=="settings":
 			for i in 8:
 				item(i,["Quality","Resolution","Volume","Speed","Camera shake","Ghost","FPS","Voices"][i],r.OPTIONS[i][r.prefs[i]],["","","volume","","camera","ghost","",""][i])
@@ -344,7 +393,7 @@ func _draw():
 		elif page=="wreck": wreck()
 		elif page=="loading": label(76,348,"PREPARING STAGE",28)
 		elif page=="result": result()
-		label(76,669 if page=="result" else 663,"ARROWS   Select      ENTER   Confirm      Scroll or click",15,MUTED)
+		label(76,669 if page in ["result","menu"] else 663,"ARROWS   Select      ENTER   Confirm      Scroll or click",15,MUTED)
 	if r.prefs[6]:
 		var y=132 if page=="drive" and r.route.uncounted else 90
 		box(1118,y,132,36)
