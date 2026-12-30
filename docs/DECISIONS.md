@@ -229,3 +229,171 @@ Collected from the working notes. Where two rows disagree, the later one is in t
 | Sculpted sweeps, tapering strands and a fixed tie | Hair cards or animated wind | Clean silhouette without alpha sorting or moving through the collar. |
 | Painted eyes and facial hair on shaped planes | Separate eyes and beard shells | Keeps the head under 4,000 triangles and preserves cheek stubble. |
 | Smaller seated patch, full-width standing patch | Equal widths | The harness covers the ends of a full-width badge. |
+
+# Night work, 31 December 2026
+These are newer than everything above. Every number mentioned is in `game/settings.gd`.
+
+## Lead
+| Chosen | Other options | Why |
+|---|---|---|
+| All cars keep the WAQAR AHMED strip, also the rivals | Rival names on their cars | You asked for the name on the cars. On the results the rivals have their own names |
+| First launch: 3 rivals, Medium, 1 lap | Time trial first; 5 rivals | Shows the race at once and stays quick on this laptop |
+| Sun at 16:27 | 15:45 as before; closer to sunset | Long shadows and gold light while the road stays readable |
+| Seven jumps placed into the baked road, dunes up to the road side | Dunes only at a distance | You asked for no flat plain |
+| A missed gate asks for a return to that gate; the lap and the race do not count for records | End the run at once | You can still finish and watch the replay |
+| Lap records count per lap: one missed gate does not spoil the later laps | Whole race invalid | Fairer over 5 laps |
+| A lap with a wreck does not count, even after the Easy repair | Count it with the penalty | The repair gives 65 health back |
+| Softer drops, thinner blown sand, larger mud lumps than first delivered | The stronger first versions | They covered the car or looked like stripes |
+
+## Desert, road and light
+| Chosen | Other options | Why |
+|---|---|---|
+| Keep the original east-southeast wind, with 146 m and 32 m ridge spacings and curved, tapering tips | Isolated equal-sized crescents or a continuous sawtooth | Broad ridges read from a moving car. Gaps between them let the smaller dunes show through. |
+| Scale the length of each slip face with its height | Fixed crest fraction | Keeps a similar angle on low and high dunes. |
+| Preserve the first 24 m of bank and ease the dunes in beyond it and the 48 m rim | Stop relief at a sharp boundary | Keeps the shoreline and the join to the real 8 m ground continuous. |
+| Open a shallow left sightline approaching the bluff and a steeper one from 464 to 645 m | Cut the full 500 m stretch equally deeply | The river comes closest in the middle. A deep cut on the approach would make a trench. |
+| Grade the road to fixed elevations with a double crest near 1930 and 2058 m, a dip at 3410 m and two short sets of whoops | Follow every generated crest or flatten the racing line | Keeps the landings and long climbs predictable when the dune height is tuned. |
+| Seven rounded launches at 604, 884, 1266, 1772, 2288, 3220 and 3550 m | Keep the old 4180 m jump or use taller lips | The last bends need grip. Four launches lead into old landing windows. A simple suspension check predicted heavy compression at 120 km/h with taller lips. |
+| Exclude radii below 100 m from 16 m before to 60 m after launch | Check only the crest or exclude only hairpins | Leaves the car on a shallow arc through takeoff and landing. |
+| Keep the old sand resistance envelope along the race line | Drive resistance from the new dune coverage | Preserves the pilot’s pace and variation in loose sand on the road. |
+| Project station along the tangent and store a folded 50 m cycle in surface alpha under the road, with a filtering margin | Add a sampler, use the river channel or project onto a world axis | Bilinear filtering works through the wrap and bends. Alpha remains sand beyond the shoulder. |
+| Faded ivory paint on a warm grey base, short dashes every 12.5 m, sparse rectangular repairs and small broken spots | Fresh white paint or a continuous line | Gives a worn road a readable centre without covering the aggregate. |
+| Reuse drift fissures under tyres, the signed bank and a normal 20 m ahead for the braking stain | Generate cells per pixel or add a curvature map | Reuses filtered cracks and anticipates bends with one extra road-only lookup. |
+| Let sand tongues reach in from the shoulders with soft, intermittent drifts in the middle | Uniform dusty overlay | The edges break up while rubber and cracks stay legible at speed. |
+| Darken local hollows and warp wind-aligned ripples on the backs | Regular stripes on every face | The smooth slip faces and gravel floors separate in low light. |
+| One rock mesh per 256 m tile in the race square, with seeded groups around a larger stone and a second scatter pass by the track | Stream the original sparse rock tiles or give every boulder its own node | Some original tiles are absent. The mesh and physics share one persistent layout even after a camera cut. |
+| Use 0.5–1.6 m collision radii and a 64 m lookup grid | Mesh collisions or a scan of all stones | Shares sphere shapes and keeps nearby queries local. A 1.5 m margin covers nearest-vertex mask error. |
+| Bake up to 270 m towards the sun with a widening penumbra. Use the lower of baked and live direct visibility | Multiply both shadows into albedo or draw more shadow layers | Terrain never casts live shadows. The sky fill remains visible in overlapping shadows. |
+| Cool clear-weather fill, amber key, stronger sun halo, light sunward fog and slightly brighter neutral snow on distant peaks | Uniform warm fog or higher exposure everywhere | Keeps distant ridges and shaded dune faces distinct. Storms keep their own fog and skip baked sun shadows. |
+| Anchor curved dune heads and hollows on alternating sides of the course | Increase the height of the whole field uniformly | The view at 1400 m opens down one flank, 2700 m enters a cut and 3000 m climbs between staggered crests. |
+| Blend from 8 to 23 m on ordinary shoulders and 14 to 45 m on the outside of tight bends and after jumps | Keep the old 44 m transition everywhere | The old blend gave the dunes only 7% of their height at 14 m. The wider recovery areas still give a driver room to straighten up. |
+| Correct steep triangles locally with the road vertices held fixed | Smooth all the shoulders again | Keeps the sharp tips and the road profile that passed the lap tests. |
+| Neutral aggregate under warm light, a thin film of dust near the verge and less wet darkening on pavement | Lighten the entire frame or boost the centre paint | Keeps the lighter stones and the repairs visible in the wet without changing the puddle map. |
+| Use two smooth world-space waves to move the tracks and vary the length of each pair with local dust | Steer with the road normal or use a constant lateral offset | The old steering factor magnified an 8-bit normal step to nearly 10 cm. The normal still controls braking intensity. |
+| Smooth and slightly darken snow where the wheels press it | Expose a strip of tar under each tyre | Compacted snow retains its pale colour in overcast light. |
+| Widen the ripples to about 27 cm and suppress them on snowy or lee faces | Increase contrast on the original fine pattern | The wider ripples survive filtering farther from the car. Coarser stones and darker gravel distinguish the hollow floors. |
+| Warm the clear key and increase its energy by 9% | Raise exposure or reduce the sky fill | Separates sunlit slopes from shaded ones while keeping the old storm intensity. |
+| Sample broad red-channel noise with a curved wind projection for the drifts | Stretch the high-frequency green channel | Avoids the parallel scratches visible on the 1000 m approach. |
+| Keep the stems upright through 46? and fit the root edge to the slope | Tilt the entire card from chase height | The base stays planted across a bank. Overhead views still see the broad side of the card. |
+| Use taller, narrower tufts and a 12% close alpha cutoff for sparse grass | One cutoff for all four plants | At 16 pixels the old cutoff erased the upper half of the grass. Denser bushes can keep sharper leaf edges. |
+| Give bushes a faint contact about 59% of their width and skip grass and small pebbles | Give every instance a dark oval | Fine blades can disappear between pixels. An isolated dark spot then reads as a hole. |
+| Tilt each rock to four samples around its base and bury it deeper on convex ground | Lower every rock by a fixed height | The downhill rim stays in the sand without hiding small stones on level ground. |
+| Warm the binder and carry a light dust film across the centre at every distance | Change the sky colour or tint only the near texture | Keeps the road grey under blue skylight and preserves the light on the dunes. |
+| Save a compressed copy of the surface blue channel for the car | Read the texture back in the browser | Four byte lookups match the shader grid and use about 2.25 MiB of CPU memory. |
+| Check a 12 m span in all directions around each group and sightlines to seated spectators from alongside and 18 m back | Check only the slope across the road | Captures diagonal slopes and the dune that screened the group at 2880 m. |
+| Ease the spectator ground to a 9% uphill or 2.5% downhill slope, including the locally steep rows at 2230 and 4270 m | Flatten every group completely | Lets the back row see over the rail and blends into the dune without moving the road. |
+
+## Driving, camera and engine sound
+| Chosen | Other options | Why |
+|---|---|---|
+| Round combined tyre force exponentially above 70% of available grip and ease grip down as load rises | Hard clamp, separate longitudinal and lateral peaks | Braking progressively uses up the same grip needed for steering. |
+| Project each contact from the car’s continuous track offset and blend across 2.5 m centred on the shoulder | Read the closest mask pixel, switch all wheels together | The 2 m grid would change friction in steps. One axle can straddle the edge. |
+| Keep launch torque and increase drag near rated speed, with extra rolling resistance on sand | Increase air drag throughout the run | Preserve the run up to jumps and get a similar sand speed penalty across the four cars. |
+| Scale engine force and the onset of extra drag with power, and increase drag as power falls | Clip velocity at a speed limit | Damage can slow a car gradually while hills still affect its speed. |
+| Use pedal ramps and speed-dependent lock and steering rate | Instant keyboard steering | Short taps at speed leave room for corrections. |
+| Soften the loaded front brakes, reduce rear grip and assist yaw towards about 31° on a deliberate brake turn | Lock the rear axle under all braking, set the orientation directly | Preserve straight stops and make the slide respond to opposite lock or throttle. |
+| Fade in rear drive, a limited force slowing the front axle and a yaw target at full low-speed lock | Rely on engine torque alone | Make a repeatable tight turn possible even on snow. The assist fades with lost support. |
+| Keep handbrake lock separate and ramp it in and out | Instant rear lock | Preserve the powered handbrake flick without a sudden grip change. |
+| Disable deliberate slide triggers for the lap pilot and give a non-null command priority while controls are enabled | Let the pilot use every player assist | Keep automated braking on line and let a computer driver request a slide independently. |
+| Read jump distances or records with an s field, with 30 m/s general, 20 m/s compact and 15.5 m/s late crest limits | Use one approach speed for all chassis | The short car and the bend around 4180 m have less landing margin. |
+| Lower the centre of mass and use physical pitch and roll, progressive stops and separate roll damping | Move only the shell, clamp body angles | Keep the cabin, driver, cameras, collision body and replay aligned and allow crash rolls. |
+| Give the pickup the softest springs and the wagon the firmest, with modest extra compression damping | Equal rates, high landing damping | The first drop estimate used only about 7 cm of travel. Softer damping leaves a visible squat. |
+| Aim at the terrain normal 0.32 s ahead and damp angular velocity in flight | Align to world up, hold the take-off angle | Prepare for a sloped landing without continuous spin. |
+| Animate individual tread speeds on the live car and retain one spin angle in recordings | Extend the ghost packet | Show rear spin and lock while keeping old recordings readable. |
+| Bias the lagged chase direction towards sideways travel, with a 0.34 s vertical landing pulse at 11% amplitude inside | Roll the horizon, add random vibration | Keep the slide visible and dashboard movement small. |
+| Use coupled speed for shift decisions and let audible revs flare independently | Shift on flared rpm | Avoid repeated upshifts while spinning the wheels or jumping. |
+| Pitch gravel higher and quieter on pavement, use a brighter skid there and a low overrun layer | One gravel mix on both surfaces | Separate the surfaces and power states using the existing samples. |
+| Limit the main car bus at −2 dB and rank rivals once per frame, using the 3600 rpm loop within 43 m | Four loops on every car, fixed player index | Leave mix headroom and keep the camera target or standalone replay prominent. |
+| Temporarily replace the in-memory height and track arrays for level and 20° tests, then restore them | Pick an uneven section of the live course | Compare speed and grip at equal grades while retaining the real course for the lap suite. |
+| Two consecutive turns from rest and 30 km/h in opposite directions, 54 s terminal speed runs and seeded keyboard sequences | Single turn, short speed sample, unseeded inputs | Detect changing spin rates, allow slow cars to converge and reproduce failures. |
+| Estimate the horizontal tyre forces with quasi-static weight transfer and check vertical drops separately in Python | Duplicate the whole engine | Keep local tuning cheap. Only the headless suite exercises Jolt and the actual suspension together. |
+
+## Wheel effects and blown sand
+| Chosen | Other options | Why |
+|---|---|---|
+| Keep 120 slots on the player and give 20 to landing bursts | A larger pool or fewer impact particles | Five spokes per tyre can form a ring without increasing the total particle count. |
+| Start each tyre's four emission clocks at different phases | Simultaneous pulses on all four wheels | Staggered births keep the low spray continuous at browser frame rates. |
+| Measure horizontal travel at each contact, including yaw | Use centre speed for every wheel | The outside tyres keep throwing sand during a tight spin. |
+| Scale launch by slip and the square root of load | Linear pressure or a brake button boost | Light tyres still give a fine spray and locked wheels can smoke independently. |
+| On older cars estimate slip from tread speed and pressure from compression | Give the whole car one slip and load | A locked rear axle can leave rubber while the front wheels are rolling. |
+| Without wheel surface data blend the track sand sample into loose shoulders and use the hard centre for ghosts | Assume all four wheels are on sand | The replay can cross the road edge without another surface map. |
+| Keep brown silt near the tread and use brief neutral grey smoke above the skid threshold | White smoke at every turn | Asphalt stays readable at normal cornering speeds. |
+| Give fast slides wider, taller jets and reserve most of the hanging veil for them | Constant large clouds | Clean runs leave a low trail and spend less time shading overlapping cards. |
+| Fade clouds in the central driving sightline and cap projected card area | Cap world diameter or fade the whole plume | Side spray stays visible while turning back through a drift. |
+| Give powder a longer hang time and light the glints on the existing grain and puff atlas | Separate sparkle particles | The snow catches the sun within the same draw. |
+| Throw wet clumps ballistically with a low mist and scattered drops between puddles | Full water sheets throughout rain | Mud stays dark and actual pools have a distinct entry fan. |
+| Use speed squared for puddle force and keep river entry independent of suspension pressure | A fixed fan or require load in deep water | A fast entry rises sharply and the floating car still has a wake. |
+| Hold landing strength until each airborne tyre returns and estimate it from airtime during replay | One simultaneous burst at the car centre | Staggered touchdowns follow the actual axle order. |
+| Use 224 slots at roughly metre spacing and sample pivots from wheel motion | Denser short strips or a terrain decal texture | Four paths fit a single dynamic mesh with small updates and room for a full bend. |
+| Orient each strip across its own motion and pack slip, material, pressure and lighting into UV2 | Align every strip to the chassis or split meshes | Sideways tracks retain their width and different surfaces share one draw. |
+| Press blue-grey snow, raise sandy lips, add wet edges to mud and smear rubber lengthwise | Recolour one identical tread | The surface is readable even after the cloud has blown away. |
+| Fade ruts over 7.6 seconds and let rubber stay up to 21 seconds within the ring | Equal lifetimes or permanent marks | Skids remain visible after a turn without unbounded storage. |
+| Pick the effects level when the car enters the tree and use the light pool for the ghost | Allocate every layer on every car | Each nearby rival uses one shared material and 30 slots. Distant cars skip wheel work. |
+| Keep 81 wind patches within 31 m and 64 airborne grains in one batch | Add a second layer of haze | Six sections per patch follow the ground with the existing draw and texture budget. |
+| Settle 8.6 m by 2.7 m patches about 20 cm above ground with a small lift on the far side | Upright ribbons or perfectly level patches | A low veil stays broad from the chase camera and keeps some depth from the cockpit. |
+| Smooth the height along the wind with the two existing crest samples | Add more subdivisions or flatten the whole patch | Small bumps soften while the sand can still lift over the dune lip. |
+| Group patches in threes and vary drift speed by row | Uniform spacing or independent velocities | Overlapping ends travel together and leave clear gaps between gusts. |
+| Feather all edges with a squared falloff and curve only the density | Bend the mesh along a sine wave | The centre can wander without exposing straight sections or sharp corners. |
+| Scroll elongated detail through a faint base of haze and reduce peak opacity and backlight | Cut holes with a noise threshold or add particle streaks | One texture sample gives soft internal motion and keeps overlapping patches translucent. |
+| Fade patches approaching five pixels across in either direction | Keep full brightness at grazing angles | A distant or edge-on veil disappears before it reads as a scratch. |
+| Reduce both dimensions near the eye and in high views | Narrow just the width or reduce opacity alone | The shape stays broad and the GPU draws fewer pixels where a flat patch would fill the view. |
+| Stage sand shots on low-relief shoulders, use the hard start straight for asphalt and drive the spin with a fixed yaw rate | Depend on a single handling tune to spin unaided | The review samples real suspension, wheel inputs and pool depth across handling changes. |
+| Add optional paired captures on the start straight and in the dunes from chase, far chase and cockpit | Judge only the low backlit still | Two moments in a gust show changes in the haze from actual driving positions. |
+| Use the signed road distance to keep tall veils on convex shoulders, with warm forward scattering into the sun | Raise all the sand or light every direction equally | The crest can smoke without putting a wall of sand across the driving line. |
+| Drive the gust from simulation time and photograph the first peak looking back from 2,450 m | Use render time and a fixed capture frame on the start straight | The capture tool skips most rendered frames and the straight has very little relief. |
+| Magnify the centre of each mud clump and carry some wheel speed into the arc | More particles or larger cards | The lumps stay readable while rising close to the tread. |
+| Use the dense middle of the drop texture with a soil tint between puddles | White spray on every wet surface | A short fan of larger brown beads separates the mud from the bright pool splash. |
+| Shear grey smoke along the wake and darken fresh rubber earlier in the slide | Larger smoke puffs or a separate rubber pass | The player can see the skid through the smoke without another draw. |
+| Use a slower drop onto the flat shoulder and count physics ticks from the landing signal | Photograph the fast downhill landing after five render frames | The tyre contacts and expanding rings stay in the same view. |
+| Compare the saved wind and asphalt views with one batch hidden at the same instant | Judge from the image alone | The check distinguishes the moving sand and new skid marks from baked ground detail. |
+
+## Off-road, crashes and recovery
+| Chosen | Other options | Why |
+|---|---|---|
+| Cross each gate in the race direction, measured at the car centre in the horizontal plane. | Count a reverse crossing or a wheel touching a flag. | A turn back gives another run at the gate. The same width works for each body and on slopes. |
+| Keep the first missing gate active through the finish. A later clean crossing clears the warning but the run stays off the leaderboard. | End the run immediately or erase the miss. | Players can still finish and watch their replay. |
+| Search the wider track after 24 m away and every 12 m of travel out there. Sample every 20 m and refine locally. | Scan all road samples on every tick. | A driver can pick up a different bend without paying the full search cost each frame. |
+| Warn 110 m inside the detailed area and return 8 m inside it, with no time charge. | A solid wall or a timed reset. | Leaves room to turn at racing speed. Only the map boundary interrupts free driving. |
+| Replace the event's deep spectator boxes with four narrow spans per visible fence. | Keep the entire pen solid or drive through the rope. | Hidden back rows on Low should leave no wall. Match the event's 4 m spacing and 1.23 m posts. |
+| Use sideways Jolt contact impulses measured by the change in normal velocity. Ignore upward contacts and custom suspension forces, including belly landings. | Estimate damage from total acceleration or add a separate belly sensor. | Keeps normal jumps and kerbs safe. Jolt already takes speed out of a hit. |
+| Use 70%, 100% and 125% health and power loss by difficulty. Vehicle impacts use 65% of measured speed before classification. | Change the wreck speed with difficulty or treat cars like stone. | A severe wall hit still ends the drive on Easy. Rival contact leaves more room to race. |
+| Merge equal or weaker bounces over 0.22 s. Medium hits take 10% power down to a 62% floor. | Charge every contact point or stall the engine. | One bumper can have several contacts. A damaged car can still finish. |
+| Six local dents, a sagging lower bumper and dark rough paint below the windows. Keep the strongest bend at each vertex. | Detached parts, a moving bonnet or stacking displacements. | Limits stretching around the livery and avoids new body surfaces. |
+| One batch of 14 short sparks and 10 grey puffs using the existing smoke atlas. Pitch up a separate gravel loop while sliding. | Extra particle systems and a new recording. | Reuses shipped assets and costs one draw while active. |
+| Stop the race clock during the impact and pause the scene on the wreck card. Pause or losing focus suspends the impact. | Continue running physics behind the card or skip slow motion on pause. | The player can resume the same impact without losing time while away. |
+| Easy restores 65 health and full power, removes dents and adds 10 s. Ordinary recovery keeps all damage. | Full health, retained smoke or restart only. | Repair has a visible cost and leaves less margin for another accident. |
+| Recover at the latest upright road position capped by current progress, with 9 m of room before an outstanding gate. | Always go to the previous checkpoint. | Avoids replaying a whole sector or landing beyond a gate. |
+| Less than 2 m of movement with a pedal held for 3 s triggers the hint. Show it immediately when wading or tipped on a side. | Use wheel speed or a timer while idle. | Spinning tyres and intentional stops give different results. |
+| Put health above the rev counter and a large recovery button above that. Switch from mint to orange at 40 health. | Centre overlay or permanent desktop button. | Keeps the road and map visible. Touch keeps the button available throughout the drive. |
+
+## Rivals, race rules and menu
+| Chosen | Other options | Why |
+|---|---|---|
+| Keep Start selected, then Car, Rivals, Difficulty, Laps, Weather and Settings | Put Start last | Enter still launches the remembered event. The showroom and weather previews follow their rows. |
+| Keep the merged first launch of three rivals and one lap on Medium | Start in time trial | Show the grid on first launch. Choosing zero rivals brings back the time trial and ghost. |
+| Stagger the two columns by 1.5 m, with 8 m between rows and the first car 4 m back | Level pairs, single file | Give each car a distinct initial rank, room for the long pickup and a view of the line. |
+| Let the engine rev with the clutch open until GO. Releasing a manually pulled handbrake engages drive early. Reset a jump over half a metre to the grid at GO and add five seconds once | Require the brake throughout, ignore movement, let the jump stand | Ordinary throttle holds work and a jump cannot buy track position. |
+| Use Tserin, Shafal, Rongzin, Nayal and Zarmin as fictional calls on the timing sheet | Repeat the crew label or use surnames | Short distinct names fit the table and leave WAQAR AHMED on the cars. |
+| Rotate chassis from the next car in the catalogue and repaint body vertices from the existing palette. Swap the units digits of the first four door numbers in a shared copy of the wear atlas | Add decal meshes, change the paint shader, repeat stock liveries | All six door numbers differ, the fifth rival keeps its stock number and the original texture and meshes stay intact. |
+| Use a shared 4 m speed plan from the baked bends, sand and seven jumps, with a separate limit for the compact | Use the player pilot on every car | Backward braking distances are inexpensive to look up. Individual pace and lines separate the field. |
+| Seed mistakes per driver and schedule by distance. Use a 2.5% maximum target adjustment, capped at 4% in code | Use time intervals, random starts or extra motor torque | Runs are reproducible and slow laps do not attract more penalties. Rated speed still limits every car. |
+| Use 88%, 97.5% and 102.5% starting pace with small driver differences. Use 90%, 95.8% and 102.5% on snow | Equal pace with different error counts | Close the measured Easy gap and keep the tested clear and rain targets. Snow needs room for the tyre limit on Hard. |
+| Hold a passing side until clear. Use the same traffic check for the automatic player's offset and braking ceiling | Follow the centre rigidly, switch sides every decision | Reduce weaving and let the built-in pilot respond to stopped cars while keeping its own speed planning. |
+| Recover backwards into empty road beyond 25 m from the eye. Apply the same timed recovery to an unattended test pilot | Wait for a clear camera, place directly at the checkpoint | Avoid overlap and a permanent wait when the camera stays put. |
+| Retain four tyre contacts, suspension, damage and rigid bodies at every distance. Share one normal, reduce wet sampling, skip upright belly checks and thin distant animation | Switch to a kinematic spline or run full visual work everywhere | Keep collisions and landing continuity while reducing ground reads and draw cost. |
+| Add one model per loading frame. Use the existing body and tyre meshes at two detail levels, plus a distant cutoff for cabin and wheel updates | Build all five at once or use only the coarse mesh | Spread setup and preserve detail beside the camera. |
+| Keep the old split sheet for one solo lap. Use a compact classification with a highlighted player and tildes for estimated totals otherwise | Replace all result screens, wait for the last car | Preserve checkpoint comparisons and allow immediate restart. Unfinished drivers use average progress plus their penalties, wrecks sort last. |
+| Separate time trials from races, share records across nonzero grid sizes, and key both by car, weather, laps and difficulty | Split every grid size, overwrite old ghost files | Keep old solo ghosts as a fallback. Store lap and total improvements independently. |
+| Record the player only and keep cumulative distance in the replay stream | Record six cars or disable race replays | Keep the existing frame format, camera modes and replay memory cost. |
+| Accept difficulty names and zero-based indices in the test flag. Keep automation out of preferences and records | Save benchmark choices like menu choices | Repeated browser measurements leave the player's setup intact. |
+| Test all nine weather and difficulty pairs and keep racing through the last rival finish headlessly | Stop at the estimated results | Check actual finishers, speed, stalls, changes in order and median best laps. |
+| Limit wet and snowy target speeds per chassis after driver differences, mistakes and catch-up | Scale every car by the same weather fraction | Both corner force and braking distance depend on speed squared. The pickup has the lowest grip rating. |
+| On snow reserve braking grip for turns, interpolate the speed samples and ease brake input at high steering lock | Reduce straight speed everywhere | The combined demand peaked on tightening bends. Drivers still brake for traffic. |
+| Use gentler lane changes, a narrower line and at most 1% catch-up on snow | Keep the dry passing line and 2.5% adjustment | Leave room for steering corrections and preserve the pace gap at low grip. |
+| Deform optical covers and move the wet-weather lamp halos with their housings | Hide damaged lenses | Preserve the shape and light of surviving lamps using the existing draws. |
+| Start medium hits at 70% depth, bend the struck bumper end and expose short steel scratches in the fold | Darker dirt or extra decal geometry | Read the impact direction at racing distance and reuse the wear texture up close. |
+| Average two axle samples at 10 Hz, filter over 0.15 s and keep 10% direct light in full shade | Sample once at the centre or per pixel | Avoid a hard switch at the edge and keep ambient light, sky reflections and brake lamps independent. |
+| Tint the seated pilot through instance colour and reduce the unlit ghost opacity slightly | Change the shared pilot and ghost shaders | Keep the driver material, vertex alpha tags and ghost overlap fade with the permitted files. |
+| Sweep a limited arc from the side at the finish and frame the car to the right of the classification | Full orbit or fixed chase view | Keep the long pickup clear of the panel and show the bodywork after a cockpit finish. |
+| Mark classified rivals blue on the map and timing sheet. Retire stopped finishers beyond 25 m from the eye | Leave cars parked on the road or remove them at the line | A lapped car still races and a finished leader retains its place without blocking the next lap. |
+| With the long flag, check storage at lap changes, finish and restart | Count nodes every physics tick | Detect retained state and compare replay bytes to the exact 15 Hz recording budget without slowing the normal suite. |
