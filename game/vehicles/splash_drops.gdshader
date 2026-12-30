@@ -2,13 +2,15 @@ shader_type spatial;
 render_mode blend_mix, cull_disabled, depth_draw_never, unshaded;
 uniform sampler2D spray : filter_linear, repeat_enable;
 uniform float clock;
+uniform float lifetime;
+uniform float drop_size;
 varying vec2 seed;
 varying float opacity;
 varying float drip;
 
 void vertex() {
 	float t = mod(clock-INSTANCE_CUSTOM.x+32.,32.);
-	float size = INSTANCE_CUSTOM.y;
+	float size = INSTANCE_CUSTOM.y*drop_size;
 	float phase = float(INSTANCE_ID)*52.379;
 	vec3 speed = vec3(INSTANCE_CUSTOM.z,MODEL_MATRIX[1].y,INSTANCE_CUSTOM.w);
 	drip = step(speed.y,0.);
@@ -18,7 +20,7 @@ void vertex() {
 	vec2 dir = (mat3(VIEW_MATRIX)*(speed*(1.-.84*t)+vec3(4.82,-9.82,2.5)*t)).xy;
 	dir /= max(length(dir),.01);
 	seed = vec2(sin(phase),cos(phase));
-	opacity = smoothstep(.77,2.18,-view.z)*(1.-smoothstep(.3,.71,t))*smoothstep(.0,.035,t);
+	opacity = smoothstep(.77,2.18,-view.z)*(1.-smoothstep(.42*lifetime,lifetime,t))*smoothstep(.0,.035,t);
 	// Runoff starts at the sill. Let it fall the full distance to the sand.
 	opacity *= smoothstep(-.042,.042,p.y-MODEL_MATRIX[3].y+mix(.055,.58,drip));
 	float span = min(size*(.38+2.23*t),max(0.,-view.z*.205));

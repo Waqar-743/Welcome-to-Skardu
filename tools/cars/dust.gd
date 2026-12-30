@@ -1,7 +1,7 @@
 extends SceneTree
 ## On Colab: /content/godot --path game --fixed-fps 30 --resolution 960x540
-## -s /content/p/tools/cars/dust.gd -- folder [quick|sheet] [ghost]
-## Physics runs once per frame. Render the television angles at the same instant.
+## -s /content/p/tools/cars/dust.gd -- folder [quick|sheet|effects] [ghost]
+## Render the television angles at the same instant. Use effects for just the nine wheel shots.
 
 var world
 var track
@@ -16,6 +16,9 @@ var road: Basis
 var impacts := []
 var frame := 0
 var effects
+var weather_view
+var splash
+var failed := false
 var timings := PackedInt32Array()
 
 func _initialize() -> void:
@@ -23,9 +26,14 @@ func _initialize() -> void:
 
 func snap(label: String) -> void:
 	camera.force_update_transform()
+	weather_view._process(0.)
 	RenderingServer.force_draw(false,0.)
 	var image := root.get_texture().get_image()
-	image.save_jpg(folder+"/"+label+".jpg",.96)
+	if image.save_jpg(folder+"/"+label+".jpg",.96)!=OK:
+		failed=true
+		push_error("Could not save "+label)
+		return
+	print("SHOT ",label)
 	if not label.contains("seq"):
 		print(label," f=",frame," kph=%.2f s=%.1f sand=%.2f slip=%.2f" % [car.speed_kmh(),car.s,car.sand,car.slip],
 			" calls=",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
@@ -105,11 +113,100 @@ func drive(name: String,start: float,count: int) -> void:
 				for view in ["side","trackside","rear","drone","chase","front","bonnet","wheel","wide","ruts"]: shoot(view)
 			if i==149: shoot("veil")
 		elif i==count-1:
-			shoot(name)
+			shoot(name,"landing_plain" if name=="landing" else name)
 			if name=="landing": print("Landed ",impacts)
 		elif all_angles and i>=count-10:
 			shoot(name,"%sseq%02d" % [name,i-count+10])
 	Input.action_release("accelerate")
+
+# Keep the real suspension, surfaces and water queries active. The spin
+# imposes a yaw rate so different handling tunes still complete a full turn.
+func sample(label: String,start: float,offset: float,mode: StringName) -> void:
+	weather.set_mode(mode)
+	var pose: Transform3D = track.pose_at(start,offset)
+	road=pose.basis
+	var heading := -road.z
+	var drift := label in ["sand_brake_turn","snow_drift","asphalt_drift","mud_rain"]
+	var spin := label=="sand_360"
+	var speed := 60./3.6 if label=="sand_60" else 22.
+	if spin: speed=13.
+	if label=="landing": pose.origin.y+=1.65
+	if label=="blown_sand": speed=0.
+	car.autopilot=false
+	car.place(pose)
+	car.gear=3
+	car.linear_velocity=heading*speed
+	impacts.clear()
+	var yaw := 0.
+	var strongest := 0.
+	var captured := false
+	aim(pose.origin+road*Vector3(6.,2.,7.),pose.origin,48.)
+	for i in 95:
+		frame=i
+		if drift and i==9:
+			Input.action_press("handbrake")
+			Input.action_press("steer_right")
+		if spin:
+			car.angular_velocity=-road.y*4.1
+		if label=="sand_60":
+			car.linear_velocity=heading*speed
+		await process_frame
+		var since := Time.get_ticks_usec()
+		effects._process(1./30.)
+		timings.append(Time.get_ticks_usec()-since)
+		splash._process(1./30.)
+		var t: Transform3D = car.get_global_transform_interpolated()
+		var p := t.origin
+		var forward := (-t.basis.z).slide(road.y).normalized()
+		yaw-=heading.signed_angle_to(forward,road.y)
+		heading=forward
+		if i==5: RenderingServer.force_draw(false,0.)
+		if spin and yaw>=TAU:
+			print("Spin degrees ",rad_to_deg(yaw))
+			aim(p+road*Vector3(6.,6.,8.),p+road.z*3.,51.)
+		elif drift and i>=29 and ((car.slip>.44 and absf(yaw)>.28) or i>=39):
+			aim(p+road*Vector3(-6.,2.25,6.5),p+road.z*1.9,44.)
+		elif label=="sand_60" and i==40:
+			aim(p+road*Vector3(6.7,.93,-2.1),p+road.z*1.5,40.)
+		elif label=="landing" and impacts and i>=int(impacts[0][0])+5:
+			print("Landed ",impacts)
+			aim(p+road*Vector3(7.2,1.3,3.),p+road.z*2.,42.)
+		elif label=="puddle":
+			var force := 0.
+			for k in 4: force=maxf(force,splash._force[k])
+			strongest=maxf(strongest,force)
+			if i<14 or (force<.75 and (force<=0. or force>=strongest)):
+				if i<34: continue
+				break
+			print("Water depth ",splash._previous," force ",splash._force)
+			aim(p+road*Vector3(4.8,.7,-5.),p,39.)
+		elif label=="blown_sand" and i==30:
+			var at: Vector3=track.pose_at(start+12.,-2.).origin
+			aim(at+Vector3.UP*.8,track.pose_at(start+25.).origin,57.)
+		else:
+			continue
+		print(label," surface ",effects.surfaces," slip ",effects.slides," load ",effects.loads)
+		snap(label)
+		captured=true
+		break
+	Input.action_release("handbrake")
+	Input.action_release("steer_right")
+	if not captured:
+		push_error("Missed "+label+" yaw="+str(rad_to_deg(yaw))+" peak splash="+str(strongest))
+		failed=true
+
+func wheel_shots() -> void:
+	splash.set_process(false)
+	await sample("sand_60",2272.,-17.,&"clear")
+	await sample("sand_brake_turn",2184.,24.,&"clear")
+	await sample("sand_360",2272.,-17.,&"clear")
+	await sample("asphalt_drift",45.,0.,&"clear")
+	await sample("snow_drift",2184.,24.,&"snow")
+	await sample("mud_rain",2272.,-17.,&"rain")
+	await sample("puddle",1155.5-11.,0.,&"rain")
+	await sample("landing",2184.,24.,&"clear")
+	await sample("blown_sand",55.,0.,&"clear")
+	splash.set_process(true)
 
 func ghost_pass() -> void:
 	var ghost=load("res://vehicles/ghost_car.tscn").instantiate()
@@ -136,7 +233,7 @@ func run() -> void:
 		push_error("Run with --path game and pass a capture folder after --")
 		quit(1)
 		return
-	folder="/content/"+args[0]
+	folder=args[0] if args[0].is_absolute_path() else "/content/"+args[0]
 	quick="quick" in args
 	all_angles=not quick and not "sheet" in args
 	DirAccess.make_dir_recursive_absolute(folder)
@@ -147,11 +244,17 @@ func run() -> void:
 	RenderingServer.render_loop_enabled=false
 	root.add_child(load("res://world/world_view.gd").new())
 	root.add_child(load("res://world/sky.gd").new())
+	weather_view=load("res://world/weather_view.tscn").instantiate()
+	root.add_child(weather_view)
 	camera=load("res://vehicles/car_camera.gd").new()
 	car=load("res://vehicles/rally_car.tscn").instantiate()
 	car.setup(&"jeep")
 	root.add_child(car)
-	if car.get_child_count()<3:
+	for child in car.get_children():
+		if child.get_script()==load("res://vehicles/effects.gd"): effects=child
+		if child.get_script()==load("res://vehicles/splash.gd"): splash=child
+	if not effects or not splash or DisplayServer.get_name()=="headless":
+		push_error("Need a rendered car with wheel effects and splash")
 		quit(1)
 		return
 	root.add_child(camera)
@@ -162,19 +265,20 @@ func run() -> void:
 	car.landed.connect(func(strength): impacts.append([frame,strength]))
 	world.set_focus(car)
 	for i in 12: await process_frame
-	effects=car.get_child(2)
 	effects.set_process(false)
 	car.controls_enabled=true
-	await drive("plain",55.,51 if quick else 150)
-	await drive("slide",2060.,46)
-	await drive("landing",145.,23)
-	await drive("snow",55.,48)
-	await drive("rain",55.,48)
-	await drive("dunes",2060.,48)
-	await drive("launch",85.,15)
+	await wheel_shots()
+	if not "effects" in args:
+		await drive("plain",55.,51 if quick else 150)
+		await drive("slide",2060.,46)
+		await drive("landing",145.,23)
+		await drive("snow",55.,48)
+		await drive("rain",55.,48)
+		await drive("dunes",2060.,48)
+		await drive("launch",85.,15)
 	if "ghost" in args: await ghost_pass()
 	timings.sort()
-	print("Dust script us p50=",timings[timings.size()/2]," p95=",timings[int(timings.size()*.95)],
+	print("Dust script us p50=",timings[timings.size()>>1]," p95=",timings[int(timings.size()*.95)],
 		" p99=",timings[int(timings.size()*.99)]," max=",timings[-1]," samples=",timings.size())
 	world.set_focus(camera)
 	camera.target=null
@@ -183,5 +287,4 @@ func run() -> void:
 	# tile updates outstanding. Allow normal frames to flush at teardown.
 	RenderingServer.render_loop_enabled=true
 	for i in 6: await process_frame
-	quit()
-
+	quit(int(failed))

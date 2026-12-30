@@ -3,6 +3,9 @@ render_mode blend_mix, cull_disabled, depth_draw_never, unshaded;
 #include "res://world/panorama.gdshaderinc"
 uniform sampler2D spray : filter_linear, repeat_enable;
 uniform float clock;
+uniform float lifetime;
+uniform float fan_width;
+uniform float fan_lift;
 varying vec3 world;
 varying vec3 outwards;
 varying vec4 state;
@@ -18,14 +21,14 @@ void vertex() {
 	vec3 forward = MODEL_MATRIX[2].xyz;
 	float q = UV.x*2.-1.;
 	float v = UV.y;
-	float fade = (1.-smoothstep(.015,.255,release))*smoothstep(0.,.14,force);
+	float fade = (1.-smoothstep(.015,lifetime,release))*smoothstep(0.,.14,force);
 	float t = v*.205+release;
 	float crest = 1.-.43*q*q-.14*q+.098*sin(q*7.+phase+clock*23.);
-	float distance_out = t*force*12.4*(1.-.43*t)*mix(1.,.69,rear);
+	float distance_out = t*force*fan_width*(1.-.43*t)*mix(1.,.69,rear);
 	// At the tyre the lower stream skims the ground. Faster outer
 	// streamlines climb into the wind before the lip tears off.
 	float loft = mix(.61,1.12,smoothstep(.12,.87,v));
-	float height = t*((force*7.03+1.05)*crest*loft*(1.-rear*.19)-4.91*t);
+	float height = t*((force*fan_lift+1.05)*crest*loft*(1.-rear*.19)-4.91*t);
 	float sweep = mix(q*1.98+.13,q*1.75-2.22,rear);
 	float ahead = q*.22+force*(sweep*v+release*(5.+q*5.-rear*4.));
 	world = MODEL_MATRIX[3].xyz+side*(.06+distance_out*(1.-.17*q*q))

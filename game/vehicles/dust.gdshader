@@ -8,8 +8,17 @@ uniform sampler2D ground : filter_linear, repeat_disable;
 uniform vec3 sun_dir;
 uniform vec3 car_pos;
 
-// The ground's cloud shadows move by -5700 * vec2(.00036,.00011) m/s.
-const vec2 WIND = vec2(-2.052,-.627);
+uniform vec2 wind;
+uniform bool rival;
+uniform float density;
+uniform vec4 area_cap;
+uniform float lift;
+uniform float span;
+uniform vec4 life; // jet, rolling cloud, silt, impact
+uniform vec4 road; // dust, slip threshold, smoke, smoke lifetime
+uniform vec3 snow; // lifetime multiplier, density, glint
+uniform vec3 clods;
+uniform float mist;
 varying vec3 light_dir;
 varying vec4 tint;
 varying vec3 shape; // erosion, direct light strength, sparkle
@@ -26,6 +35,12 @@ void vertex() {
 	vec2 throw_dir = INSTANCE_CUSTOM.zw;
 	float energy = COLOR.r*1.65;
 	float sand = COLOR.g;
+	float slide = COLOR.a;
+	float skid = smoothstep(road.y,1.,slide);
+	float loose = max(sand,snow_cover);
+	float rubber = (1.-loose)*skid*(1.-wetness);
+	bool landing = layer>3.5;
+	bool grit = (layer>2.5 && layer<3.5) || (landing && wetness>.5);
 	float powder = snow_cover;
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	float duration;
@@ -41,18 +56,20 @@ void vertex() {
 	float sparkle = 0.;
 	vec3 base = mix(vec3(.659,.594,.504),vec3(.718,.587,.421),sand);
 	base = mix(base,vec3(.851,.884,.923),powder);
+	base = mix(base,vec3(.665,.665,.657),rubber);
 	if (layer<.5) {
 		// Compressed, fast sheet rolling out from the tread. Project the
 		// launch direction onto the camera so it foreshortens head-on.
-		duration = .21+.042*seed;
+		duration = life.x*(.91+.18*seed);
 		float t = age/duration;
 		drift = throw_dir*age*(1.-.44*t);
-		rise = .038+(1.35+rand*1.32)*age-2.8*age*age;
-		vec3 jet = vec3(throw_dir.x,.86,throw_dir.y)+2.7*(origin-car_pos);
+		rise = .038+(.92+rand*1.12+slide*1.54)*lift*age-2.8*age*age;
+		vec3 jet = vec3(throw_dir.x,.86,throw_dir.y)+(rival ? vec3(0.) : 2.7*(origin-car_pos));
 		vec2 axis = (mat3(VIEW_MATRIX)*jet).xy;
 		angle = atan(axis.y,axis.x)+(other-.5)*.19;
 		float broadside = min(1.,length(axis)/max(.01,length(jet)));
 		size = vec2(.80+.42*broadside+age*(6.1+8.4*broadside),.47+age*5.1);
+		size *= vec2(.84+.35*slide,.63+.59*slide);
 		alpha = 1.17*smoothstep(0.,.021,age)*(1.-smoothstep(.32,1.,t));
 		shade = .58-.37*t;
 		abrasion += t*.18;
@@ -60,66 +77,82 @@ void vertex() {
 			base=vec3(.48,.445,.40);
 			rise*=.4;
 			size.y*=.56;
-			alpha*=.095;
+			alpha*=mist*mix(.54,1.,sand);
 		}
-	} else if (layer<1.5 || layer>3.5) {
-		bool landing = layer>3.5;
-		duration = landing ? .88 : (1.16+.38*rand+.28*powder);
+	} else if (layer<1.5 || (landing && !grit)) {
+		duration = landing ? life.w : mix(life.y*(.86+.28*rand)*mix(1.,snow.x,powder),road.w,rubber);
 		float t = age/duration;
 		float roll = 1.-exp(-age*3.2);
-		drift = throw_dir*roll*.32 + WIND*(age-roll*.29);
+		drift = throw_dir*roll*.32 + wind*(age-roll*.29);
 		rise = (.24+rand*.76)*roll+age*(.46+seed*.47);
 		float width = (.40+roll*2.34+age*2.6)*(.77+.54*other)*(.79+.23*energy);
-		size = vec2(1.22,.83+.24*seed)*width;
+		size = vec2(1.22,.83+.24*seed)*width*(.64+.52*slide);
+		rise*=lift*(.66+.34*slide);
 		alpha = smoothstep(.0,.084,age)*(.76-.27*t)*(1.-smoothstep(.35,1.,t));
 		shade = .48*(1.-roll)+.17*(1.-seed);
 		abrasion += .34*t;
 		if (landing) {
-			drift = throw_dir*roll*.45+WIND*age*.38;
+			drift = throw_dir*roll*.45+wind*age*.38;
 			rise*=.62;
-			size*=vec2(.89,.58);
+			size=vec2(.88,.54)*width;
 			alpha*=1.3;
 		}
 	} else if (layer<2.5) {
-		duration = 5.1+.41*seed+.74*powder;
+		duration = life.z*(.96+.08*seed)*mix(1.,snow.x,powder);
 		float t = age/duration;
-		drift = WIND*age*(.80+.24*other)+throw_dir*.4;
+		drift = wind*age*(.80+.24*other)+throw_dir*.4;
 		rise = .56+age*(.25+rand*.41)+.32*sin(age*2.+rand*8.);
-		size = vec2(4.1+age*2.2,2.8+age*1.26);
+		size = vec2(4.1+age*2.2,2.8+age*1.26)*(.57+.52*slide);
 		alpha = .27*smoothstep(.34,1.15,age)*(1.-smoothstep(.31,1.,t));
-		alpha *= smoothstep(2.,5.,length(origin.xz+drift-car_pos.xz));
+		if (!rival) alpha *= smoothstep(2.,5.,length(origin.xz+drift-car_pos.xz));
 		abrasion += t*.215;
 	} else {
 		// Each clod and its accompanying grit share a ballistic trajectory.
-		float launch = 1.32+1.76*seed+.52*energy;
+		float launch = max(.05,lift*(1.08+1.67*seed+.68*energy+.74*slide));
 		duration = 2.*launch/9.81;
 		rise = age*(launch-4.905*age);
 		drift = throw_dir*age;
-		size = vec2(.123+.177*other+.175*wetness+.11*powder);
+		size = vec2(mix(mix(clods.x,clods.y,wetness),clods.z,powder)*(.58+.57*other));
 		tile = 8.;
 		uv = (UV+floor(vec2(rand,seed)*2.))*.5;
 		angle += age*(rand-.5)*15.;
 		alpha = 1.47*(1.-smoothstep(.78,1.,age/duration));
 		shade = .47+.28*rand;
 		base = mix(base,vec3(.206,.16,.12),wetness);
-		sparkle = powder*pow(.5+.5*sin(age*38.+26.*other),5.);
+		sparkle = powder*snow.z*pow(.5+.5*sin(age*38.+26.*other),5.);
 	}
+	if (!grit) {
+		size *= span;
+		float dust = mix(road.x,1.,loose);
+		if (wetness<.5) alpha *= dust+rubber*road.z;
+		if (powder>.5) {
+			alpha*=snow.y;
+			sparkle=snow.z*.26*pow(.5+.5*sin(age*17.+26.*other),6.);
+		}
+	}
+	sparkle*=smoothstep(.01,.32,sun_dir.y);
 	vec3 world = origin+vec3(drift.x,rise,drift.y);
 	vec3 center = (VIEW_MATRIX*vec4(world,1.)).xyz;
 	float z = -center.z;
 	float near_fade = smoothstep(1.75,3.65,z);
-	if (layer>2.5 && layer<3.5) near_fade = smoothstep(.68,1.8,z);
-	// Cap projected area in the wide driving views. Including the ghost,
-	// 24 jets, 99 puffs and 32 clumps fit in 1.9 screens at most.
+	if (grit) near_fade = smoothstep(.68,1.8,z);
+	// Keep the chase sightline clear even while turning back through a cloud.
 	float projection = abs(PROJECTION_MATRIX[1][1]);
-	if (projection<1.70) {
-		float limit = layer<.5 ? .0305 : (layer>2.5 && layer<3.5 ? .001 : .0112);
+	if (projection<1.85 || rival) {
+		float limit = layer<.5 ? area_cap.x : (grit ? area_cap.z : area_cap.y);
+		limit *= rival ? area_cap.w : (.79+.21*slide);
+		if (!grit) {
+			float corridor = 1.-smoothstep(.035,.22,abs(center.x)/max(.1,z));
+			float ahead = rival ? 1. : smoothstep(-1.,2.,z-distance(CAMERA_POSITION_WORLD,car_pos));
+			float high = smoothstep(-.18,.015,(center.y+.4*size.y)/max(.1,z));
+			near_fade *= 1.-.87*corridor*max(ahead,high);
+		}
 		float area = abs(PROJECTION_MATRIX[0][0])*projection*size.x*size.y;
 		float scale = min(1.,sqrt(4.*limit/max(.0001,area))*max(z,0.));
 		size *= scale;
 		near_fade *= smoothstep(.19,.61,scale);
 	}
-	alpha *= near_fade * energy;
+	alpha *= near_fade * energy * density;
 	if (age>=duration || alpha<.003) size=vec2(0.);
 	vec2 turn=vec2(cos(angle),sin(angle));
 	mat2 rotate=mat2(turn,vec2(-turn.y,turn.x));
@@ -145,15 +178,15 @@ void vertex() {
 void fragment() {
 	vec3 field = texture(smoke,atlas).rgb;
 	vec2 n = field.rg*2.-1.;
-	float density = field.b;
-	float falloff = smoothstep(shape.x,.92,density);
+	float mass = field.b;
+	float falloff = smoothstep(shape.x,.92,mass);
 	falloff *= .35+.65*falloff; // thin the torn edge, keep the core
 	vec3 normal = vec3(n,sqrt(max(.0,1.-dot(n,n))));
 	float lit = dot(normal,light_dir);
 	float back = max(0.,-light_dir.z);
-	float rim = smoothstep(.35,.96,lit+.64*back) * (1.-smoothstep(.35,.94,density));
+	float rim = smoothstep(.35,.96,lit+.64*back) * (1.-smoothstep(.35,.94,mass));
 	float value = (.18*lit+.088*back)*shape.y;
 	vec3 light = mix(vec3(.70,.756,.855),vec3(1.),clamp(.73+.96*value+(height-.1)*.48,0.,1.));
-	ALBEDO = tint.rgb*light*(1.+value)+vec3(1.,.80,.60)*(.075*rim*shape.y)+vec3(shape.z*.67);
+	ALBEDO = tint.rgb*light*(1.+value)+vec3(1.,.80,.60)*(.075*rim*shape.y)+vec3(shape.z*smoothstep(.38,.91,lit+.24*back));
 	ALPHA = tint.a*falloff*smoothstep(-.08,1.,clearance);
 }
