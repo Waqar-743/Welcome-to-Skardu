@@ -24,7 +24,7 @@ void sky() {
 	vec3 c = mix(horizon_col, zenith, pow(y, 0.33));
 	if (!AT_CUBEMAP_PASS) {
 		float s = max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0);
-		c += sun_col * (pow(s, 6.0) * 0.16 + pow(s, 60.0) * 0.25);
+		c += sun_col * (pow(s, 6.0) * 0.23 + pow(s, 60.0) * 0.31);
 		c += sun_col * smoothstep(0.999965, 0.99999, s) * 3.0;
 		if (y > 0.02) {
 			vec2 p = EYEDIR.xz * (.145 / (y + .095)) + vec2(.37,.54) + TIME * vec2(.00036,.00011);

@@ -42,7 +42,6 @@ func _ready() -> void:
 	env.adjustment_color_correction = correction
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
-	env.fog_density = 0.000034
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -80,26 +79,26 @@ func _apply() -> void:
 	var moon := up < -0.05
 	var l := Vector3(-0.4, 0.75, 0.5) if moon else Vector3(east, maxf(up, 0.03), south)
 	sun.look_at_from_position(Vector3.ZERO, -l.normalized(), Vector3.UP)
-	sun.light_color = Color(0.55, 0.68, 1.0) if moon else Color(1.0, 0.925, 0.806).lerp(Color(1.0, 0.60, 0.32), low)
-	sun.light_energy = 0.30 * smoothstep(0.05, 0.16, -up) if moon else 1.88 * smoothstep(-0.05, 0.16, up)
+	sun.light_color = Color(0.55, 0.68, 1.0) if moon else Color(1.0, 0.925, 0.806).lerp(Color(1.0, 0.628, 0.346), low)
+	sun.light_energy = 0.30 * smoothstep(0.05, 0.16, -up) if moon else Settings.SUN_ENERGY * smoothstep(-0.05, 0.16, up)
 	var zen := Color(0.012, 0.022, 0.055).lerp(Color(0.19, 0.38, 0.65), day)
-	var hor := Color(0.03, 0.05, 0.10).lerp(Color(0.74, 0.81, 0.90), day).lerp(Color(0.96, 0.60, 0.38), dusk * 0.65)
+	var hor := Color(0.03, 0.05, 0.10).lerp(Color(0.74, 0.81, 0.90), day).lerp(Color(0.96, 0.60, 0.38), dusk * 0.29)
 	_mat.set_shader_parameter("zenith", zen)
 	_mat.set_shader_parameter("horizon_col", hor)
 	_mat.set_shader_parameter("sun_col", Color.BLACK if moon else sun.light_color)
 	_mat.set_shader_parameter("cloud_col", Color(0.05, 0.06, 0.09).lerp(Color(0.97, 0.97, 0.98), day).lerp(Color(1.0, 0.70, 0.52), dusk * 0.7))
 	_mat.set_shader_parameter("stars", 1.0 - day)
-	env.fog_light_color = hor.lerp(zen, 0.25)
-	env.ambient_light_color = Color(0.20, 0.27, 0.45).lerp(Color(0.78, 0.85, 0.96), day)
-	env.ambient_light_energy = lerpf(1.6, 1.48, day)
+	env.fog_light_color = hor.lerp(zen, 0.36)
+	env.ambient_light_color = Color(0.20, 0.27, 0.45).lerp(Color(0.743, 0.839, 0.982), day)
 	var storm := Weather.wetness
 	var cloud := storm + Weather.snow
 	_mat.set_shader_parameter("wetness", storm)
 	_mat.set_shader_parameter("snow_cover", Weather.snow)
-	env.fog_density = .000034 + .000084 * storm + .000085 * Weather.snow
+	env.fog_density = lerpf(Settings.HAZE, .000118, cloud) + .000001 * Weather.snow
+	env.fog_sun_scatter = Settings.SUN_SCATTER * (1.0 - cloud) * day
 	env.fog_light_color = env.fog_light_color.lerp(Color(.421,.47,.526), storm).lerp(Color(.67,.71,.76), Weather.snow)
 	sun.light_energy *= 1.0 - cloud * .82
 	sun.light_color = sun.light_color.lerp(Color(.91,.94,1), cloud)
 	env.ambient_light_color = env.ambient_light_color.lerp(Color(.9,.92,.94), cloud)
-	env.ambient_light_energy = 1.18 - .12 * storm + .01 * Weather.snow
+	env.ambient_light_energy = lerpf(Settings.SKY_FILL, 1.18, cloud) - .12 * storm + .01 * Weather.snow
 	night_changed.emit(1.0 - smoothstep(-0.02, 0.10, up))

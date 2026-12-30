@@ -27,7 +27,7 @@ void fragment() {
 	float drift = smoothstep(1690.,2380., wp.y + 850.*(a-.5) - 570.*steep);
 	float snow = max(drift, smoothstep(.50,.78,dot(col,vec3(.333))));
 	vec3 stone = mix(vec3(.143,.129,.119),col*.51,.61);
-	col = mix(stone,vec3(.49,.53,.57), snow*(1.-steep*smoothstep(.49,.69,a)*.66));
+	col = mix(stone,vec3(.565,.576,.59), snow*(1.-steep*smoothstep(.49,.69,a)*.66));
 	float powder = smoothstep(.67,.94,n.y + (strata-.5)*.23);
 	vec3 face = mix(col,vec3(.69,.7,.72),snow_cover*powder);
 	ALBEDO = face * (.75+.31*a+.14*(strata-.5)+grit*.24*steep) * (1.-.31*wetness);
