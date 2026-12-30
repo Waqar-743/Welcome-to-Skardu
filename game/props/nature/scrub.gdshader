@@ -13,7 +13,11 @@ void vertex() {
 	vec3 size = vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),1.);
 	height = 1.-UV.y;
 	float seed = INSTANCE_CUSTOM.g;
-	vec3 p = root + vec3(0.,height*size.y,0.);
+	// Seen from above (drone, trackside bank) an upright card is a thin line on its own shadow.
+	// Lean it away from the eye. At driving height it stays upright.
+	vec3 d = normalize(root-CAMERA_POSITION_WORLD);
+	vec3 up = normalize(mix(vec3(0.,1.,0.),vec3(0.,1.,0.)-d*d.y,.85*smoothstep(.15,.45,-d.y)));
+	vec3 p = root + up*height*size.y;
 	p += right * VERTEX.x * size.x;
 	p.x += size.y * height * (.016+.008*sin(TIME*2.+seed*12.+p.z));
 	float tile = INSTANCE_CUSTOM.r;

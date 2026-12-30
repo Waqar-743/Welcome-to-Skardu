@@ -315,8 +315,12 @@ func tick(dt):
 		progress=show.s
 		if show.finished(): watch(false)
 
+## The menu photograph shows the jeep in clear weather. Any other choice is shown as it is.
+func live():
+	return screen=="menu" and preview and (row in [1,2] or weather!=0 or str(vehicles[index].id)!="jeep")
+
 func _process(_dt):
-	if screen=="menu" and preview and row in [1,2]:
+	if live():
 		preview.frame(_dt)
 	if capture!="" and screen==capture:
 		capture_delay+=_dt

@@ -254,9 +254,9 @@ func _draw():
 	elif page=="replay":
 		replay()
 	elif page!="sweep":
-		if page=="menu" and r.preview and r.row in [1,2]:
+		if r.live():
 			if r.row==1: vehicle_card()
-			elif Weather.mode==&"rain":
+			elif r.row==2 and Weather.mode==&"rain":
 				box(1060,636,160,50)
 				pic("rain_lamps",1070,643,36,36)
 				label(1113,668,"Lamps on",18)
