@@ -20,6 +20,98 @@ func mouse(race,x,y,button=0):
 	e.position=race.hud.get_global_transform_with_canvas()*Vector2(x,y)
 	race._input(e)
 
+func move_to(race,track,s,side=0.,dt=.1):
+	race.car.transform=track.pose_at(s,side)
+	race.tick(dt)
+
+func finish_lap(race,track):
+	for i in range(race.gate,track.checkpoints.size()+1):
+		var line=track.length if i==track.checkpoints.size() else track.checkpoints[i]
+		move_to(race,track,line-3)
+		move_to(race,track,line+3)
+
+func rules(race,track):
+	var line=track.checkpoints[1]
+	race.retry()
+	race.switch("drive")
+	move_to(race,track,line-1,13)
+	move_to(race,track,line+1,13)
+	check(race.gate==2 and race.route.eligible,"wide gate")
+	move_to(race,track,line+30)
+	move_to(race,track,line+5)
+	race.handle(KEY_R)
+	check(race.gate==2 and race.progress<=line+6,"no gain reversing")
+	for i in range(2,track.checkpoints.size()):
+		move_to(race,track,track.checkpoints[i]-2)
+		move_to(race,track,track.checkpoints[i]+2)
+	move_to(race,track,track.length-2,16)
+	move_to(race,track,2,16)
+	check(race.screen=="drive" and race.missed and race.route.uncounted and race.gate==10,"wide finish")
+	race.handle(KEY_R)
+	check(race.progress<track.length and race.progress>track.length-20,"return before finish")
+	move_to(race,track,2)
+	check(race.screen=="result" and not race.record,"finish after miss")
+	race.retry()
+	race.switch("drive")
+	move_to(race,track,line-1,11)
+	move_to(race,track,line+1,16)
+	check(race.gate==2 and race.route.eligible,"use width at crossing")
+	race.retry()
+	race.switch("drive")
+	move_to(race,track,line-2,20)
+	move_to(race,track,line+2,20)
+	check(race.missed and race.gate==1 and race.hud.show_recover(),"wide miss")
+	move_to(race,track,line-2)
+	check(race.gate==1,"reverse does not count")
+	move_to(race,track,line+2)
+	check(not race.missed and race.gate==2,"return through missed gate")
+	finish_lap(race,track)
+	check(race.screen=="result" and not race.record,"miss stays off leaderboard")
+	race.retry()
+	race.switch("drive")
+	move_to(race,track,line-2,-18)
+	move_to(race,track,line+2,-18)
+	var before=race.elapsed
+	race.handle(KEY_R)
+	check(is_equal_approx(race.elapsed,before+Settings.RECOVER_PENALTY) and race.penalty==3,"recovery cost")
+	check(not race.missed and race.gate==1 and absf(race.progress-line+Settings.RECOVER_GAP)<.01,"recovery before miss")
+	move_to(race,track,line+2)
+	check(race.gate==2 and not race.route.eligible,"recovered gate")
+	race.retry()
+	race.switch("drive")
+	move_to(race,track,50)
+	move_to(race,track,55,-200,8)
+	check(not race.missed and not race.route.stuck and race.penalty==0 and race.car.position.distance_to(track.pos_at(55))>190,"free drive at 200 m")
+	check(not race.hud.show_recover(),"no idle hint")
+	race.car.rotate_object_local(Vector3.FORWARD,PI*.75)
+	race.tick(.1)
+	var button=race.hud.recover_rect()
+	check(race.hud.show_recover() and button.size.y*race.hud.scale.y>=96,"side recovery")
+	mouse(race,button.get_center().x,button.get_center().y,MOUSE_BUTTON_LEFT)
+	check(race.penalty==3 and race.progress<=51 and race.car.basis.y.y>.9,"mouse recovery")
+	var pad=InputEventJoypadButton.new()
+	pad.pressed=true
+	pad.button_index=JOY_BUTTON_X
+	race._input(pad)
+	check(race.penalty==6,"pad recovery")
+	race.retry()
+	race.switch("drive")
+	move_to(race,track,260)
+	move_to(race,track,1050)
+	check(absf(race.progress-1050)<2 and race.missed and race.gate==1 and race.run.splits.is_empty(),"infield skips no gates")
+	for s in [1600,2250,2900,3500,4000,4510,4998,2]: move_to(race,track,s)
+	check(race.screen=="drive" and race.route.uncounted and race.missed and not race.record,"lap not counted")
+	race.handle(KEY_R)
+	check(race.gate==1 and race.progress<line and race.progress>line-20,"back to first miss after finish")
+	var edge=root.get_node("World").FINE
+	race.car.position.x=edge.position.x+Settings.RIM_WARNING*.5
+	race.route.previous=race.car.position
+	race.tick(.1)
+	check(race.route.rim,"turn back")
+	race.car.position.x=edge.position.x
+	race.tick(.1)
+	check(not race.route.rim and edge.has_point(Vector2(race.car.position.x,race.car.position.z)) and race.gate==1,"rim return")
+
 func _run():
 	await process_frame
 	var track=root.get_node("Track")
@@ -86,12 +178,7 @@ func _run():
 	race.retry()
 	race.switch("drive")
 	race.path="user://test_event.sar"
-	race.advance(510,20,1)
-	check(race.missed and race.gate==1,"gate skipped")
-	race.handle(KEY_R)
-	check(race.elapsed==6 and not race.missed,"recovery")
-	race.advance(10,31,5)
-	check(race.missed,"off course")
+	rules(race,track)
 	race.retry()
 	race.switch("drive")
 	var v=31.7
@@ -158,7 +245,7 @@ func _run():
 	race.retry()
 	race.switch("drive")
 	race.path="user://test_event.sar"
-	for i in range(1,11): race.advance(fposmod(i*500,5000),0,10)
+	finish_lap(race,track)
 	check(race.screen=="result" and not race.record and not FileAccess.file_exists(race.path),"autoplay record")
 	print("Race failures ",fails)
 	quit(int(fails>0))

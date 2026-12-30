@@ -9,7 +9,8 @@ const VIEWS=["Chase","Far chase","Cockpit","Bonnet","Onboard"]
 const VIEW_ICONS=["view_chase","view_chase","view_cockpit","view_bonnet","view_onboard"]
 const SHOT_ICONS={5:"view_chase",6:"view_drone",7:"view_onboard"}
 # First row, vertical pitch and row count. Drawing and pointer input share these.
-const LAYOUT={"menu":[310,55,4],"settings":[165,53,9],"pause":[260,54,4],"result":[504,49,3]}
+const LAYOUT={"menu":[310,55,4],"settings":[165,53,9],"pause":[260,54,4],"result":[504,49,3],"wreck":[308,54,3]}
+var touch=false
 var r
 var font
 var urdu
@@ -24,6 +25,7 @@ var hint_left=0.0
 var help_left=0.0
 
 func _ready():
+	touch=DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 	if r.testing:
 		set_process(false)
 		hide()
@@ -69,8 +71,9 @@ func _process(dt):
 	else:
 		last_shot=-1
 		if r.screen in ["drive","count"]:
-			if last_mode>=0 and last_mode!=r.camera.mode: hint_left=1.5
-			last_mode=r.camera.mode
+			var mode=r.camera.mode if "mode" in r.camera else 0
+			if last_mode>=0 and last_mode!=mode: hint_left=1.5
+			last_mode=mode
 		else:
 			last_mode=-1
 			hint_left=0.
@@ -104,9 +107,20 @@ func stamp(t):
 	var h=roundi(t*100)
 	return "%02d:%02d.%02d"%[h/6000,h/100%60,h%100]
 
+func rows(page):
+	if page=="wreck" and r.difficulty!=0: return 2
+	return LAYOUT[page][2]
+
+func show_recover():
+	return touch or r.missed or r.route.stuck or r.route.river or r.route.rim
+
+func recover_rect():
+	var h=maxf(96.,Settings.RECOVER_BUTTON/scale.y)
+	return Rect2(1012,546-h,238,h)
+
 func hit(page,p):
 	var layout=LAYOUT[page]
-	for i in layout[2]:
+	for i in rows(page):
 		if Rect2(74,layout[0]+layout[1]*i,412,46).has_point(p): return i
 	return -1
 
@@ -216,11 +230,55 @@ func replay():
 	if help_left>0:
 		label(802,669,"C   Camera      LEFT / RIGHT   Skip 10 s      ESC   Back",17)
 
+func condition_bar():
+	var hp=r.damage.health
+	var colour=AHEAD if hp>Settings.CRASH_WARNING else SUN
+	box(1012,554,238,40)
+	label(1029,580,"HEALTH",15,MUTED)
+	box(1097,572,93,7,Color("445962"))
+	box(1097,572,93*hp*.01,7,colour)
+	right(1232,581,str(ceili(hp)),17,colour)
+
+func warnings():
+	var warning="WRONG WAY" if r.wrong else ""
+	if r.route.river: warning="In the river"
+	if r.missed: warning="MISSED CHECKPOINT"
+	if r.route.uncounted:
+		box(958,78,292,46)
+		label(975,108,"Lap not counted",19,PAPER)
+	if r.route.rim: warning="Turn back"
+	if warning:
+		box(958,28,292,50)
+		label(975,61,warning,21,SUN)
+	elif r.flash>0:
+		box(958,28,292,50)
+		label(975,61,"CP %02d    "%(r.gate-1)+stamp(r.run.splits[-1]),22)
+	if show_recover():
+		var area=recover_rect()
+		var y=area.get_center().y
+		draw_rect(area,INK)
+		box(area.position.x,area.position.y,5,area.size.y,SUN)
+		pic("retry",1030,y-16,32,32)
+		label(1072,y-3,"RECOVER",22,SUN)
+		label(1072,y+23,"R  /  X     +%d s"%Settings.RECOVER_PENALTY,18)
+		if r.missed or r.route.stuck or r.route.river:
+			box(514,28,252,50)
+			label(540,61,"Press R to recover",22)
+
+func wreck():
+	label(73,227,"WRECKED",42,SUN)
+	var first=rows("wreck")-2
+	if first:
+		label(76,270,"Repair to %d health    +%d s"%[Settings.REPAIR_HEALTH,Settings.REPAIR_PENALTY],19,MUTED)
+		item(0,"Return to last checkpoint","","resume")
+	item(first,"Restart race","","retry")
+	item(first+1,"Menu","","home")
+
 func _draw():
 	var page=r.screen
-	if page in ["drive","count","sweep","result","replay","pause"]:
+	if page in ["drive","slow","wreck","count","sweep","result","replay","pause"]:
 		draw_texture_rect(shade,Rect2(-position/scale,get_viewport_rect().size/scale),false)
-	if page in ["drive","count"]:
+	if page in ["drive","count","slow"]:
 		box(30,28,244,98)
 		label(44,69,stamp(r.elapsed),34)
 		label(45,103,"CP  %02d / %02d"%[r.gate-1,Track.checkpoints.size()-1],17,MUTED)
@@ -235,15 +293,8 @@ func _draw():
 		label(1190,649,("M" if r.car.manual else "A")+str(r.car.gear) if r.car.gear>0 else ("R" if r.car.gear<0 else "N"),25,SUN)
 		box(1029,674,203,6,Color("445962"))
 		box(1029,674,203*clampf(r.car.rpm/r.car.redline,0,1),6,SUN)
-		var warning=("Off course    Press R  (+5 s)" if r.off_course else "Missed gate    Press R  (+5 s)") if r.missed else ("WRONG WAY" if r.wrong else ("RETURN TO COURSE" if r.outside>0 else ""))
-		if r.in_river: warning="In the river    Press R  (+5 s)"
-		elif page=="drive" and r.car.basis.y.y<.3 and r.car.speed_kmh()<15: warning="Rolled over    Press R  (+5 s)"
-		if warning:
-			box(958,28,292,50)
-			label(975,61,warning,20,SUN)
-		elif r.flash>0:
-			box(958,28,292,50)
-			label(975,61,"CP %02d    "%(r.gate-1)+stamp(r.run.splits[-1]),22)
+		condition_bar()
+		if page=="drive": warnings()
 		if page=="count" or r.elapsed<.65:
 			box(575,166,130,90)
 			label(601 if page=="drive" else 622,235,"GO" if page=="drive" else str(ceili(r.countdown)),60,SUN)
@@ -289,10 +340,12 @@ func _draw():
 		elif page=="pause":
 			label(75,216,"STAGE PAUSED",32)
 			for i in 4: item(i,["Resume","Restart","Settings","Main menu"][i],"",["resume","retry","settings","home"][i])
-			label(76,548,"R   Recover  +5 s      Backspace   Restart",17)
+			label(76,548,"R   Recover  +%d s      Backspace   Restart"%Settings.RECOVER_PENALTY,17)
+		elif page=="wreck": wreck()
 		elif page=="loading": label(76,348,"PREPARING STAGE",28)
 		elif page=="result": result()
 		label(76,669 if page=="result" else 663,"ARROWS   Select      ENTER   Confirm      Scroll or click",15,MUTED)
 	if r.prefs[6]:
-		box(1118,90,132,36)
-		label(1134,115,"%d FPS"%Engine.get_frames_per_second(),18,SUN)
+		var y=132 if page=="drive" and r.route.uncounted else 90
+		box(1118,y,132,36)
+		label(1134,y+25,"%d FPS"%Engine.get_frames_per_second(),18,SUN)
