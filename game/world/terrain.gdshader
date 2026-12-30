@@ -11,6 +11,7 @@ uniform sampler2D data_tex : filter_linear, repeat_disable;   // normal.xz, sky 
 uniform sampler2D splat_tex : filter_linear, repeat_disable;  // veg, sand, rock, water
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D fine_tex : filter_nearest, repeat_disable;               // race area, 2 m heights
+uniform sampler2D river_level : filter_linear, repeat_disable;
 uniform sampler2D rally_surface : filter_linear, repeat_disable;           // normal.xz, openness, sand
 uniform sampler2D rally_mask : filter_linear, repeat_disable;              // signed metres from the centre of the piste
 const vec2 RALLY = vec2(2816.0, -5120.0);
@@ -180,6 +181,7 @@ void fragment() {
 	float piste = 0.;
 	float pool = 0.;
 	float powder = 0.;
+	float soaked = 0.;
 	vec3 light = vec3(0.);
 	if (rally > .01) {
 		vec2 uv = wpos.xz;
@@ -195,8 +197,18 @@ void fragment() {
 		float fade = rally*(1.-smoothstep(390.,1270.,vdist))*(1.-smoothstep(.1,.69,s.a));
 		c = mix(c,sand,fade);
 		data.b = mix(data.b,.956,fade*.85);
-		float strand = smoothstep(.034,.4,s.a+.066*(dust.g-.5));
-		c *= 1.-.19*strand;
+		// Signed distance along the bank, using the same sloping river as
+		// the water mesh. Limit capillary darkening to a narrow fringe.
+		if (wpos.y < 21.) {
+			float level = texture(river_level,(rq/16.+.5)/193.).r;
+			float grade = max(.065,length(n.xz)/max(.3,n.y));
+			float shore = (wpos.y-level)/grade + (dust.g-.5)*.95;
+			soaked = rally*(1.-smoothstep(.32,1.62,shore));
+			// The satellite already darkens the bed. Blend towards wet sand
+			// instead of multiplying those two shadows together.
+			float bank = rally*(1.-smoothstep(1.7,5.,shore));
+			c = mix(c,sand*(1.-.56*soaked),bank);
+		}
 		if (cl2 > .001) {
 			vec2 coord = uv/3.74 + (d1.xy-.5)*.035;
 			vec3 grains = texture(drift,coord).rgb;
@@ -269,10 +281,12 @@ void fragment() {
 		}
 	}
 	if (snow_cover>.0) {
-		float wind = smoothstep(.66,.96,n.y+.19*(d1.g-.5));
-		float scour = smoothstep(.15,.41,-n.x+.35*n.z+.34*(d1.g-.5));
-		float cover = wind*(1.-scour*.95)*(1.-.09*piste-.34*wheel);
-		vec3 fresh = vec3(.627,.626,.62)*(.93+.13*d1.g+powder);
+		// Wind strips exposed faces. Noise can break their edges, but must
+		// never open holes in snow lying on the plain or the piste shoulder.
+		float wind = smoothstep(.61,.90,n.y+.06*(d1.g-.5));
+		float scour = (1.-smoothstep(.76,.93,n.y))*smoothstep(.19,.49,-n.x+.35*n.z+.17*(d1.g-.5));
+		float cover = wind*(1.-scour*.95)*(1.-.23*piste-.38*wheel)*(1.-soaked);
+		vec3 fresh = vec3(.627,.626,.62)*(.93+.13*d1.g+powder-.07*rally);
 		c = mix(c,fresh,cover);
 	}
 	c *= 1.-wetness*.285;

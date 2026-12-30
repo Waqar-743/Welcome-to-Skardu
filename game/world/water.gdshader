@@ -1,7 +1,8 @@
 shader_type spatial;
-render_mode specular_disabled, cull_disabled, shadows_disabled;
+render_mode specular_disabled, cull_disabled, shadows_disabled, depth_draw_never;
 // Glacial flour turquoise. Depth and flow are baked per vertex, so no depth or screen copies are needed.
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D bed : filter_linear, repeat_disable;
 uniform vec3 shallow : source_color = vec3(0.48, 0.59, 0.52);
 uniform vec3 deep : source_color = vec3(0.13, 0.33, 0.36);
 #include "res://world/panorama.gdshaderinc"
@@ -22,12 +23,27 @@ void fragment() {
 	vec3 n = normalize(vec3(slope.x,1.,slope.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	float depth = info.r + (r-.5)*.14;
+	// CUSTOM0 clamps dry 16 m vertices to zero. Resolve the last metres
+	// against the 2 m bed instead, independent of terrain patch LOD.
+	vec2 cell = (wp.xz-vec2(2816.,-5120.))*.5;
+	float inside = min(min(cell.x,cell.y),1536.-max(cell.x,cell.y));
+	float metres = info.r*6.;
+	if (inside>0. && info.r<.62) {
+		float bottom = texture(bed,(cell+.5)/1537.).r;
+		float resolve = smoothstep(0.,8.,inside)*(1.-smoothstep(.38,.62,info.r));
+		metres = mix(metres,wp.y-bottom,resolve);
+	}
+	float wash = metres + wave.x*.17 + (r-.5)*.12 + capillary.y*.055;
+	float depth = max(0.,wash/6.);
 	float margin = 1.-smoothstep(.02,.49,depth);
 	vec3 c = mix(deep,shallow,margin);
 	vec3 ray = reflect(normalize(wp-CAMERA_POSITION_WORLD),n);
 	float mirror = (.24+.62*fres)*(1.-.54*margin);
-	float foam = (1.-smoothstep(.02,.17,depth))*smoothstep(.44,.71,r+capillary.x*.54);
+	float foam = (1.-smoothstep(.023,.115,abs(wash-.20)))*smoothstep(.45,.70,r+capillary.x*.38);
+	// Keep the moving foam clear of the hard triangle intersection, even
+	// at the crest of a ripple.
+	float opacity = min(1.,smoothstep(.025,.66,wash)+.44*foam)*smoothstep(.04,.19,metres);
+	ALPHA = mix(1.,opacity,smoothstep(0.,8.,inside));
 	ALBEDO = mix(c,vec3(.59,.65,.61),foam) * (1.-mirror) * (.83+.17*snow_cover);
 	EMISSION = panorama(ray,.09+.15*wetness)*mirror;
 	// Only sun-facing facets catch the disc. A broader lobe catches the sky glare.

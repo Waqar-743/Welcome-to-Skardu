@@ -4,11 +4,9 @@ const GROUPS=[[9,-1,24],[19,1,22],[40,-1,19],[65,-1,17],[440,1,23],[615,1,16],
 	[2130,-1,22],[2230,1,15],[2480,1,24],[2720,-1,16],[2880,1,21],
 	[4180,1,19],[4270,1,24],[4430,-1,17],[4981,-1,21]]
 var cloth=ShaderMaterial.new()
-var people=ShaderMaterial.new()
 var crowd=ShaderMaterial.new()
 var rng=RandomNumberGenerator.new()
 var rows=[]
-var officials=[]
 var sprites
 var shadows
 var race
@@ -19,10 +17,9 @@ func _ready():
 	rng.seed=748
 	cloth.shader=preload("cloth.gdshader")
 	crowd.shader=preload("crowd.gdshader")
-	people.shader=preload("people.gdshader")
 	cloth.set_shader_parameter("signs",load("res://event/signs.webp"))
 	crowd.set_shader_parameter("atlas",load("res://event/crowd.webp"))
-	for mat in [cloth,people]: mat.set_shader_parameter("weave",load("res://props/characters/linen.webp"))
+	cloth.set_shader_parameter("weave",load("res://props/characters/linen.webp"))
 	Weather.changed.connect(weather)
 	weather(Weather.mode)
 	for sector in 10:
@@ -75,7 +72,7 @@ func instances(mesh,mat,n,limit=0):
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
 	node.visibility_range_end=limit
-	if mat!=crowd and mat!=people: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if mat!=crowd: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.material_override=mat
 	add_child(node)
 	return mm
@@ -128,7 +125,7 @@ func _process(_dt):
 	if not race: race=get_tree().get_first_node_in_group("rally_control")
 	if race: cloth.set_shader_parameter("seconds",0.0 if race.screen in ["menu","loading","sweep"] else race.elapsed)
 	if is_instance_valid(World.focus):
-		for mat in [people,crowd]: mat.set_shader_parameter("car",World.focus.global_position)
+		crowd.set_shader_parameter("car",World.focus.global_position)
 
 func cluster(g):
 	var s=GROUPS[g][0]
@@ -164,7 +161,7 @@ func cluster(g):
 			quad(ground(p-x-z)+UP*.025,ground(p+x-z)+UP*.025,ground(p+x+z)+UP*.025,ground(p-x+z)+UP*.025,Color(1,0,0),24)
 			t.origin.y+=.026
 		if i==cols-1 and g in [0,1,4,14]:
-			officials.append(t)
+			rows.append([t,[2,12,3,13][g%4],0.0,false])
 			flag(t.translated(t.basis.x*.36),2.32,1,20)
 		else:
 			var priority=float(posmod(col*5+row*3,cols*4))/(cols*4)
@@ -185,10 +182,6 @@ func spawn_crowd():
 	plane.center_offset=UP*.485
 	rows.sort_custom(func(a,b):return a[2]<b[2])
 	sprites=instances(plane,crowd,rows.size())
-	var staff=instances(load("res://props/characters/person12.res"),people,officials.size())
-	for i in officials.size():
-		staff.set_instance_transform(i,officials[i])
-		staff.set_instance_custom_data(i,Color(.38,.23,.14))
 	# Same terrain projection as vehicle contacts, in one extra draw.
 	var patch=PlaneMesh.new()
 	patch.subdivide_depth=2
@@ -197,13 +190,10 @@ func spawn_crowd():
 	contact.shader=load("res://world/contact.gdshader")
 	contact.set_shader_parameter("heights",World.height_texture())
 	contact.set_shader_parameter("fine",World.fine_texture())
-	shadows=instances(patch,contact,parked.size()+officials.size()+rows.size())
+	shadows=instances(patch,contact,parked.size()+rows.size())
 	var slot=0
 	for p in parked:
 		add_shadow(slot,p[0],p[1])
-		slot+=1
-	for t in officials:
-		add_shadow(slot,t,Vector2(.6,.44))
 		slot+=1
 	for i in rows.size():
 		var item=rows[i]
@@ -226,6 +216,6 @@ func add_shadow(slot,t,size):
 	shadows.set_instance_custom_data(slot,Color(.035,.60,0))
 
 func quality(level):
-	count=mini([120,220,300][level],rows.size()+officials.size())
-	sprites.visible_instance_count=count-officials.size()
+	count=mini([120,220,300][level],rows.size())
+	sprites.visible_instance_count=count
 	shadows.visible_instance_count=count+parked.size()

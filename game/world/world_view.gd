@@ -323,12 +323,23 @@ func _solid(faces: PackedVector3Array) -> ConcavePolygonShape3D:
 
 ## The whole river and lake surface is small enough to keep.
 func _add_water(mat: Material) -> void:
+	# The river slopes downstream. Keep its 16 m water levels on the same
+	# lattice as the race heightfield for shading the dry side of the bank.
+	var levels := Image.create(193, 193, false, Image.FORMAT_RH)
+	levels.fill(Color(-1000.0, 0, 0))
+	mat.set_shader_parameter("bed", World.fine_texture())
+	mat.render_priority = -1 # draw the blended river before spray and precipitation
 	var file := TileFile.new("water")
 	for k: Vector2i in file.index:
-		var mesh := _to_mesh(_arrays(file.read(k), false))
-		for v: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var arrays := _arrays(file.read(k), false)
+		var mesh := _to_mesh(arrays)
+		for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
 			World.water_level[Vector2i(floori(v.x / 32.0), floori(v.z / 32.0))] = v.y
+			var cell := (Vector2(v.x, v.z) - World.FINE.position) / 16.0
+			if cell.x >= 0 and cell.y >= 0 and cell.x <= 192 and cell.y <= 192:
+				levels.set_pixel(roundi(cell.x), roundi(cell.y), Color(v.y, 0, 0))
 		add_child(_attach_mesh(k, [mesh, null], mat))
+	_terrain_mat.set_shader_parameter("river_level", ImageTexture.create_from_image(levels))
 
 
 func _build_road(_k: Vector2i, b: PackedByteArray) -> Array:

@@ -117,9 +117,11 @@ func gate():
 	panel(middle-x*1.2,middle+x*1.2,.62,BLACK,22)
 
 func flag(t,h,side,kind):
-	var a=t.origin
+	var a=ground(t.origin)
 	var dir=t.basis.x*side
-	beam(a-UP*.06,a+UP*h,.022,BAMBOO)
+	# The old 44 mm shaft fell between shadow texels on Medium. A broad
+	# planted end tapers towards the cloth, still just four faces.
+	tube(a-UP*.12,a+UP*h,.079 if h>3. else .068,BAMBOO,.048,4)
 	var top=a+UP*h*.98
 	var bottom=a+UP*h*.49
 	for i in 5:
