@@ -11,11 +11,33 @@ func check(ok: bool, msg: String) -> void:
 			push_error(msg)
 		failed = true
 
+func check_spectators(w: Node, track: Node) -> void:
+	var event: Script = load("res://event/event.gd")
+	var groups: Array = event.get_script_constant_map()["GROUPS"]
+	for group: Array in groups:
+		var s: int = group[0]
+		var side: int = group[1]
+		var centre: Vector3 = track.pose_at(s,15*side).origin
+		for i in 36:
+			var d := Vector3(6.,0.,0.).rotated(Vector3.UP,PI*i/36.)
+			var rise := absf(w.height_at(centre.x+d.x,centre.z+d.z)-w.height_at(centre.x-d.x,centre.z-d.z))
+			check(rise <= 12.*tan(deg_to_rad(12.)),"Spectator slope at %d" % s)
+		for offset: int in [0,18]:
+			var eye: Vector3 = track.pose_at(s-offset).origin + Vector3.UP*1.25
+			for j: int in [-4,0,4]:
+				for r: int in [14,18]:
+					var head: Vector3 = track.pose_at(s+j,side*r).origin + Vector3.UP*1.05
+					for i in range(1,32):
+						var p := eye.lerp(head,i/32.)
+						check(w.height_at(p.x,p.z) < p.y,"Spectator screened at %d" % s)
+
+
 func _run() -> void:
 	await process_frame
 	var w := root.get_node("World")
 	var track := root.get_node("Track")
 	var weather := root.get_node("Weather")
+	check_spectators(w,track)
 	var rim := 0.0
 	for i in 1537:
 		for p: Vector2 in [Vector2(i,0),Vector2(0,i),Vector2(i,1536),Vector2(1536,i)]:
@@ -68,6 +90,25 @@ func _run() -> void:
 		var local: PackedVector3Array = w.rocks_near(stone.x,stone.z,.1)
 		check(local.has(stone),"Missing rock in local query")
 	print("terrain jumps=",jumps," rocks=",rocks.size())
+	# Find a penumbra in the actual bake, then test its four texels at half distance.
+	var edge := Vector2.ZERO
+	var found := false
+	for z in range(0,1536,16):
+		if found:
+			break
+		for x in range(0,1536,16):
+			var p: Vector2 = w.FINE.position+Vector2(x,z)*2.
+			var sun: float = w.sun_at(p.x,p.y)
+			if sun > .05 and sun < .95:
+				edge = p
+				found = true
+				break
+	check(found,"No penumbra in clear weather")
+	var mid: float = w.sun_at(edge.x+1.,edge.y+1.)
+	var mean: float = (w.sun_at(edge.x,edge.y)+w.sun_at(edge.x+2.,edge.y)
+			+w.sun_at(edge.x,edge.y+2.)+w.sun_at(edge.x+2.,edge.y+2.))*.25
+	check(absf(mid-mean)<.0001,"Sun interpolation")
+	check(w.sun_at(0.,0.)==1.,"Outside sun field")
 	var probe := ColorRect.new()
 	probe.size = Vector2(32,32)
 	var material := ShaderMaterial.new()
@@ -80,6 +121,7 @@ void fragment(){ COLOR=vec4(wetness,snow_cover,0.,1.); }"""
 	root.add_child(probe)
 	for mode in [&"rain",&"snow",&"clear"]:
 		weather.set_mode(mode)
+		check(w.sun_at(edge.x+1.,edge.y+1.)==(mid if mode==&"clear" else 1.),"Sun response in %s" % mode)
 		check(weather.wetness==float(mode==&"rain") and weather.snow==float(mode==&"snow"),"Weather values")
 		if DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw

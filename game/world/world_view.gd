@@ -31,13 +31,24 @@ var _stones := {}
 var _boulders := {}
 var _trees: Array[MultiMeshInstance3D] = []        ## detailed trees around the player; the tiles hold flat far copies
 var _trees_at := Vector2.INF
-var _contact := preload("res://world/contact.gd").new()
+
+
+# Keep the shared vehicle contact untouched. Vegetation uses the same
+# receiver batch with much lower opacity than the chassis.
+class GroundContacts extends "res://world/contact.gd":
+	func _put(slot: int, at: Vector3, yaw: float, size: Vector2, plant := false) -> void:
+		super._put(slot,at,yaw,size,plant)
+		if plant:
+			multimesh.set_instance_custom_data(slot,Color(.013,Settings.PLANT_CONTACT,0.))
+
+
+var _contact := GroundContacts.new()
 
 
 func _ready() -> void:
 	var detail: Texture2D = load("res://world_data/detail.png")
 	_terrain_mat = _mat("terrain", {
-		asphalt_lightness = Settings.ASPHALT_LIGHTNESS, sand_drifts = Settings.SAND_DRIFTS,
+		asphalt_lightness = Settings.ASPHALT_LIGHTNESS, road_dust = Settings.ROAD_DUST, sand_drifts = Settings.SAND_DRIFTS,
 		snow_press = Settings.SNOW_PRESS, sand_contrast = Settings.SAND_CONTRAST,
 		ripple_strength = Settings.RIPPLE_STRENGTH, tyre_strength = Settings.TYRE_STRENGTH, paint_strength = Settings.PAINT_STRENGTH,
 		gravel = load("res://world_data/gravel.png"),
@@ -540,10 +551,20 @@ func _scatter_stones(rng: RandomNumberGenerator) -> void:
 			var r := stone.y
 			var p := World.ground(stone.x,stone.z)
 			var b := Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3(1.08,rng.randf_range(.92,1.23),1.)*r)
-			mm.set_instance_transform(i,Transform3D(b,p-Vector3.UP*.06*r))
-			_contact.add_plant(p,r)
+			# Fit the footprint to the ground. Sink the base farther on a convex crest.
+			var reach := r*.73
+			var west := World.height_at(p.x-reach,p.z)
+			var east := World.height_at(p.x+reach,p.z)
+			var north := World.height_at(p.x,p.z-reach)
+			var south := World.height_at(p.x,p.z+reach)
+			var up := Vector3(west-east,2.*reach,north-south).normalized()
+			var dip := clampf(p.y-.5*minf(west+east,north+south),0.,.18*r)
+			var seat := p-Vector3.UP*(r*.10+dip)
+			b = Basis(Quaternion(Vector3.UP,up))*b
+			mm.set_instance_transform(i,Transform3D(b,seat))
 			if r < .5:
 				continue
+			_contact.add_plant(p,r*.4)
 			var slot := roundi(r*10.)
 			if not _boulders.has(slot):
 				var sphere := SphereShape3D.new()
@@ -557,12 +578,64 @@ func _scatter_stones(rng: RandomNumberGenerator) -> void:
 		add_child(batch)
 
 
+# The root edge follows the slope. The stems stay vertical through chase
+# angles and turn towards the image plane only for overhead cameras.
+const SCRUB_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+global uniform float wetness;
+global uniform float snow_cover;
+uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
+varying float height;
+varying float brightness;
+varying float coverage;
+
+void vertex() {
+	vec3 root = MODEL_MATRIX[3].xyz;
+	vec3 eye = CAMERA_POSITION_WORLD-root;
+	float dist = max(.01,length(eye));
+	vec3 right = normalize(vec3(INV_VIEW_MATRIX[0].x,0.,INV_VIEW_MATRIX[0].z)+vec3(.0001,0.,0.));
+	vec3 up = mix(vec3(0.,1.,0.),INV_VIEW_MATRIX[1].xyz,smoothstep(.72,.99,eye.y/dist));
+	height = 1.-UV.y;
+	float seed = INSTANCE_CUSTOM.g;
+	float tile = INSTANCE_CUSTOM.r;
+	float h = length(MODEL_MATRIX[1].xyz);
+	vec3 offset = right*VERTEX.x*length(MODEL_MATRIX[0].xyz);
+	vec3 p = root+offset+up*(height*h);
+	p.y += dot(offset.xz,INSTANCE_CUSTOM.ba*2.-1.)*(1.-height);
+	p.x += h*height*(.016+.008*sin(TIME*2.+seed*12.+root.z));
+	UV = .5*(vec2(mod(tile,2.),floor(tile*.5))+vec2(seed>.5 ? 1.-UV.x : UV.x,UV.y));
+	brightness = .54+.29*seed;
+	// The upper blades on tile 2 average only 12% coverage at 16 pixels.
+	float fade = smoothstep(6.,34.,dist);
+	coverage = tile==2. ? mix(.12,.10,fade) : mix(.32,.17,fade);
+	POSITION = PROJECTION_MATRIX*VIEW_MATRIX*vec4(p,1.);
+}
+
+void fragment() {
+	vec4 leaf = texture(atlas,UV);
+	ALPHA = leaf.a;
+	ALPHA_SCISSOR_THRESHOLD = coverage;
+	NORMAL = VIEW_MATRIX[1].xyz;
+	vec3 dry = leaf.rgb*brightness*(.49+.64*height);
+	ALBEDO = mix(dry*(1.-wetness*.28),vec3(.78,.80,.82),snow_cover*smoothstep(.41,.98,height)*.57);
+}
+"""
+
+
+func _sprig(tile: int, seed: float, p: Vector3) -> Color:
+	var n := World.normal_at(p.x,p.z)
+	var slope := -.5/maxf(n.y,.5)
+	return Color(float(tile),seed,.5+n.x*slope,.5+n.z*slope)
+
+
 func _scatter() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9507
 	var shrub := QuadMesh.new()
 	var sprigs := ShaderMaterial.new()
-	sprigs.shader = preload("res://props/nature/scrub.gdshader")
+	sprigs.shader = Shader.new()
+	sprigs.shader.code = SCRUB_SHADER
 	sprigs.set_shader_parameter("atlas", preload("res://props/nature/scrub.png"))
 	shrub.material = sprigs
 	for start in range(0,5000,100):
@@ -577,8 +650,8 @@ func _scatter() -> void:
 				continue
 			var base := Track.pose_at(tree.x, tree.y).origin
 			instances.append(Transform3D(Basis.from_scale(Vector3(tree.z*.82,tree.z,tree.z*.82)),base))
-			cards.append(Color(3., rng.randf(), 0.))
-			_contact.add_plant(base, 1.05)
+			cards.append(_sprig(3,rng.randf(),base))
+			_contact.add_plant(base,tree.z*.13)
 		for group in 54:
 			var s := start + rng.randf()*100.
 			if rng.randf() < .69 * Track.sand_at(s):
@@ -591,11 +664,13 @@ func _scatter() -> void:
 					continue
 				p.y = World.height_at(p.x,p.z)
 				var tile := mini(2,rng.randi_range(0,4))
-				var h := rng.randf_range(.21,.64) if tile == 2 else rng.randf_range(.38,1.13)
-				var w := h*rng.randf_range(.92,1.8)
-				instances.append(Transform3D(Basis.from_scale(Vector3(w,h,w)),p-Vector3.UP*.026))
-				cards.append(Color(float(tile),rng.randf(),0.))
-				_contact.add_plant(p,w*.57)
+				var h := rng.randf_range(.40,.78) if tile == 2 else rng.randf_range(.45,1.13)
+				h *= Settings.SCRUB_HEIGHT
+				var w := h*rng.randf_range(.85,1.28)
+				instances.append(Transform3D(Basis.from_scale(Vector3(w,h,w)),p-Vector3.UP*(h*.035)))
+				cards.append(_sprig(tile,rng.randf(),p))
+				if tile != 2:
+					_contact.add_plant(p,w*.19)
 		mm.instance_count = instances.size()
 		for i in instances.size():
 			mm.set_instance_transform(i,instances[i])

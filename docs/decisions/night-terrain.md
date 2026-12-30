@@ -28,3 +28,11 @@
 | Widen the ripples to about 27 cm and suppress them on snowy or lee faces | Increase contrast on the original fine pattern | The wider ripples survive filtering farther from the car. Coarser stones and darker gravel distinguish the hollow floors. |
 | Warm the clear key and increase its energy by 9% | Raise exposure or reduce the sky fill | Separates sunlit slopes from shaded ones while keeping the old storm intensity. |
 | Sample broad red-channel noise with a curved wind projection for the drifts | Stretch the high-frequency green channel | Avoids the parallel scratches visible on the 1000 m approach. |
+| Keep the stems upright through 46? and fit the root edge to the slope | Tilt the entire card from chase height | The base stays planted across a bank. Overhead views still see the broad side of the card. |
+| Use taller, narrower tufts and a 12% close alpha cutoff for sparse grass | One cutoff for all four plants | At 16 pixels the old cutoff erased the upper half of the grass. Denser bushes can keep sharper leaf edges. |
+| Give bushes a faint contact about 59% of their width and skip grass and small pebbles | Give every instance a dark oval | Fine blades can disappear between pixels. An isolated dark spot then reads as a hole. |
+| Tilt each rock to four samples around its base and bury it deeper on convex ground | Lower every rock by a fixed height | The downhill rim stays in the sand without hiding small stones on level ground. |
+| Warm the binder and carry a light dust film across the centre at every distance | Change the sky colour or tint only the near texture | Keeps the road grey under blue skylight and preserves the light on the dunes. |
+| Save a compressed copy of the surface blue channel for the car | Read the texture back in the browser | Four byte lookups match the shader grid and use about 2.25 MiB of CPU memory. |
+| Check a 12 m span in all directions around each group and sightlines to seated spectators from alongside and 18 m back | Check only the slope across the road | Captures diagonal slopes and the dune that screened the group at 2880 m. |
+| Ease the spectator ground to a 9% uphill or 2.5% downhill slope, including the locally steep rows at 2230 and 4270 m | Flatten every group completely | Lets the back row see over the rail and blends into the dune without moving the road. |

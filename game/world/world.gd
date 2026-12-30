@@ -30,12 +30,16 @@ var focus_pending := true         ## WorldView clears this and emits focus_ready
 
 var _height_tex: ImageTexture
 var _fine_tex: ImageTexture
+var _sun_map: PackedByteArray
 
 
 func _enter_tree() -> void:
 	heights = _inflate("res://world_data/height.bin", N * N * 4).to_float32_array()
 	surface = _inflate("res://world_data/surface.bin", SURF_N * SURF_N)
 	fine = _inflate("res://world_data/rally_height.bin", FINE_N * FINE_N * 4).to_float32_array()
+	const SUN := "res://world_data/rally_sun.bin"
+	if FileAccess.file_exists(SUN):
+		_sun_map = _inflate(SUN, FINE_N * FINE_N)
 	info = JSON.parse_string(FileAccess.get_file_as_string("res://world_data/world.json"))
 	for l: Dictionary in info.landmarks:
 		l["pos"] = Vector3(l.x, l.y, l.z)
@@ -56,6 +60,22 @@ func fine_texture() -> ImageTexture:
 	if _fine_tex == null:
 		_fine_tex = ImageTexture.create_from_image(Image.create_from_data(FINE_N, FINE_N, false, Image.FORMAT_RF, fine.to_byte_array()))
 	return _fine_tex
+
+
+## Blue is the fixed clear-sky visibility baked into the 2 m surface grid.
+func sun_at(x: float, z: float) -> float:
+	if Weather.wetness > 0. or Weather.snow > 0. or _sun_map.size() != FINE_N * FINE_N:
+		return 1.
+	var u := (x-FINE.position.x)/FINE_CELL
+	var v := (z-FINE.position.y)/FINE_CELL
+	if u < 0. or v < 0. or u > FINE_N-1 or v > FINE_N-1:
+		return 1.
+	var i := mini(int(u),FINE_N-2)
+	var j := mini(int(v),FINE_N-2)
+	var q := j*FINE_N+i
+	var a := lerpf(_sun_map[q],_sun_map[q+1],u-i)
+	var b := lerpf(_sun_map[q+FINE_N],_sun_map[q+FINE_N+1],u-i)
+	return lerpf(a,b,v-j)/255.
 
 
 ## Ground height, exact for the triangles that are drawn and collided with. Ignores bridges and buildings.

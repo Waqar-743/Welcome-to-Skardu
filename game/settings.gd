@@ -392,3 +392,8 @@ const RECOVER_PEDAL := .15 # Higher needs more throttle or brake for the hint.
 const RECOVER_BUTTON := 100. # Higher makes the recovery button taller in pixels.
 const REPAIR_HEALTH := 65. # Higher restores more health at the last checkpoint.
 const REPAIR_PENALTY := 10 # More seconds cost more time after an Easy wreck.
+
+# Roadside detail
+const SCRUB_HEIGHT := 1.0 # Higher values grow taller shrubs and tufts.
+const PLANT_CONTACT := .15 # Higher values darken the ground under plants and stones.
+const ROAD_DUST := .14 # Higher values leave more fine sand on the asphalt.

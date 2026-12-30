@@ -18,6 +18,7 @@ global uniform float wetness;
 global uniform float snow_cover;
 uniform float fine = 1.0; // 0 on Low
 uniform float asphalt_lightness = 1.;
+uniform float road_dust;
 uniform float ripple_strength = 1.;
 uniform float sand_drifts = 1.;
 uniform float snow_press;
@@ -281,9 +282,9 @@ void fragment() {
 			piste = 1.-smoothstep(4.48-aa,5.51+aa,edge);
 			float drifted = smoothstep(.63,.98,dust.r+.23*rag)*smoothstep(2.1,5.,side);
 			// Sun-bleached binder, with a dust film that thickens towards the verge.
-			float film = smoothstep(.25,.93,dust.r+.12*rag);
-			vec3 tar = vec3(.162,.16,.156)*asphalt_lightness*(.88+.14*d1.r+.084*dust.g);
-			tar = mix(tar,sand,film*(.065+.18*smoothstep(2.3,5.,side)));
+			float film = road_dust*(.52+.92*smoothstep(.25,.93,dust.r+.12*rag));
+			vec3 tar = vec3(.168,.158,.142)*asphalt_lightness*(.88+.14*d1.r+.084*dust.g);
+			tar = mix(tar,sand,clamp(film*(1.+.92*smoothstep(2.3,5.,side)),0.,1.));
 			if (close_up > 0. && piste > .001) {
 				vec2 perp = lat_dx*dy - lat_dy*dx;
 				vec2 across = vec2(perp.y,-perp.x)*sign(dx.x*dy.y-dx.y*dy.x)/max(length(perp),.0000001);

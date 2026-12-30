@@ -237,13 +237,34 @@ def project(a, move, bound):
     a[i,j+1] -= scale*dx
     a[i+1,j] -= scale*dz
 
-for iteration in range(160):
-    project(h,free,cap)
-    project(h[::-1,::-1],free[::-1,::-1],cap[::-1,::-1])
-    if iteration%8 == 7:
-        grade = np.maximum(triangle_grade(h),triangle_grade(h[::-1,::-1])[::-1,::-1])
-        if np.max(grade-cap) < .011:
-            break
+def limit_grades(h, free, cap):
+    for iteration in range(160):
+        project(h,free,cap)
+        project(h[::-1,::-1],free[::-1,::-1],cap[::-1,::-1])
+        if iteration%8 == 7:
+            grade = np.maximum(triangle_grade(h),triangle_grade(h[::-1,::-1])[::-1,::-1])
+            if np.max(grade-cap) < .011:
+                break
+
+limit_grades(h,free,cap)
+
+# The rows in event.gd stand 14.3..17.5 m out, behind the rail at 11.6 m.
+# Station, side, gentle slope away from the road. A shallow rake on the high
+# side keeps the back row visible. Fill hollows just below the road edge.
+for s, side, rake in [(440,1,.09), (2230,1,-.025), (2480,1,-.025), (2720,-1,.09),
+                      (2880,1,-.025), (4180,1,.09), (4270,1,.09), (4430,-1,.09)]:
+    x, z = ((P[int(s/STEP)]-[X0,Z0])/CELL).astype(int)
+    r = int(88/CELL)
+    area = np.s_[z-r:z+r+1,x-r:x+r+1]
+    d = lat[area]*side
+    along = abs(station[area]*STEP-s)
+    weight = ease((32-along)/22)*ease((46-d)/24)*ease((d-7.5)/2)
+    bench = hp[area]-bk[area]*side*7.5 + rake*(d-7.5)
+    h[area] += weight*(bench-h[area])
+    # Only the new join needs another relaxation pass.
+    limit_grades(h[area],free[area],cap[z-r:z+r,x-r:x+r])
+
+grade = np.maximum(triangle_grade(h),triangle_grade(h[::-1,::-1])[::-1,::-1])
 print("steepest shoulder %.2f degrees" % np.degrees(np.arctan(grade[shoulder].max())))
 assert grade[shoulder].max() < np.tan(np.radians(22))
 assert np.array_equal(h[fixed], road[fixed].astype(np.float32))
@@ -294,7 +315,10 @@ sand = np.clip(.80 + .17*noise(27) + relief*.154 + .45*np.hypot(nx,ny), .035, 1)
 phase = abs((station*STEP+25)%50-25)
 kind = np.where(al<10, .02+.96*phase/25, sand)
 surf = np.stack([.5-.5*nx/l_, .5-.5*ny/l_, sun, kind], -1)
-Image.fromarray((np.clip(surf,0,1)*255+.5).astype(np.uint8)).save(W / "rally_surface.png")
+surface = (np.clip(surf,0,1)*255+.5).astype(np.uint8)
+Image.fromarray(surface).save(W / "rally_surface.png")
+# Same blue bytes for World.sun_at without a WebGL texture readback.
+(W / "rally_sun.bin").write_bytes(zlib.compress(surface[:,:,2].tobytes(), 9))
 (W / "rally_height.bin").write_bytes(zlib.compress(h.tobytes(), 9))
 (W / "rally_mask.bin").write_bytes(zlib.compress(lat.astype(np.float16).tobytes(), 9))
 pts = np.stack([P[:, 0], sample(h, P), P[:, 1]], 1); cps = [round(c * LENGTH / 10) for c in range(10)]
