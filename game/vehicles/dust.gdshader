@@ -19,6 +19,8 @@ uniform vec4 road; // dust, slip threshold, smoke, smoke lifetime
 uniform vec3 snow; // lifetime multiplier, density, glint
 uniform vec3 clods;
 uniform float mist;
+uniform float mud_zoom;
+uniform float smoke_stretch;
 varying vec3 light_dir;
 varying vec4 tint;
 varying vec3 shape; // erosion, direct light strength, sparkle
@@ -56,7 +58,7 @@ void vertex() {
 	float sparkle = 0.;
 	vec3 base = mix(vec3(.659,.594,.504),vec3(.718,.587,.421),sand);
 	base = mix(base,vec3(.851,.884,.923),powder);
-	base = mix(base,vec3(.665,.665,.657),rubber);
+	base = mix(base,vec3(.536,.541,.542),rubber);
 	if (layer<.5) {
 		// Compressed, fast sheet rolling out from the tread. Project the
 		// launch direction onto the camera so it foreshortens head-on.
@@ -74,10 +76,13 @@ void vertex() {
 		shade = .58-.37*t;
 		abrasion += t*.18;
 		if (wetness>.5) {
-			base=vec3(.48,.445,.40);
-			rise*=.4;
-			size.y*=.56;
-			alpha*=mist*mix(.54,1.,sand);
+			base=mix(vec3(.48,.445,.40),vec3(.37,.285,.216),sand);
+			// Let the spray clear the ground fade before it spreads out.
+			rise*=mix(.4,.86,sand);
+			size*=vec2(1.12,.48);
+			alpha*=mix(.19,mist,sand);
+		} else if (rubber>0.) {
+			size*=vec2(1.+.12*rubber,1.-.27*rubber);
 		}
 	} else if (layer<1.5 || (landing && !grit)) {
 		duration = landing ? life.w : mix(life.y*(.86+.28*rand)*mix(1.,snow.x,powder),road.w,rubber);
@@ -91,6 +96,15 @@ void vertex() {
 		alpha = smoothstep(.0,.084,age)*(.76-.27*t)*(1.-smoothstep(.35,1.,t));
 		shade = .48*(1.-roll)+.17*(1.-seed);
 		abrasion += .34*t;
+		if (rubber>0. && !landing) {
+			// The plume shears along the wake. Reduce area as it stretches.
+			vec3 wake=vec3(throw_dir.x,.65,throw_dir.y)+(rival ? vec3(0.) : origin-car_pos);
+			vec2 axis=(mat3(VIEW_MATRIX)*wake).xy;
+			angle=atan(axis.y,axis.x)+(other-.5)*.18;
+			float stretch=mix(1.,smoke_stretch,rubber);
+			size*=vec2(stretch,(1.-.24*rubber)/stretch);
+			rise*=1.-.24*rubber;
+		}
 		if (landing) {
 			drift = throw_dir*roll*.45+wind*age*.38;
 			rise*=.62;
@@ -114,11 +128,18 @@ void vertex() {
 		drift = throw_dir*age;
 		size = vec2(mix(mix(clods.x,clods.y,wetness),clods.z,powder)*(.58+.57*other));
 		tile = 8.;
-		uv = (UV+floor(vec2(rand,seed)*2.))*.5;
+		// Enlarge the lump in the atlas, leaving the projected card budget alone.
+		vec2 cluster = floor(vec2(rand,seed)*2.);
+		if (wetness>.5) {
+			// The upper right cluster has chips crossing both cropped edges.
+			cluster.y=max(cluster.x,cluster.y);
+			uv=(UV-.5)/mud_zoom+.5;
+		}
+		uv = (uv+cluster)*.5;
 		angle += age*(rand-.5)*15.;
 		alpha = 1.47*(1.-smoothstep(.78,1.,age/duration));
 		shade = .47+.28*rand;
-		base = mix(base,vec3(.206,.16,.12),wetness);
+		base = mix(base,vec3(.2,.148,.104),wetness);
 		sparkle = powder*snow.z*pow(.5+.5*sin(age*38.+26.*other),5.);
 	}
 	if (!grit) {
@@ -158,7 +179,7 @@ void vertex() {
 	mat2 rotate=mat2(turn,vec2(-turn.y,turn.x));
 	float mirror = rand<.5 ? -1. : 1.;
 	vec2 offset = rotate*(VERTEX.xy*vec2(mirror,1.));
-	if (layer<.5) offset = rotate*(VERTEX.xy*vec2(mirror,1.)*size);
+	if (layer<.5 || rubber>0.) offset = rotate*(VERTEX.xy*vec2(mirror,1.)*size);
 	else offset*=size;
 	height = offset.y/max(.001,size.y);
 	vec3 light = mat3(VIEW_MATRIX)*sun_dir;

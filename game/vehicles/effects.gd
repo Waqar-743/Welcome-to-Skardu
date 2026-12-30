@@ -114,6 +114,8 @@ func _setup_material() -> void:
 	aerosol.set_shader_parameter("snow",Vector3(Settings.DUST_POWDER_TIME,Settings.DUST_POWDER,Settings.DUST_GLINT))
 	aerosol.set_shader_parameter("clods",Vector3(Settings.DUST_CLOD_SIZE,Settings.DUST_MUD_SIZE,Settings.DUST_SNOW_SIZE))
 	aerosol.set_shader_parameter("mist",Settings.DUST_MIST)
+	aerosol.set_shader_parameter("mud_zoom",Settings.DUST_MUD_ZOOM)
+	aerosol.set_shader_parameter("smoke_stretch",Settings.DUST_SMOKE_STRETCH)
 
 func _landed(strength: float) -> void:
 	# The rear axle can arrive several frames after the fronts.
@@ -283,7 +285,11 @@ func _spray(i: int,b: Basis,velocity: Vector3,speed: float,dt: float) -> void:
 			var outward := side*(1.1+rng.randf()+kick*Settings.DUST_FAN)+shove
 			var thrust := Settings.DUST_TRAIL*(.42+pace*.48+kick*.45)*rng.randf_range(.74,1.26)
 			if layer==BODY or layer==VEIL: thrust*=.42
-			_emit(i,layer,at,back*thrust+b.x*outward,power*rng.randf_range(.84,1.16),lag)
+			var launch := back*thrust+b.x*outward
+			if layer==GRIT and Weather.wetness>0.:
+				# Heavy mud retains forward speed. Keep the arc near the tyre.
+				launch=launch*.61+velocity*Settings.DUST_MUD_CARRY
+			_emit(i,layer,at,launch,power*rng.randf_range(.84,1.16),lag)
 
 func _prepare_marks() -> void:
 	# Four quads per slot, UV = across/distance, UV2 = birth/packed response.

@@ -38,6 +38,31 @@ func snap(label: String) -> void:
 		print(label," f=",frame," kph=%.2f s=%.1f sand=%.2f slip=%.2f" % [car.speed_kmh(),car.s,car.sand,car.slip],
 			" calls=",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			" prim=",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	if label=="asphalt_drift":
+		for child in effects.get_children():
+			if child is MeshInstance3D: compare_pass(image,child,"rubber",-1.)
+	if label=="blown_sand":
+		compare_pass(image,weather_view.blown,"wind",1.)
+
+# Capture-only A/B. The second draw changes just one batch and advances
+# neither simulation nor shaders. Baked brake stains cancel out too.
+func compare_pass(image: Image,batch: Node3D,label: String,sign_dir: float) -> void:
+	var shown := batch.visible
+	batch.hide()
+	RenderingServer.force_draw(false,0.)
+	var reference := root.get_texture().get_image()
+	batch.visible=shown
+	var changed := 0
+	var peak := 0.
+	for y in range(image.get_height()>>1,image.get_height(),4):
+		for x in range(0,image.get_width(),4):
+			var delta := sign_dir*(image.get_pixel(x,y).r-reference.get_pixel(x,y).r)
+			if delta>.027: changed+=1
+			peak=maxf(peak,delta)
+	print("PASS CHECK ",label," samples changed=",changed," peak=",peak)
+	if changed<12:
+		push_error("Too few visible "+label+" samples in lower half")
+		failed=true
 
 func aim(at: Vector3,look: Vector3,fov: float,clearance := .42) -> void:
 	at.y = maxf(at.y,world.height_at(at.x,at.z)+clearance)
@@ -130,8 +155,12 @@ func sample(label: String,start: float,offset: float,mode: StringName) -> void:
 	var spin := label=="sand_360"
 	var speed := 60./3.6 if label=="sand_60" else 22.
 	if spin: speed=13.
-	if label=="landing": pose.origin.y+=1.65
-	if label=="blown_sand": speed=0.
+	if label=="landing":
+		pose.origin.y+=1.15
+		speed=10.5
+	if label=="blown_sand":
+		speed=0.
+		weather_view.wind_time=maxf(0.,PI*.5/maxf(.001,Settings.BLOWN_GUST)-1.)
 	car.autopilot=false
 	car.place(pose)
 	car.gear=3
@@ -140,7 +169,12 @@ func sample(label: String,start: float,offset: float,mode: StringName) -> void:
 	var yaw := 0.
 	var strongest := 0.
 	var captured := false
-	aim(pose.origin+road*Vector3(6.,2.,7.),pose.origin,48.)
+	if label=="blown_sand":
+		# Look into the sun, across the wind, with both raised shoulders in frame.
+		var eye: Vector3=track.pose_at(start-12.,2.).origin
+		aim(eye+Vector3.UP*1.05,track.pose_at(start-28.).origin,57.)
+	else:
+		aim(pose.origin+road*Vector3(6.,2.,7.),pose.origin,48.)
 	for i in 95:
 		frame=i
 		if drift and i==9:
@@ -152,9 +186,10 @@ func sample(label: String,start: float,offset: float,mode: StringName) -> void:
 			car.linear_velocity=heading*speed
 		await process_frame
 		var since := Time.get_ticks_usec()
-		effects._process(1./30.)
+		var dt := root.get_process_delta_time()
+		effects._process(dt)
 		timings.append(Time.get_ticks_usec()-since)
-		splash._process(1./30.)
+		splash._process(dt)
 		var t: Transform3D = car.get_global_transform_interpolated()
 		var p := t.origin
 		var forward := (-t.basis.z).slide(road.y).normalized()
@@ -165,12 +200,18 @@ func sample(label: String,start: float,offset: float,mode: StringName) -> void:
 			print("Spin degrees ",rad_to_deg(yaw))
 			aim(p+road*Vector3(6.,6.,8.),p+road.z*3.,51.)
 		elif drift and i>=29 and ((car.slip>.44 and absf(yaw)>.28) or i>=39):
-			aim(p+road*Vector3(-6.,2.25,6.5),p+road.z*1.9,44.)
+			if label=="asphalt_drift":
+				aim(p+road*Vector3(-5.4,3.2,8.4),p+road.z*2.9,45.)
+			else:
+				aim(p+road*Vector3(-6.,2.25,6.5),p+road.z*1.9,44.)
 		elif label=="sand_60" and i==40:
 			aim(p+road*Vector3(6.7,.93,-2.1),p+road.z*1.5,40.)
-		elif label=="landing" and impacts and i>=int(impacts[0][0])+5:
-			print("Landed ",impacts)
-			aim(p+road*Vector3(7.2,1.3,3.),p+road.z*2.,42.)
+		elif label=="landing" and impacts:
+			var ticks := Engine.get_physics_frames()-int(impacts[0][2])
+			if ticks<roundi(.12*Engine.physics_ticks_per_second): continue
+			if not car.on_ground or effects.down!=15: continue
+			print("Landed ",impacts," seconds since contact=",float(ticks)/Engine.physics_ticks_per_second," down=",effects.down)
+			aim(p+road*Vector3(6.6,2.45,3.6),p+road.z*1.1,44.)
 		elif label=="puddle":
 			var force := 0.
 			for k in 4: force=maxf(force,splash._force[k])
@@ -180,9 +221,8 @@ func sample(label: String,start: float,offset: float,mode: StringName) -> void:
 				break
 			print("Water depth ",splash._previous," force ",splash._force)
 			aim(p+road*Vector3(4.8,.7,-5.),p,39.)
-		elif label=="blown_sand" and i==30:
-			var at: Vector3=track.pose_at(start+12.,-2.).origin
-			aim(at+Vector3.UP*.8,track.pose_at(start+25.).origin,57.)
+		elif label=="blown_sand" and weather_view.wind_time*Settings.BLOWN_GUST>=PI*.5:
+			print("Gust ",sin(weather_view.wind_time*Settings.BLOWN_GUST)," visible=",weather_view.blown.is_visible_in_tree())
 		else:
 			continue
 		print(label," surface ",effects.surfaces," slip ",effects.slides," load ",effects.loads)
@@ -204,8 +244,8 @@ func wheel_shots() -> void:
 	await sample("snow_drift",2184.,24.,&"snow")
 	await sample("mud_rain",2272.,-17.,&"rain")
 	await sample("puddle",1155.5-11.,0.,&"rain")
-	await sample("landing",2184.,24.,&"clear")
-	await sample("blown_sand",55.,0.,&"clear")
+	await sample("landing",55.,17.,&"clear")
+	await sample("blown_sand",2462.,0.,&"clear")
 	splash.set_process(true)
 
 func ghost_pass() -> void:
@@ -262,7 +302,7 @@ func run() -> void:
 	camera.current=true
 	camera.set_process(false)
 	car.place(track.pose_at(55.))
-	car.landed.connect(func(strength): impacts.append([frame,strength]))
+	car.landed.connect(func(strength): impacts.append([frame,strength,Engine.get_physics_frames()]))
 	world.set_focus(car)
 	for i in 12: await process_frame
 	effects.set_process(false)

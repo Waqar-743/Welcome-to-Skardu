@@ -94,7 +94,7 @@ func _ready() -> void:
 		set_process(false)
 		return
 	_active = true
-	_measured = "wheel_slip" in car and "wheel_load" in car
+	_measured = "wheel_slip" in car and "wheel_load" in car and "wheel_surface" in car
 	_points.resize(4)
 	process_priority = 45 # after broadcast.gd poses the replay
 	top_level = true
@@ -218,8 +218,11 @@ func _wake_at(p: Vector3, front: Vector3, speed: float, river: bool, dt: float) 
 		_river.set_shader_parameter("ford",Vector4(car.half.x,car.half.y,_wake,Settings.DUST_RUNOFF-_drip) if _drip>0. else Vector4.ZERO)
 
 
-func _scatter(p: Vector3, velocity: Vector3, size: float) -> void:
+func _scatter(p: Vector3, velocity: Vector3, size: float, soil := -1.) -> void:
 	var basis := Basis.IDENTITY
+	# The drop shader builds its own billboard. Reuse the spare X scale
+	# to distinguish clear water (1), road film (2) and mud (3).
+	basis.x.x = 2.+soil
 	basis.y.y = velocity.y
 	_drops.set_instance_transform(_next,Transform3D(basis,p))
 	_drops.set_instance_custom_data(_next,Color(fmod(_clock,32.),size,velocity.x,velocity.z))
@@ -310,7 +313,7 @@ func _process(dt: float) -> void:
 		if _emission[i]<1. and not hit: continue
 		_emission[i]=fmod(_emission[i],1.)
 		var k := _rng.randf()
-		if throw_power>.012:
+		if throw_power>.012 and water>.12:
 			var force := sqrt(throw_power)*Settings.DUST_DROP_THROW
 			var outward := lateral*(3.9+k*7.4)
 			var direction := forward*pace*(_rng.randf_range(-.23,.23) if rear else _rng.randf_range(.11,.94))
@@ -321,7 +324,12 @@ func _process(dt: float) -> void:
 			var lip := at+lateral*.17+Vector3.UP*.59
 			_scatter(lip,forward*speed*.65+lateral*k+Vector3.DOWN*.51,.54)
 		elif contact and Weather.wetness>0. and pace>Settings.DUST_ROLL:
-			_scatter(at+Vector3.UP*.06,(lateral*(.59+k+slip)-forward*pace*.21+Vector3.UP*1.46)*Settings.DUST_DROP_THROW,minf(.52,pace*.025)*sqrt(pressure))
+			var soil: float = car.wheel_surface[i] if _measured else car.sand
+			var fan := Settings.DUST_MUD_FAN*(.32+.68*k+.3*slip)
+			var lift := Settings.DUST_MUD_LIFT*(.5+.5*k+.13*slip)
+			var size := Settings.DUST_MUD_DROP_SIZE*minf(1.,pace/(.75*Settings.DUST_SPLASH_SPEED))*sqrt(pressure)
+			var spray := lateral*fan-forward*pace*.085+Vector3.UP*lift
+			_scatter(at+Vector3.UP*.06,spray*Settings.DUST_DROP_THROW,size,soil)
 	_sheet.visible_instance_count = 4 if alive else 0
 	if bank or _drip>0.: _wake_at(p,forward,speed,bank,dt)
 	if Weather.wetness>0. or _count:

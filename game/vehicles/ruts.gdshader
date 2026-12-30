@@ -19,7 +19,7 @@ void vertex(){
 	age = max(0.,clock-UV2.x);
 	float packed_data=floor(UV2.y);
 	across=(fract(UV2.y)-.5)/.46;
-	skid=smoothstep(skid_start,1.,floor(packed_data/4096.)/63.);
+	skid=smoothstep(skid_start,.78,floor(packed_data/4096.)/63.);
 	loose=max(snow_cover,mod(floor(packed_data/64.),64.)/63.);
 	float pressure=mod(packed_data,64.)/42.;
 	float duration=mix(rubber_time,track_time,loose);
@@ -55,11 +55,11 @@ void fragment(){
 	vec3 highlight=mix(vec3(.892,.789,.619),vec3(.958,.97,.986),snow_cover);
 	// Hot rubber smears along the path. Mud collects in the grooves,
 	// leaving a narrow wet glint on the trailing ridge of the lug.
-	float smear=floor_mask*(.75+.13*sin(39.*sx)+.12*wear)+flank*.21;
+	float smear=floor_mask*(.86+.09*sin(39.*sx)+.07*wear)+flank*.29;
 	float scorch=rubber*skid*smear*(1.-.55*wetness);
 	float groove=abs(depth)*(.78+.14*wear)*(.78+.22*fresh);
 	vec3 rut=mix(shadow,highlight,step(depth,0.));
 	rut+=vec3(.16,.18,.19)*wetness*lip*lug*fresh;
-	ALBEDO=mix(vec3(.068,.062,.057),rut,loose);
+	ALBEDO=mix(vec3(.029,.025,.022),rut,loose);
 	ALPHA=clamp(mix(scorch,groove,loose)*strength,0.,.9)*(1.-smoothstep(.85,1.,x));
 }
