@@ -81,6 +81,7 @@ func _ready() -> void:
 	model.build(id)
 	add_child(preload("effects.gd").new())
 	add_child(preload("car_audio.gd").new())
+	add_child(preload("splash.gd").new())
 
 func place(t: Transform3D) -> void:
 	hold = false

@@ -26,6 +26,7 @@ func setup(id: StringName) -> void:
 	half = Vector2(model.width+.16,model.axle+1.)
 	add_child(preload("res://vehicles/effects.gd").new())
 	add_child(preload("res://vehicles/car_audio.gd").new())
+	add_child(preload("res://vehicles/splash.gd").new())
 	add_to_group("vehicle")
 
 func speed_kmh() -> float:
