@@ -5,14 +5,14 @@ class_name Settings
 const DAY := 16.45 # Larger hours move the sun closer to sunset.
 const HAZE := .000026 # More haze hides distant peaks.
 const SUN_SCATTER := .34 # More golden haze when looking into the sun.
-const SUN_ENERGY := 2.32 # Higher values brighten sunlit faces.
+const SUN_ENERGY := 2.52 # Higher values brighten sunlit faces.
 const SKY_FILL := 1.09 # Higher values brighten clear weather shadows.
 const ROCK_GROUPS := 18 # More groups per 256 m square give denser boulders.
 const ROADSIDE_SPACING := 14 # Larger gaps give fewer stone groups along the road.
-const ASPHALT_LIGHTNESS := 1.0 # Higher values lighten the worn asphalt.
-const SAND_DRIFTS := 1.0 # More sand blows over the road.
-const RIPPLE_STRENGTH := 1.0 # Higher values deepen the wind ripples.
-const TYRE_STRENGTH := .34 # Higher values darken the rubber on bends.
+const ASPHALT_LIGHTNESS := 1.72 # Higher values lighten the worn asphalt.
+const SAND_DRIFTS := .78 # More sand blows over the road.
+const RIPPLE_STRENGTH := 1.38 # Higher values deepen the wind ripples.
+const TYRE_STRENGTH := .17 # Higher values darken the rubber on bends.
 const PAINT_STRENGTH := .43 # Higher values make the remaining paint brighter.
 
 # DRIVING
@@ -330,3 +330,5 @@ const BLOWN_GRAIN_HEIGHT := 1.7 # Higher lets grains blow higher above the groun
 const BLOWN_GRAIN_SIZE := .018 # Higher makes airborne grains larger in metres.
 const BLOWN_GRAIN_ALPHA := .43 # Higher makes airborne grains more visible.
 const BLOWN_NEAR := 3.2 # More metres clear a bigger space around the camera.
+const SNOW_PRESS := .14 # Larger values darken the pressed snow under tyres.
+const SAND_CONTRAST := .22 # Larger values deepen shade on dune faces.

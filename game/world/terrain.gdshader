@@ -20,6 +20,8 @@ uniform float fine = 1.0; // 0 on Low
 uniform float asphalt_lightness = 1.;
 uniform float ripple_strength = 1.;
 uniform float sand_drifts = 1.;
+uniform float snow_press;
+uniform float sand_contrast;
 uniform float tyre_strength;
 uniform float paint_strength;
 varying float sun_visibility;
@@ -102,7 +104,7 @@ void fragment() {
 	vec4 s = vec4(0.);
 	vec2 mask = vec2(60.,-1000.);
 	float station = 0.;
-	sun_visibility = 1.;
+	float visibility = 1.;
 	vec2 rq = wpos.xz - RALLY;
 	float rally = smoothstep(4.0, 40.0, min(min(rq.x, rq.y), 3072.0 - max(rq.x, rq.y)));
 	// The river is below 21 m. Above it the close race layer is opaque.
@@ -115,13 +117,14 @@ void fragment() {
 		vec2 ruv = (rq / 2.0 + 0.5) / 1537.0;
 		vec4 rs = texture(rally_surface, ruv);
 		n2 = mix(n2, rs.rg * 2.0 - 1.0, rally);
-		sun_visibility = mix(1.,rs.b,rally*(1.-wetness-snow_cover));
+		visibility = mix(1.,rs.b,rally*(1.-wetness-snow_cover));
 		mask = texture(rally_mask,ruv).rg;
 		station = (rs.a-.02)*(25./.96);
 		float sand_kind = mix(.79,rs.a,smoothstep(12.8,16.,abs(mask.r)));
 		s.g = mix(s.g,sand_kind,rally);
 	}
 	vec3 n = normalize(vec3(n2.x,sqrt(max(.02,1.-dot(n2,n2))),n2.y));
+	sun_visibility = visibility;
 	float lateral = mask.r;
 	vec2 dx = dFdx(wpos.xz), dy = dFdy(wpos.xz);
 	float lat_dx = dFdx(lateral), lat_dy = dFdy(lateral);
@@ -234,10 +237,12 @@ void fragment() {
 		vec3 dust = texture(detail_tex,uv/26.).rgb;
 		float side = abs(lateral);
 		float close_up = 1.-smoothstep(19.,73.,vdist);
-		float grit = (1.-s.g)*smoothstep(.17,.63,dust.r*.76+.31*d1.g);
+		float grit = (1.-s.g)*smoothstep(.04,.57,dust.r*.74+.37*d1.g);
 		float downwind = dot(n.xz,WIND);
 		vec3 sand = mix(vec3(.398,.362,.288),vec3(.529,.483,.414),wetness);
-		sand *= (.837+.149*d1.r+.092*dust.g+.047*shade)*(1.-.39*grit);
+		float face = clamp(-downwind + .36*(visibility-1.),-.83,.36);
+		sand *= (.798+.18*d1.r+.118*dust.g+.064*shade)*(1.+sand_contrast*face*(1.-wetness));
+		sand *= mix(vec3(1.),vec3(.47,.49,.54),grit);
 		float fade = rally*(1.-smoothstep(390.,1270.,vdist))*(1.-smoothstep(.1,.69,s.a));
 		c = mix(c,sand,fade);
 		data.b = mix(data.b,.956,fade*.85);
@@ -254,18 +259,18 @@ void fragment() {
 		float chips = 0.;
 		if (cl2 > .001) {
 			// drift.b has 18 x and 5 y cycles. Rotate that gradient onto the wind.
-			vec2 coord = mat2(vec2(.966,-.259),vec2(.259,.966))*uv/3.74;
-			grains = texture(drift,coord+(dust.xy-.5)*.057+(d1.xy-.5)*.13).rgb;
+			vec2 coord = mat2(vec2(.966,-.259),vec2(.259,.966))*uv/5.04;
+			grains = texture(drift,coord+vec2(dust.r-.58,d1.r-.58)*.145).rgb;
 			grit_map = texture(detail_tex,uv/1.85).rg;
-			grain = (grains.r-.5)*.68+.092*(grit_map.g-.5);
+			grain = (grains.r-.5)*.75+.16*(grit_map.g-.5);
 			chips = texture(gravel,uv/5.3).r-.502;
 			powder = grain*.76+smoothstep(.67,.94,grains.r)*.28;
 			if (side > 2.) {
-				float ripple = ripple_strength*(grains.b-.5)*(1.-grit)*(1.-smoothstep(.01,.28,downwind))
-						*(1.-smoothstep(9.,38.,vdist));
-				nd.xz += ripple*WIND*.25;
-				powder += ripple*.24;
-				c *= 1.+cl2*(grain+ripple*.18+chips*(.38+grit*1.47)
+				float ripple = ripple_strength*(grains.b-.5)*(1.-grit)*(1.-smoothstep(.06,.32,downwind))
+						*(1.-smoothstep(17.,40.,vdist))*(1.-.78*snow_cover);
+				nd.xz += ripple*WIND*.37;
+				powder += ripple*.10;
+				c *= 1.+cl2*(grain+ripple*.29+chips*(.69+grit*1.5)
 						-(1.-grains.g)*.38*smoothstep(.55,.73,dust.g)*(1.-s.g));
 			}
 		}
@@ -275,7 +280,10 @@ void fragment() {
 			float edge = side + rag + (d1.g-.5)*.63;
 			piste = 1.-smoothstep(4.48-aa,5.51+aa,edge);
 			float drifted = smoothstep(.63,.98,dust.r+.23*rag)*smoothstep(2.1,5.,side);
-			vec3 tar = vec3(.159,.147,.131)*(.916+.15*d1.g+.038*dust.r);
+			// Sun-bleached binder, with a dust film that thickens towards the verge.
+			float film = smoothstep(.25,.93,dust.r+.12*rag);
+			vec3 tar = vec3(.162,.16,.156)*asphalt_lightness*(.88+.14*d1.r+.084*dust.g);
+			tar = mix(tar,sand,film*(.065+.18*smoothstep(2.3,5.,side)));
 			if (close_up > 0. && piste > .001) {
 				vec2 perp = lat_dx*dy - lat_dy*dx;
 				vec2 across = vec2(perp.y,-perp.x)*sign(dx.x*dy.y-dx.y*dy.x)/max(length(perp),.0000001);
@@ -285,11 +293,17 @@ void fragment() {
 				vec2 lead = textureLod(rally_surface,((rq+ahead)*.5+.5)/1537.,0.).rg*2.-1.;
 				float turn = dot(n.xz,across);
 				float brake = smoothstep(.021,.081,max(abs(turn),abs(dot(lead,across))*.87));
-				float line = lateral - clamp(turn*12.,-1.15,1.15) + (d1.r-.58)*1.45;
+				// Mask derivatives change at cell boundaries. Use them for tone only.
+				// The lateral field already follows the bend. Wander in continuous metres.
+				float wander = .63*sin(dot(rq,vec2(.036,.051)))+.28*sin(dot(rq,vec2(-.073,.042)));
+				float line = lateral-wander;
 				float path = abs(line)-.84;
-				float lanes = abs(abs(line)-2.32)-.81;
-				float rubber = stripe(path,.146,aa)+.45*stripe(lanes,.115,aa);
-				wheel = min(1.,rubber*(.45+dust.g))*close_up;
+				float lanes = abs(abs(lateral+.53*wander)-2.32)-.81;
+				float track_aa = max(.026,aa+.055*along_aa);
+				float imprint = smoothstep(.21,.61,dust.r+.19*brake-.15*d1.r);
+				float rubber = stripe(path,.14,track_aa)*imprint
+						+.4*stripe(lanes,.115,track_aa)*smoothstep(.30,.71,d1.r-.22*dust.r);
+				wheel = min(1.,rubber*(.75+.4*dust.g))*close_up;
 				// Warped fissures in the wheel paths and longer working joints.
 				float wobble = (grit_map.g-.5)*.093 + (dust.g-.5)*.46 + (grains.r-.5)*.027;
 				float joint = stripe(abs(lateral+.62)-2.08+wobble,.019,aa+.063*along_aa);
@@ -303,27 +317,31 @@ void fragment() {
 						*smoothstep(.49,.69,d1.g);
 				float hole = length(vec2(lateral+2.9,station-18.7))+.43*wobble;
 				float pit = (1.-smoothstep(.12,.20+min(.24,along_aa),hole))*smoothstep(.66,.84,dust.g);
-				float damage = .48*cracks*(1.-repair)+.22*repair+.55*pit;
+				float damage = .4*cracks*(1.-repair)+(.31-.27*d1.r)*repair+.5*pit;
 				float dash = stripe(abs(station-12.5)-6.25,1.82,along_aa);
 				float paint = stripe(lateral,.074,aa)*dash + stripe(side-4.34,.061,aa)*.64;
 				paint *= smoothstep(.34,.72,dust.g+.55*(grit_map.g-.5)+.36*grain);
 				float stain = tyre_strength*wheel*(.37+brake);
-				vec3 close_tar = tar*max(.23,1.045+grain*1.42+chips*1.08-damage);
+				float fleck = max(0.,grains.r-.65)*.67+max(0.,chips)*.88;
+				vec3 close_tar = tar*max(.32,1.01+grain+chips*.78+fleck-damage);
 				close_tar = mix(close_tar,vec3(.63,.565,.425),paint*paint_strength);
 				tar = mix(tar,close_tar*(1.-stain),close_up);
-				// Dust lodged in the ruts. Thin streaks of sand run with the wind.
-				float trail = stripe(path,.067,aa)*close_up*dust.r;
+				float trail = stripe(path,.067,track_aa)*wheel*dust.r;
 				nd.xz -= across*trail*sign(path)*.028;
-				powder += .08*trail-.13*wheel;
-				tar += .015*trail;
-				vec2 blown = vec2(dot(uv,WIND),dot(uv,vec2(-WIND.y,WIND.x)));
-				float veil = textureGrad(detail_tex,blown/vec2(34.,2.7)+dust.r*.12,
-					vec2(dot(dx,WIND),dot(dx,vec2(-WIND.y,WIND.x)))/vec2(34.,2.7),
-					vec2(dot(dy,WIND),dot(dy,vec2(-WIND.y,WIND.x)))/vec2(34.,2.7)).g;
-				drifted += close_up*.46*smoothstep(.57,.88,veil)*smoothstep(.52,.87,dust.r);
+				tar += .012*trail;
+				// The red channel has broad, soft lobes. Green produced hairline scratches.
+				if (dust.r > .55) {
+					vec2 crosswind = vec2(-WIND.y,WIND.x);
+					vec2 blown = vec2(dot(uv,WIND),dot(uv,crosswind));
+					blown.y += 1.65*dust.r+.52*grit_map.r;
+					float veil = textureGrad(detail_tex,blown/vec2(19.,5.6),
+						vec2(dot(dx,WIND),dot(dx,crosswind))/vec2(19.,5.6),
+						vec2(dot(dy,WIND),dot(dy,crosswind))/vec2(19.,5.6)).r;
+					drifted += close_up*.34*smoothstep(.66,.97,veil)*smoothstep(.55,.86,dust.r);
+				}
 			}
 			float asphalt = piste*(1.-min(1.,drifted*sand_drifts));
-			c = mix(c,tar*asphalt_lightness,asphalt);
+			c = mix(c,tar,asphalt);
 			nd *= 1.-asphalt*.92;
 		}
 		if (cl2 > .001) {
@@ -382,11 +400,13 @@ void fragment() {
 		// never open holes in snow lying on the plain or the piste shoulder.
 		float wind = smoothstep(.61,.90,n.y+.06*(d1.g-.5));
 		float scour = (1.-smoothstep(.76,.93,n.y))*smoothstep(.19,.49,-n.x+.35*n.z+.17*(d1.g-.5));
-		float cover = wind*(1.-scour*.95)*(1.-.23*piste-.38*wheel)*(1.-soaked);
+		float cover = wind*(1.-scour*.95)*(1.-.15*piste)*(1.-soaked);
+		// Compaction smooths and darkens the powder without exposing black tar.
+		powder *= 1.-.72*wheel;
 		vec3 fresh = vec3(.627,.626,.62)*(.93+.13*d1.g+powder-.07*rally);
-		c = mix(c,fresh,cover);
+		c = mix(c,fresh*(1.-snow_press*wheel),cover);
 	}
-	c *= 1.-wetness*.285;
+	c *= 1.-wetness*(.285-.12*piste);
 	if (wetness>.0) {
 		// A broken cloud deck hanging across the dark rock, below the crests.
 		vec3 line = normalize(wpos-CAMERA_POSITION_WORLD);

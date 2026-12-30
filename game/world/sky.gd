@@ -79,8 +79,8 @@ func _apply() -> void:
 	var moon := up < -0.05
 	var l := Vector3(-0.4, 0.75, 0.5) if moon else Vector3(east, maxf(up, 0.03), south)
 	sun.look_at_from_position(Vector3.ZERO, -l.normalized(), Vector3.UP)
-	sun.light_color = Color(0.55, 0.68, 1.0) if moon else Color(1.0, 0.925, 0.806).lerp(Color(1.0, 0.628, 0.346), low)
-	sun.light_energy = 0.30 * smoothstep(0.05, 0.16, -up) if moon else Settings.SUN_ENERGY * smoothstep(-0.05, 0.16, up)
+	sun.light_color = Color(0.55, 0.68, 1.0) if moon else Color(1.0, 0.925, 0.806).lerp(Color(1.0, 0.606, 0.294), low)
+	sun.light_energy = 0.30 * smoothstep(0.05, 0.16, -up) if moon else lerpf(Settings.SUN_ENERGY, 2.32, Weather.wetness + Weather.snow) * smoothstep(-0.05, 0.16, up)
 	var zen := Color(0.012, 0.022, 0.055).lerp(Color(0.19, 0.38, 0.65), day)
 	var hor := Color(0.03, 0.05, 0.10).lerp(Color(0.74, 0.81, 0.90), day).lerp(Color(0.96, 0.60, 0.38), dusk * 0.29)
 	_mat.set_shader_parameter("zenith", zen)
