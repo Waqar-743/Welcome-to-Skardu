@@ -1,7 +1,7 @@
 extends SceneTree
 
 func _initialize() -> void:
-	for id in ["jeep","wagon","compact","pickup","tyre","driver",
+	for id in ["jeep","wagon","compact","pickup","tyre",
 			"cabin_jeep","cabin_wagon","cabin_pickup","cabin_compact"]:
 		var f := FileAccess.open("/content/"+id+".dat",FileAccess.READ)
 		for level in 2:
@@ -13,7 +13,7 @@ func _initialize() -> void:
 				st.begin(Mesh.PRIMITIVE_TRIANGLES)
 				for i in range(0,data.size(),12):
 					st.set_normal(Vector3(data[i+3],data[i+4],data[i+5]))
-					st.set_color(Color(data[i+6],data[i+7],data[i+8]))
+					st.set_color(Color(data[i+6],data[i+7],data[i+8],data[i+9]))
 					st.set_uv(Vector2(data[i+10],data[i+11]))
 					st.add_vertex(Vector3(data[i],data[i+1],data[i+2]))
 				st.index()

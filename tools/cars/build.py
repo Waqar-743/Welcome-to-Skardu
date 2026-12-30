@@ -1,6 +1,7 @@
 """Run on sar-cars with Blender's bpy and Pillow. Output is baked by pack.gd."""
 import bpy, bmesh, random, struct
 from mathutils import Vector as V, Matrix
+from mathutils.bvhtree import BVHTree
 from math import *
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
@@ -12,6 +13,39 @@ verts,faces,colors,metal=[],[],[],[]
 D,K,S,W,G,O,L="222326","393531","b8b9b3","99938a","545e64","de8828","ffe5ae"
 src=Path("tools/assets/objects/models.py").read_text(encoding="utf-8-sig")
 exec(src[src.index("def part("):src.index("def board(")])
+# Material tags in unused V. U stays free for the cockpit pivots.
+PAINT,STEEL,ZINC,CHROME,RUBBER,TRIM,CLOTH,HEAD,RED,AMBER,TREAD,RIM,LINER,REVERSE=range(1,15)
+RIM_COLOR,HEAD_COLOR,LINING="79756e","9aa4a6","17181a"
+material={
+    "b48347":PAINT,"ded5bd":PAINT,"496878":PAINT,"7a8966":PAINT,
+    K:STEEL,"343333":STEEL,W:ZINC,S:CHROME,"929fa4":CHROME,
+    "292827":RUBBER,"282628":RUBBER,"242324":RUBBER,D:TRIM,
+    "484440":CLOTH,"48515a":CLOTH,"c45832":CLOTH,"423833":CLOTH,
+    HEAD_COLOR:HEAD,"f60907":RED,O:AMBER,"33302b":TREAD,RIM_COLOR:RIM,
+    LINING:LINER,L:REVERSE,
+}
+tags=[]
+primitive,primitive_box=part,box
+def part(c,v,f):
+    primitive(c,v,f)
+    tags.extend([material.get(c,0)]*len(v))
+
+# A fixed bevel width keeps long, thin pressed parts seated on the skin.
+def box(c,x,y,z,w,h,l,b=0,rot=0):
+    u,t,v=w/2,h/2,l/2
+    b=min(b,u*.75,v*.75,t*.75,.012 if material.get(c)==PAINT else .036)
+    if not b:
+        primitive_box(c,x,y,z,w,h,l,b,rot)
+        return
+    mat=Matrix.Rotation(rot,3,"X")
+    rings=[]
+    for dy,d in [(-t,b*.68),(-t+b,0),(t-b,0),(t,b*.68)]:
+        a,k=u-d,v-d
+        bevel=b-d*.78
+        pts=[(-a+bevel,-k),(-a,-k+bevel),(-a,k-bevel),(-a+bevel,k),
+             (a-bevel,k),(a,k-bevel),(a,-k+bevel),(a-bevel,-k)]
+        rings.append([V((x,y,z))+mat@V((i,dy,j)) for i,j in pts])
+    loft(c,rings)
 # Decals occupy the upper half. The lower half is an isotropic dirt tile.
 rng=np.random.default_rng(17)
 grain=np.full((1024,1024),211.)
@@ -52,12 +86,47 @@ def sticker(p,dx,dy,rect):
         uv[start+i]=(rect[x*2]/1024,rect[1+y*2]/1024)
 def decal(j,p,dx,h,plate=False):
     sticker(p,dx,(0,h,0),(j*256+1,257 if plate else 1,j*256+254,322 if plate else 249))
+def crew_name(p,dx,h,rake=0):
+    sticker(p,dx,(0,h,h*rake),(1,641,767,735))
 def line(c,points,r=.006,n=5):
     for a,b in zip(points,points[1:]): tube(c,a,b,r,n)
 def panel(c,sections):
     n=len(sections[0])
     part(c,sum(sections,[]),[(a+i,a+i+1,a+n+i+1,a+n+i) for a in range(0,n*(len(sections)-1),n) for i in range(n-1)])
 def plate(c,pts):part(c,pts,[tuple(range(len(pts)))])
+wheel_occluder=None
+def bake_occlusion(m,name):
+    """Cosine-weighted hemisphere visibility with a short contact falloff."""
+    global wheel_occluder
+    points=[v.co.copy() for v in m.vertices]
+    polys=[tuple(p.vertices) for p in m.polygons if p.material_index!=2
+           and uv.get(p.vertices[0],(.5,.82))[1]>.64]
+    if name=="tyre":
+        wheel_occluder=(points.copy(),polys.copy())
+    elif name in ("jeep","pickup","wagon","compact"):
+        scale=1.106 if a>1.4 else 1.
+        for sx in [-1,1]:
+            for sy in [-1,1]:
+                offset=len(points)
+                points.extend(V((sx*(w+v.x*scale),sy*a+v.y*scale,.39*scale+v.z*scale))
+                              for v in wheel_occluder[0])
+                polys.extend(tuple(i+offset for i in face) for face in wheel_occluder[1])
+    tree=BVHTree.FromPolygons(points,polys)
+    count=48
+    rays=[V((cos(i*2.39996)*sqrt(t),sin(i*2.39996)*sqrt(t),sqrt(1-t)))
+          for i in range(count) for t in [(i+.5)/count]]
+    rgba=m.color_attributes["tint"].data
+    for i,v in enumerate(m.vertices):
+        n=v.normal
+        if n.length_squared<.01: continue
+        orient=n.to_track_quat("Z","Y")
+        origin=v.co+n*.003
+        occupied=0.
+        for ray in rays:
+            distance=tree.ray_cast(origin,orient@ray,.48)[3]
+            if distance is not None:
+                occupied+=(1-distance/.48)**2
+        rgba[i].color[3]=max(.16,1.-1.33*occupied/count)
 def save(name,lod=2600):
     m=bpy.data.meshes.new(name)
     m.from_pydata(verts,[],faces)
@@ -68,7 +137,7 @@ def save(name,lod=2600):
     for l in m.loops:
         i=l.vertex_index
         x,z,y=verts[i]
-        u.data[l.index].uv=uv.get(i,(.5,.82))
+        u.data[l.index].uv=uv.get(i,(.5,1.+tags[i]))
     for f,k in zip(m.polygons,metal): f.material_index=k
     bm=bmesh.new()
     bm.from_mesh(m)
@@ -78,6 +147,7 @@ def save(name,lod=2600):
     bm.to_mesh(m)
     m.update()
     bm.free()
+    bake_occlusion(m,name)
     obj=bpy.data.objects.new(name,m)
     bpy.context.collection.objects.link(obj)
     with open('/content/'+name+'.dat','wb') as dest:
@@ -88,6 +158,9 @@ def save(name,lod=2600):
                 m=obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
             m.calc_loop_triangles()
             print(name,level,len(m.loop_triangles))
+            if name in ("jeep","wagon","compact","pickup"):
+                assert len(m.loop_triangles)<=(2800 if level else 20000)
+            if name=="tyre": assert len(m.loop_triangles)<=1400
             if name.startswith("cabin_"):
                 assert len(m.loop_triangles)<=16000
             for glass in [False,True]:
@@ -102,7 +175,7 @@ def save(name,lod=2600):
                         c=m.color_attributes["tint"].data[i].color
                         data.extend(struct.pack('<12f',x,y,-z,nx,ny,-nz,*c,*m.uv_layers[0].data[l].uv))
                 dest.write(struct.pack('<i',len(data))+data)
-    for lst in (verts,faces,colors,metal,uv):lst.clear()
+    for lst in (verts,faces,colors,metal,uv,tags):lst.clear()
 exec(Path("tools/cars/chassis.py").read_text(encoding="utf-8-sig"))
 exec(Path("tools/cars/body.py").read_text(encoding="utf-8-sig"))
 exec(Path("tools/cars/cabin.py").read_text(encoding="utf-8-sig"))

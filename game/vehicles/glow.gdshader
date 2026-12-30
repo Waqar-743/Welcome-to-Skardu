@@ -16,7 +16,7 @@ void vertex(){
 }
 void fragment(){
 	float r = length(UV*2.-1.);
-	float core = 1.-smoothstep(.15,.23,r);
-	float halo = pow(max(0.,1.-r),2.6);
-	ALBEDO = (vec3(1.,.93,.77)*core*.95+vec3(1.,.84,.58)*halo*.62)*power;
+	float core = 1.-smoothstep(.038,.196,r);
+	float halo = pow(max(0.,1.-r),3.1);
+	ALBEDO = (vec3(1.,.89,.69)*core*.79+vec3(1.,.69,.35)*halo*.54)*power;
 }

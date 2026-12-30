@@ -5,6 +5,7 @@ uniform sampler2D grain : source_color;
 global uniform float wetness;
 varying vec3 local;
 uniform float phase;
+uniform float grime;
 uniform float banner = 9.;      // top edge of the windscreen, which carries the event name
 uniform vec3 ink;
 float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -28,12 +29,14 @@ void vertex(){
 }
 void fragment(){
 	if(!FRONT_FACING) NORMAL=-NORMAL;
+	// Optical covers share the existing glass surface with the windows.
+	bool lamp=local.y<1.16;
 	vec2 p=local.xy-vec2(local.x<.06?-.563:.132,1.242);
 	float arc=length(p);
 	float edge=smoothstep(.42,.53,arc)+1.-smoothstep(.03,.14,arc);
 	float across=abs(local.x)>.64 && local.z>-.45 ? local.z : local.x;
-	float noise=texture(grain,vec2(fract(across*.76),.665+.31*fract(local.y*2.1))).r;
-	float dirt=min(1.,edge)*smoothstep(.12,.59,1.-noise);
+	float noise=texture(grain,vec2(fract(across*.76),.75+.23*fract(local.y*2.1))).r;
+	float dirt=min(1.,edge)*smoothstep(.12,.59,1.-noise)*(.21+.79*grime);
 	vec3 r=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
 	float inside=1.-smoothstep(1.38,1.8,length(VERTEX));
 	float grazing=1.-abs(dot(VIEW,NORMAL));
@@ -41,7 +44,7 @@ void fragment(){
 	ROUGHNESS=.18+.35*dirt;
 	EMISSION=(.34+.32*grazing)*panorama(r,.15)+dirt*.134;
 	float alpha_drop=0.;
-	if(wetness>.01 && inside>.4 && local.z<-.2 && front>.5){
+	if(wetness>.01 && inside>.4 && local.z<-.2 && front>.5 && !lamp){
 		float th=atan(p.y,p.x)-.12;
 		float swept=smoothstep(.09,.115,arc)*(1.-smoothstep(.495,.52,arc))*step(0.,th)*step(th,1.62);
 		float at=acos(clamp(1.-th/.81,-1.,1.));
@@ -58,6 +61,13 @@ void fragment(){
 	}
 	ALPHA=mix(.51+.18*grazing,.063,inside)+dirt*(.21+wetness*.21);
 	ALPHA=max(ALPHA,alpha_drop);
+	if(lamp){
+		float flutes=sin(local.x*571.)*(1.-smoothstep(.002,.008,fwidth(local.x)));
+		ALBEDO=vec3(.16,.197,.204)*(.88+.12*flutes);
+		ROUGHNESS=.105;
+		EMISSION=panorama(r,.032)*(.67+.3*flutes);
+		ALPHA=.255+.24*grazing+flutes*.105;
+	}
 	if(front>.5 && local.z<-.2 && local.y>banner-.135 && abs(local.x)<.70){
 		vec2 q=vec2(.5-local.x/.98,(banner-.012-local.y)/.123);
 		float text=q.x>0. && q.x<1. && q.y>0. && q.y<1. ? smoothstep(.25,.7,texture(grain,vec2(.5,.5)+q*vec2(.5,.0625)).r) : 0.;

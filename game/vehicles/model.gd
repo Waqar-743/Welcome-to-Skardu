@@ -6,6 +6,10 @@ var ghost_materials: Array[ShaderMaterial] = []
 var ghost_masks: Array[ShaderMaterial] = []
 var show := 1.0                ## ghost only: 0 while it overlaps the player's car
 var paint: Material
+var tyre_finish: ShaderMaterial
+var grime := 0.
+var previous_spin := 0.
+var grime_step := -1
 var driver: MeshInstance3D
 var cabin: MeshInstance3D
 var interior: Mesh
@@ -79,17 +83,13 @@ func build(id: StringName, ghost := false) -> void:
 		paint.set_shader_parameter("sloped",id!=&"jeep")
 		paint.set_shader_parameter("axle",axle)
 		paint.set_shader_parameter("rake",{"jeep":.15,"wagon":.255,"pickup":.349,"compact":.52}[id])
-		var rubber := finish(preload("res://vehicles/finish.gdshader"))
-		rubber.set_shader_parameter("rubber",true)
-		tyres.material_override = rubber
+		tyre_finish = finish(preload("res://vehicles/finish.gdshader"))
+		tyre_finish.set_shader_parameter("rubber",true)
+		tyres.material_override = tyre_finish
 	animate(0,0,PackedFloat32Array([0,0,0,0]))
 
 func dress(id: StringName) -> void:
 	var look: Array = LIVERY[id]
-	for spec: Array in preload("res://vehicles/rally_car.gd").DATA:
-		if spec[0]==String(id):
-			var c := Color({"jeep":"b48347","wagon":"ded5bd","pickup":"496878","compact":"7a8966"}[spec[0]])
-			paint.set_shader_parameter("body",Vector3(minf(.7,pow(c.r,2.2)),minf(.7,pow(c.g,2.2)),minf(.7,pow(c.b,2.2))))
 	for k in 2:
 		var tone := Color(look[k]).srgb_to_linear()
 		paint.set_shader_parameter(["accent","second"][k],Vector3(tone.r,tone.g,tone.b))
@@ -126,6 +126,7 @@ func pods(at: Array) -> MeshInstance3D:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_uv(Vector2(.5,.82))
 	var ring := func(c: Vector3,r0: float,z0: float,r1: float,z1: float,tint: Color,n: Vector3) -> void:
+		st.set_uv(Vector2(.5,9. if tint.r>.5 else (5. if tint.r>.3 else 7.)))
 		st.set_color(tint)
 		for i in 20:
 			var u := i*TAU/20.
@@ -146,6 +147,7 @@ func pods(at: Array) -> MeshInstance3D:
 	# Mounting bar behind the lamps.
 	var wide: float = at[-1].x+.12
 	var bar := Vector3(0,at[0].y-.02,at[0].z+.075)
+	st.set_uv(Vector2(.5,3.))
 	st.set_color(Color(.03,.029,.027))
 	for i in 8:
 		var u := i*TAU/8.
@@ -160,10 +162,21 @@ func pods(at: Array) -> MeshInstance3D:
 	node.material_override = paint
 	return node
 
+func set_grime(value: float) -> void:
+	grime = clampf(value,0.,1.)
+	# Only upload the change when a visible amount has accumulated.
+	var step := roundi(grime*255.)
+	if step == grime_step: return
+	grime_step = step
+	paint.set_shader_parameter("grime",grime)
+	glass.set_shader_parameter("grime",grime)
+	tyre_finish.set_shader_parameter("grime",grime)
+
 func animate(angle: float,spin: float,travel: PackedFloat32Array) -> void:
 	for i in 4:
 		var p := Vector3(width if i%2 else -width,-.25+travel[i],-axle if i<2 else axle)
 		var b := Basis(Vector3.UP,-angle if i<2 else 0.)*Basis(Vector3.RIGHT,spin)
+		if i%2==0: b = b*Basis(Vector3.UP,PI)
 		# Keep the larger tyres on the contact plane as the suspension moves.
 		if axle>1.4:
 			b=b.scaled(Vector3.ONE*1.106)
@@ -175,6 +188,14 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array) -> void:
 			mat.set_shader_parameter("show",show)
 	if paint:
 		var car = get_parent()
+		# The simulation wraps wheel spin each turn. A restart reuses this
+		# model, while checkpoint recovery should preserve the accumulated dirt.
+		var metres := absf(wrapf(spin-previous_spin,-PI,PI))*.385
+		previous_spin = spin
+		if car is RigidBody3D and not car.controls_enabled and car.s<5.:
+			set_grime(0.)
+		elif metres>.0001:
+			set_grime(grime+metres/5000.)
 		paint.set_shader_parameter("brakes",1.7 if car.brake_amount>.1 else 0.)
 		paint.set_shader_parameter("instruments",Vector4(angle*4.2,car.rpm/8000.,car.speed_kmh()/160.,car.gear))
 		glass.set_shader_parameter("phase",fposmod(Time.get_ticks_msec()*.0057,TAU))

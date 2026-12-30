@@ -181,14 +181,13 @@ def cabin(kind):
     tube(D,(0,1.705,-.41),(0,1.823,-.447),.013)
     for i,x in enumerate([-.563,.132]):
         first=len(verts)
-        tube(D,(x,1.242,-.609),(x+.302,1.281,-.609),.007,6)
-        box(D,x+.307,1.281,-.609,.408,.013,.013)
+        tube(K,(x,1.242,-.613),(x+.064,1.257,-.613),.011,6,.007)
+        tube(D,(x+.064,1.257,-.613),(x+.302,1.281,-.613),.006,6)
+        box(K,x+.307,1.28,-.608,.041,.021,.019)
+        panel("292827",[[(x+u,y,-.609) for u,y in
+                         [(.107,1.286+d),(.307,1.27+d),(.514,1.286+d)]]
+                         for d in [-.006,.006]])
         mark(first,6+i)
-    # Bake an occlusion ramp around the footwell, scuttle and binnacle.
-    for i,(x,z,y) in enumerate(verts):
-        shade=.68+.27*min(1,max(0,(y-.98)/.27))-.14*max(0,min(1,(z-.265)/.135))
-        if uv.get(i,(0,1))[1]>.64:
-            colors[i][:3]=[v*shade for v in colors[i][:3]]
     save("cabin_"+kind)
 
 for kind in ["jeep","wagon","pickup","compact"]:

@@ -22,4 +22,15 @@ for i,name in enumerate(["KESAR","SHIGAR","BRALDU","KACHO"]):
     text((x,y,x+256,y+64),name,150)
 text((512,512,1024,576),"SARFARANGA  RALLY",130)
 text((512,576,1024,640),"COLD  DESERT  STAGE",130)
+# Two sizes share the same 8:1 art. The light rule keeps the edge legible on
+# dark green and blue, and a dark surround makes it readable against cream.
+strip=Image.new("RGB",(768,96),"#161e25")
+draw=ImageDraw.Draw(strip)
+draw.rounded_rectangle((3,3,764,92),radius=5,outline="#d0b477",width=3)
+font=ImageFont.truetype("game/fonts/Plex.ttf",96)
+mask=Image.new("L",(1200,140))
+ImageDraw.Draw(mask).text((600,70),"WAQAR AHMED",font=font,anchor="mm",fill=255,stroke_width=2)
+letters=mask.crop(mask.getbbox()).resize((718,69),Image.LANCZOS)
+strip.paste("#fff4d6",(25,12,743,81),letters)
+im.paste(strip,(0,640))
 im.save(F,quality=97,subsampling=0)
