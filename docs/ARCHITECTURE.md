@@ -1,6 +1,6 @@
 # Sarfaranga Rally: architecture and contracts
 
-A time trial on one 5 km dune track on the real Sarfaranga plain, Gilgit-Baltistan. Built from the "Baltistan" project in `../2026-12-27-i-m-thinking-to-create-9bcb4c6a` (READ ONLY, never change it).
+A race against 0 to 5 rivals (0 = time trial against your own ghost) on one 5 km dune track on the real Sarfaranga plain, Gilgit-Baltistan. Built from the "Baltistan" project in `../2026-12-27-i-m-thinking-to-create-9bcb4c6a` (READ ONLY, never change it).
 Godot 4.8 stable, GL Compatibility, GDScript, Jolt, exported to the browser (WebGL 2, single thread). Target: i5-8365U, Intel UHD 620, 8 GB RAM, 1366x768, 40 FPS or better in Chrome on Medium.
 Order of importance from the owner: 1. the real map and realistic picture, 2. credible driving, 3. everything else. Banned: toy colours, flat untextured surfaces, box people, clean showroom look.
 
@@ -11,8 +11,9 @@ Order of importance from the owner: 1. the real map and realistic picture, 2. cr
 - `World`: `height_at(x,z)` (exact drawn ground, 2 m grid in the race area `World.FINE`), `ground`, `normal_at`, `surface_at`, `is_water`, `set_focus(node)`, signal `focus_ready`, `quality` 0..2, `apply_quality`.
 - `Track`: `length` 5000, `half_width` 5, `checkpoints`, `pose_at(s, right)`, `pos_at`, `dir_at`, `curvature_at` (+ = right), `sand_at` (0 hard plain, 1 deep sand), `lateral_at(x,z)`, `locate(pos, near_s)` -> {s, lateral, distance}. Start/finish at s=0, race direction = increasing s.
 - `Weather`: `mode` clear | rain | snow, `wetness`, `snow`, `grip()`, signal `changed(mode)`; shader globals `wetness`, `snow_cover`. Same track, chosen in the menu, never changes during a run.
-- Light is fixed at 15:45 in late October.
-- Track shape: s 0-250 start straight, 250-700 river bluff above the Indus, 700-1900 fast plain with whoops at 980, 1900-3300 dunes, whoops at 3860, tight bends 4100-4500, 4750 last corner. Crests at 620, 1290, 1780, 3560, 4180. Rebake: `tools/track/bake_track.py`.
+- Light is fixed at 16:27 in late October (`Settings.DAY` = 16.45, in decimal hours). The sun shadow map is baked for that hour in `world_data/rally_sun.bin`: rebake after changing it. `World.sun_at(pos)` gives the shade, `World.rocks_near(pos, radius)` the solid stones.
+- The road is worn asphalt with sandy edges; everything else in the 3 x 3 km race area is free sand. There are no invisible walls: near the rim of the detailed ground the game warns and then puts the car back.
+- Track shape: s 0-250 start straight, 250-700 river bluff above the Indus, 700-1900 fast plain with whoops at 980, 1900-3300 dunes, whoops at 3860, tight bends 4100-4500, 4750 last corner. Jumps at 604, 884, 1266, 1772, 2288, 3220, 3550; crest at 4180. Dune height is `DUNE_HEIGHT` in the bake tool. Rebake: `tools/track/bake_track.py`.
 
 ## Vehicles (team CARS, `game/vehicles/`)
 `res://vehicles/rally_car.tscn`, `class_name RallyCar extends RigidBody3D`, group `vehicle`:
@@ -26,7 +27,18 @@ Order of importance from the owner: 1. the real map and realistic picture, 2. cr
 - `res://vehicles/controls.gd` static `ensure()`: accelerate, brake, steer_left, steer_right, handbrake, shift_up, shift_down, toggle_gearbox, camera_next, look_back, reset_car, restart, horn, pause. Keyboard and gamepad.
 
 ## Race (team EVENT, `game/race/`, `game/ui/`, `game/event/`, `game/audio/`)
-`res://race/race.tscn` is the whole flow: menu -> countdown -> run -> result. `res://event/event.tscn` is the trackside world: gates, banners, tents, crowd. Works with a placeholder box car while `rally_car.tscn` is missing.
+`res://race/race.tscn` is the whole flow: menu -> countdown -> run -> result, plus slow motion and WRECKED. `res://event/event.tscn` is the trackside world: gates, banners, tents, crowd. Works with a placeholder box car while `rally_car.tscn` is missing.
+
+- `race.gd`: flow, gates, laps, false start, wrong way, recovery, results, saved times (`user://race_times.cfg`, one record per car, weather, laps, difficulty, and with or without rivals).
+- `damage.gd`: health, light / medium / heavy hits from Jolt contact impulses, power loss. `crash_fx.gd`, dents in `finish.gdshader`.
+- `field.gd` + `rival.gd`: the grid, ranking and the drivers. Rivals are real `RallyCar` bodies with the same engine and tyres; the difficulty only changes how much of the speed plan they use, how often they err and how small a gap they accept.
+
+## Settings
+`game/settings.gd` holds every number worth tuning, each with a comment that says what a larger value does. The only exception is `DUNE_HEIGHT` in `tools/track/bake_track.py`, because the ground is baked.
+
+## Tests
+On the rig: `res://tests/test_terrain.gd`, `test_race.gd` (rules), `test_damage.gd`, `test_cars.gd` (handling, drift, 360, clean laps, slow), `test_rivals.gd` (nine full races, about 10 minutes).
+In the browser: `node tools/web/play.mjs OUT --race=5,Hard,1` drives a whole race on the web export by autopilot and prints FPS and the result.
 
 ## Rules for everyone
 1. Edit only your own folders. `project.godot`, `main.*`, `docs/`, `export_presets.cfg` belong to the lead: put wishes in your report. Need something from another team's folder: write it in your report too.
