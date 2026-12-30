@@ -9,6 +9,7 @@ uniform float grime;
 uniform float soak;             // water just thrown over the screen, wiped off within two seconds
 uniform float banner = 9.;      // top edge of the windscreen, which carries the event name
 uniform vec3 ink;
+uniform float sun_visibility = 1.;
 float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 // Beads sit in a jittered grid and appear one after another once the blade has passed. xy bend, z cover.
 vec3 beads(vec2 at,float age){
@@ -23,10 +24,48 @@ vec3 beads(vec2 at,float age){
 }
 varying float outside;
 varying float front;
+uniform float axle = 1.18;
+uniform int dent_count = 0;
+uniform vec4 dents[6];
+uniform vec4 pushes[6];
+uniform float sag;
+uniform float twist;
+uniform float crease;
+varying float scuff;
 void vertex(){
 	local=VERTEX;
 	front=step(.5,abs(NORMAL.z));
 	outside=step((inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).z,-.75);
+	scuff=0.;
+	// Same local dent field for bodywork, lamp bezels and optical covers.
+	if(dent_count>0 && local.y<1.16 && abs(local.z)>axle+.23){
+		float mask=1.-smoothstep(.91,1.20,local.y);
+		mask*=max(smoothstep(.65,.75,abs(local.x)),smoothstep(.91,1.09,abs(local.z)));
+		if(abs(local.z-axle)<.58 && abs(local.x)>.65)
+			mask*=1.-smoothstep(.82,1.,local.y);
+		if(UV.y>.624 && UV.y<.735) mask=0.;
+		vec3 offset=vec3(0.);
+		vec3 fold=vec3(0.);
+		float deepest=0.;
+		float hit_side=0.;
+		for(int i=0;i<6;i++){
+			if(i>=dent_count) break;
+			vec3 d=(local-dents[i].xyz)/dents[i].w;
+			float bend=mask*max(0.,1.-dot(d,d));
+			if(bend>deepest){
+				deepest=bend;
+				scuff=bend*pushes[i].w;
+				offset=bend*pushes[i].xyz;
+				hit_side=clamp(dents[i].x*3.,-1.,1.);
+				float edge=smoothstep(.04,.24,bend)*(1.-smoothstep(.24,.62,bend));
+				fold=d*(dot(NORMAL,pushes[i].xyz)/dents[i].w)*(2.*mask+6.*edge*crease);
+			}
+		}
+		float bumper=(1.-smoothstep(.60,.78,local.y))*smoothstep(axle+.23,axle+.52,abs(local.z));
+		offset.y-=length(offset)*bumper*(sag+twist*max(0.,local.x*hit_side));
+		VERTEX+=offset;
+		NORMAL=normalize(NORMAL+fold-NORMAL*dot(NORMAL,fold));
+	}
 }
 void fragment(){
 	if(!FRONT_FACING) NORMAL=-NORMAL;
@@ -67,7 +106,7 @@ void fragment(){
 		ALBEDO=vec3(.16,.197,.204)*(.88+.12*flutes);
 		ROUGHNESS=.105;
 		EMISSION=panorama(r,.032)*(.67+.3*flutes);
-		ALPHA=.255+.24*grazing+flutes*.105;
+		ALPHA=(.255+.24*grazing+flutes*.105)*(1.-scuff);
 	}
 	if(front>.5 && local.z<-.2 && local.y>banner-.135 && abs(local.x)<.70){
 		vec2 q=vec2(.5-local.x/.98,(banner-.012-local.y)/.123);
@@ -75,5 +114,23 @@ void fragment(){
 		ALBEDO=mix(ALBEDO,mix(ink,vec3(.86,.83,.74),text),outside);
 		EMISSION=mix(EMISSION*.4,ALBEDO*.12,outside);
 		ALPHA=mix(max(ALPHA,.45),.97,outside);
+	}
+}
+
+// Match the dune visibility on the ground. Leave ambient, lamps and sky
+// reflections alone. A custom light function also owns the GGX highlight.
+void light(){
+	float nl=max(dot(NORMAL,LIGHT),0.);
+	vec3 direct=LIGHT_COLOR*(nl*min(ATTENUATION,sun_visibility)/PI);
+	DIFFUSE_LIGHT+=direct;
+	if(nl>0.){
+		vec3 h=normalize(LIGHT+VIEW);
+		float nh=clamp(dot(NORMAL,h),0.,1.);
+		float nv=max(dot(NORMAL,VIEW),.001);
+		float a=max(.025,ROUGHNESS*ROUGHNESS);
+		float d=a/(1.+(a*a-1.)*nh*nh);
+		float vis=.5/max(.001,mix(2.*nl*nv,nl+nv,a));
+		float f=pow(1.-clamp(dot(VIEW,h),0.,1.),5.);
+		SPECULAR_LIGHT+=direct*(vis*d*d)*mix(vec3(.04),vec3(1.),f);
 	}
 }

@@ -1,5 +1,21 @@
 extends Node3D
 
+# Keep the pilot material shared. Instance RGB multiplies the baked colours
+# without changing the two material bits stored in vertex alpha.
+class SeatedPilot:
+	extends MultiMeshInstance3D
+	var mesh: Mesh:
+		get: return multimesh.mesh
+		set(value): multimesh.mesh=value
+
+	func _init() -> void:
+		multimesh=MultiMesh.new()
+		multimesh.transform_format=MultiMesh.TRANSFORM_3D
+		multimesh.use_colors=true
+		multimesh.instance_count=1
+		multimesh.set_instance_transform(0,Transform3D.IDENTITY)
+		multimesh.set_instance_color(0,Color.WHITE)
+
 static var numbers: Texture2D
 var close_shell: Mesh
 var distant_shell: Mesh
@@ -16,7 +32,11 @@ var tyre_finish: ShaderMaterial
 var grime := 0.
 var previous_spin := 0.
 var grime_step := -1
-var driver: MeshInstance3D
+var driver: SeatedPilot
+var sun_wait := 0.
+var sun_target := 1.
+var sun_level := 1.
+var sun_step := 255
 var cabin: MeshInstance3D
 var interior: Mesh
 var exterior: Mesh
@@ -24,6 +44,7 @@ var axle := 1.18
 var width := .78
 var glass: ShaderMaterial
 var glow: MultiMeshInstance3D
+var lamps: Array
 ## Two stripe colours, then lamp positions above the contact plane: x, y, z, radius. The jeep lights its own four lamps.
 const LIVERY := {
 	jeep=["f0e4c8","7a2320",Vector2(.5,.375),[Vector4(.444,.984,-1.905,.101),Vector4(.261,.714,-2.06,.087)],[]],
@@ -40,6 +61,8 @@ func finish(shader: Shader) -> ShaderMaterial:
 	return m
 
 func build(id: StringName, ghost := false) -> void:
+	process_priority=46 # after the replay camera has positioned the model
+	set_process(DisplayServer.get_name()!="headless")
 	var dims: Vector2 = {jeep=Vector2(.78,1.18),wagon=Vector2(.82,1.43),pickup=Vector2(.81,1.54),compact=Vector2(.69,1.08)}.get(id,Vector2(.78,1.18))
 	width = dims.x
 	axle = dims.y
@@ -75,13 +98,13 @@ func build(id: StringName, ghost := false) -> void:
 		glass = finish(preload("res://vehicles/glass.gdshader"))
 		shell.set_surface_override_material(1,glass)
 		dress(id)
-		driver = MeshInstance3D.new()
+		driver = SeatedPilot.new()
 		cabin = MeshInstance3D.new()
 		for part in [driver,cabin]:
 			add_child(part)
 			part.position.y = -.64
 		cabin.material_override = paint
-		# The player, with an own material. The mesh holds coarser versions for distant views.
+		# The mesh holds coarser versions for distant views.
 		driver.mesh = load("res://vehicles/pilot.res")
 		driver.lod_bias = .6
 		var own := "_"+String(id) if ResourceLoader.exists("res://vehicles/cabin_"+String(id)+".res") else ""
@@ -90,11 +113,33 @@ func build(id: StringName, ghost := false) -> void:
 		cabin.mesh = exterior
 		paint.set_shader_parameter("sloped",id!=&"jeep")
 		paint.set_shader_parameter("axle",axle)
+		glass.set_shader_parameter("axle",axle)
 		paint.set_shader_parameter("rake",{"jeep":.15,"wagon":.255,"pickup":.349,"compact":.52}[id])
 		tyre_finish = finish(preload("res://vehicles/finish.gdshader"))
 		tyre_finish.set_shader_parameter("rubber",true)
 		tyres.material_override = tyre_finish
 	animate(0,0,PackedFloat32Array([0,0,0,0]))
+
+func _process(dt: float) -> void:
+	if not is_visible_in_tree(): return
+	sun_wait-=dt
+	if sun_wait<=0.:
+		sun_wait=1./Settings.CAR_SUN_RATE
+		var axis := global_basis.z*axle
+		var p := global_position
+		var light := .5*(World.sun_at(p.x-axis.x,p.z-axis.z)+World.sun_at(p.x+axis.x,p.z+axis.z))
+		sun_target=lerpf(1.-Settings.CAR_SUN_DEPTH,1.,light)
+	if sun_level==sun_target: return
+	sun_level=lerpf(sun_level,sun_target,1.-exp(-dt/Settings.CAR_SUN_TIME))
+	if absf(sun_level-sun_target)<.001: sun_level=sun_target
+	var step := roundi(sun_level*255.)
+	if step==sun_step or not paint: return
+	sun_step=step
+	paint.set_shader_parameter("sun_visibility",sun_level)
+	glass.set_shader_parameter("sun_visibility",sun_level)
+	tyre_finish.set_shader_parameter("sun_visibility",sun_level)
+	var tint := lerpf(1.-Settings.CAR_PILOT_SHADE,1.,sun_level)
+	driver.multimesh.set_instance_color(0,Color(tint,tint,tint))
 
 func dress(id: StringName) -> void:
 	var look: Array = LIVERY[id]
@@ -107,7 +152,7 @@ func dress(id: StringName) -> void:
 	glass.set_shader_parameter("banner",{"jeep":1.80,"wagon":1.86,"pickup":1.805,"compact":1.837}[String(id)])
 	var dark := Color(look[1]).srgb_to_linear()
 	glass.set_shader_parameter("ink",Vector3(dark.r,dark.g,dark.b)*.8)
-	var lit: Array = look[3]+look[4]
+	lamps=look[3]+look[4]
 	if not look[4].is_empty(): add_child(pods(look[4]))
 	glow = MultiMeshInstance3D.new()
 	glow.position.y = -.64
@@ -116,10 +161,8 @@ func dress(id: StringName) -> void:
 	glow.multimesh = MultiMesh.new()
 	glow.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	glow.multimesh.mesh = QuadMesh.new()
-	glow.multimesh.instance_count = lit.size()*2
-	for i in lit.size()*2:
-		var p: Vector4 = lit[i>>1]
-		glow.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*p.w*9.5),Vector3(p.x if i&1 else -p.x,p.y,p.z)))
+	glow.multimesh.instance_count = lamps.size()*2
+	_place_glows(PackedVector4Array(),PackedVector4Array(),0)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://vehicles/glow.gdshader")
 	mat.render_priority = 11
@@ -212,13 +255,38 @@ func set_detail(level: int) -> void:
 	cabin.visible=level<2
 	driver.visible=level<2
 
+# Match the centre of each lamp on impact and repair. The rain and snow
+# halos are billboards, outside the shell's vertex shader.
+func _place_glows(dents: PackedVector4Array,pushes: PackedVector4Array,count: int) -> void:
+	for i in lamps.size()*2:
+		var lamp: Vector4=lamps[i>>1]
+		var p := Vector3(lamp.x if i&1 else -lamp.x,lamp.y,lamp.z)
+		var offset := Vector3.ZERO
+		var deepest := 0.
+		for j in count:
+			var dent := dents[j]
+			var bend := (1.-smoothstep(.91,1.20,p.y))*(1.-p.distance_squared_to(Vector3(dent.x,dent.y,dent.z))/(dent.w*dent.w))
+			if bend<=deepest: continue
+			deepest=bend
+			var push := pushes[j]
+			offset=Vector3(push.x,push.y,push.z)*bend
+			var side := maxf(0.,p.x*clampf(dent.x*3.,-1.,1.))
+			offset.y-=offset.length()*(1.-smoothstep(.60,.78,p.y))*(Settings.DENT_SAG+Settings.DENT_TWIST*side)
+		glow.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*lamp.w*9.5),p+offset))
+
 func set_dents(dents: PackedVector4Array,pushes: PackedVector4Array,count: int) -> void:
 	if not paint: return
+	_place_glows(dents,pushes,count)
 	if count:
-		paint.set_shader_parameter("sag",Settings.DENT_SAG)
-		paint.set_shader_parameter("dents",dents)
-		paint.set_shader_parameter("pushes",pushes)
-	paint.set_shader_parameter("dent_count",count)
+		paint.set_shader_parameter("scratch_strength",Settings.DENT_SCRATCH)
+	for mat: ShaderMaterial in [paint,glass]:
+		if count:
+			mat.set_shader_parameter("sag",Settings.DENT_SAG)
+			mat.set_shader_parameter("twist",Settings.DENT_TWIST)
+			mat.set_shader_parameter("crease",Settings.DENT_CREASE)
+			mat.set_shader_parameter("dents",dents)
+			mat.set_shader_parameter("pushes",pushes)
+		mat.set_shader_parameter("dent_count",count)
 
 func set_grime(value: float) -> void:
 	grime = clampf(value,0.,1.)
@@ -243,7 +311,7 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array,turns := Packed
 	for mat in ghost_materials+ghost_masks:
 		if is_inside_tree():
 			mat.set_shader_parameter("centre",global_position)
-			mat.set_shader_parameter("show",show)
+			mat.set_shader_parameter("show",show*lerpf(1.-Settings.CAR_GHOST_FADE,1.,sun_level))
 	if paint:
 		var car = get_parent()
 		# The simulation wraps wheel spin each turn. A restart reuses this

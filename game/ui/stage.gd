@@ -4,6 +4,7 @@ const PAPER=Color("fff2d9")
 const SUN=Color("ff9b49")
 const MUTED=Color("aac2c4")
 const AHEAD=Color("84efbf")
+const FINISHED=Color("74bef4")
 const BEHIND=Color("ffac87")
 const VIEWS=["Chase","Far chase","Cockpit","Bonnet","Onboard"]
 const VIEW_ICONS=["view_chase","view_chase","view_cockpit","view_bonnet","view_onboard"]
@@ -184,7 +185,7 @@ func classification():
 	for i in r.standings.size():
 		var entry=r.standings[i]
 		var y=230+i*41
-		var ink=INK if entry.player else PAPER
+		var ink=INK if entry.player else (FINISHED if not entry.estimate and is_finite(entry.total) else PAPER)
 		if entry.player: box(64,y-27,795,39,SUN)
 		elif i%2: box(64,y-27,795,39,Color("ffffff09"))
 		label(80,y,i+1,19,ink)
@@ -327,7 +328,16 @@ func _draw():
 		box(30,510,188,188)
 		draw_polyline(route,MUTED,3,true)
 		if r.ghost.visible: draw_circle(dot_at(r.ghost.position),5,PAPER)
-		for d in r.field.drivers: draw_circle(dot_at(d.car.position),4,MUTED if d.done() else PAPER)
+		var finished=0
+		for d in r.field.drivers:
+			if d.total>0.:
+				finished+=1
+			else:
+				draw_circle(dot_at(d.car.position),4,MUTED if d.car.damage.broken else PAPER)
+		if finished:
+			draw_circle(dot_at(Track.points[0]),5,FINISHED)
+			box(30,476,188,34)
+			label(45,499,"FINISHED   %d / %d"%[finished,r.rivals+1],17,FINISHED)
 		draw_circle(dot_at(r.car.position),6,SUN)
 		box(1012,594,238,104)
 		label(1027,656,"%03d"%roundi(r.car.speed_kmh()*(.62137 if r.prefs[3] else 1.0)),52)

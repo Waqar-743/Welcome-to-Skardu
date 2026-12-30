@@ -173,6 +173,11 @@ func grid_rules(r,track):
 	check(field.ahead(0,1,820.)==1,"gates outrank distance")
 	check(field.ahead(0,2,525.)==1 and field.ahead(0,2,535.)==0,"same gate distance")
 	check(field.ahead(1,1,1.)==0,"lap outranks gates")
+	d.completed=1
+	check(field.ahead(0,track.checkpoints.size(),track.length-1.)==1 and not d.done(),"leader laps player")
+	check(field.ahead(1,2,531.)==0 and field.ahead(1,2,529.)==1,"player catches leader on same lap")
+	d.completed=0
+	check(field.ahead(1,2,529.)==0 and not d.done(),"passing a backmarker leaves rank unchanged")
 	var at=field.free_station(field.drivers[1].progress,d.car,r.car.position)
 	check(track.pos_at(at).distance_to(r.car.position)>=Settings.RIVAL_HIDDEN,"safe return out of view")
 	for c in field.traffic:
@@ -181,8 +186,14 @@ func grid_rules(r,track):
 	finish_lap(r,track)
 	check(r.lap==2 and r.gate==1 and r.screen=="drive" and r.best_lap>0.,"second lap")
 	check(r.rank==1 and r.progress<4. and r.run.splits.size()==10,"lap reset and live order")
+	d.completed=2
 	d.total=1.
 	d.best=.5
+	d.car.hold=true
+	d.phase=d.INTERVAL-1
+	d.car.position=track.pos_at(100.)
+	field.step(r,1./60.)
+	check(d.retired and not d.car.visible and field.ahead(1,1,3.)==1,"retired finisher stays ahead")
 	field.drivers[1].car.damage.strike(80.,Vector3.LEFT,Vector3.RIGHT)
 	finish_lap(r,track)
 	check(r.screen=="result" and r.rank==2 and r.standings.size()==6,"race result")
@@ -205,6 +216,8 @@ func grid_rules(r,track):
 	r.best_lap-=.2
 	r.save_result()
 	check(not r.record and r.records.get_value("records",r.path.get_file()).y<saved.y,"lap improves independently")
+	r.retry()
+	check(not d.retired and not d.done() and d.car.visible and d.car.can_process(),"finisher rejoins next grid")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(r.records_path))
 
 func _run():
@@ -212,6 +225,7 @@ func _run():
 	var track=root.get_node("Track")
 	var race=load("res://race/race.tscn").instantiate()
 	race.testing=true
+	race.parse_race("0,Medium,1")
 	root.add_child(race)
 	race.hud.scale=Vector2(.8,.8)
 	race.hud.position=Vector2(55,90)

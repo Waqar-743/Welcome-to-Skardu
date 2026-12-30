@@ -10,6 +10,19 @@ func check(ok,what):
 		fails+=1
 		push_error(what)
 
+func shade(c,track):
+	# Midway through the long shadow before the 1772 m jump.
+	var model=c.model
+	c.place(track.pose_at(1680.))
+	model._process(Settings.CAR_SUN_TIME)
+	check(model.sun_target<.25 and model.sun_level>model.sun_target and model.sun_level<1.,"enter dune shade gradually")
+	for mat in [model.paint,model.glass,model.tyre_finish]:
+		check(mat.get_shader_parameter("sun_visibility")==model.sun_level,"shared sun visibility")
+	var dark=model.sun_level
+	c.place(track.pose_at(0.))
+	model._process(Settings.CAR_SUN_TIME+1./Settings.CAR_SUN_RATE)
+	check(model.sun_target>.95 and model.sun_level>dark,"return to sun")
+
 func walls(c,track):
 	var pose=track.pose_at(20)
 	var wall=StaticBody3D.new()
@@ -31,6 +44,7 @@ func walls(c,track):
 	for speed in [20,45,85]:
 		impacts.clear()
 		d.repair()
+		check(c.model.glass.get_shader_parameter("dent_count")==0,"repair clears lamp dents")
 		c.place(pose)
 		c.linear_velocity=-pose.basis.z*(speed/3.6)
 		for tick in 50:
@@ -43,6 +57,9 @@ func walls(c,track):
 		if speed==45:
 			check(d.health>=65 and d.health<=88 and d.count==1 and d.smoke>0 and c.power_scale<1.,"medium hit")
 			check(absf(d.dents[0].z+c.half.y)<.65,"front dent in model space")
+			check(c.model.glass.get_shader_parameter("dent_count")==1,"lamp dent enabled")
+			for key in ["dents","pushes","sag","twist","crease","axle"]:
+				check(c.model.glass.get_shader_parameter(key)==c.model.paint.get_shader_parameter(key),"lamp matches body "+key)
 			c.place(pose)
 			check(d.count==1 and c.power_scale<1.,"R keeps damage")
 		if speed==85:
@@ -135,6 +152,7 @@ func crash(r):
 func flow(track):
 	var r=load("res://race/race.tscn").instantiate()
 	r.testing=true
+	r.parse_race("0,Medium,1")
 	root.add_child(r)
 	r.start()
 	r.retry()
@@ -217,6 +235,7 @@ func _run():
 		var c=scene.instantiate()
 		c.setup(spec.id)
 		root.add_child(c)
+		shade(c,track)
 		await walls(c,track)
 		if not marks.is_empty(): await jumps(c,track,marks)
 		c.free()

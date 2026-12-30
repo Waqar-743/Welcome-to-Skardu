@@ -58,6 +58,8 @@ func add_driver(r) -> void:
 func _grid_driver(d: Rival,level: int) -> void:
 	var spot := grid(d.slot+int(d.slot>=player_slot))
 	var c := d.car
+	c.process_mode=Node.PROCESS_MODE_PAUSABLE
+	c.show()
 	c.freeze=true
 	c.controls_enabled=false
 	c.damage.repair()
@@ -81,9 +83,10 @@ func release() -> void:
 
 func suspend(hidden: bool) -> void:
 	for d in drivers:
-		d.car.visible=not hidden
-		d.car.freeze=hidden or d.done()
-		d.car.process_mode=Node.PROCESS_MODE_DISABLED if hidden else Node.PROCESS_MODE_PAUSABLE
+		var inactive := hidden or d.retired
+		d.car.visible=not inactive
+		d.car.freeze=inactive or d.done()
+		d.car.process_mode=Node.PROCESS_MODE_DISABLED if inactive else Node.PROCESS_MODE_PAUSABLE
 
 func clear() -> void:
 	for d in drivers: d.car.free()
@@ -97,7 +100,7 @@ func free_station(s: float,body: Node3D,eye := Vector3.INF) -> float:
 		var p := Track.pos_at(s)
 		var available := eye==Vector3.INF or (p-eye).slide(Vector3.UP).length()>=Settings.RIVAL_HIDDEN
 		for c in traffic:
-			if c!=body and (p-c.global_position).slide(Vector3.UP).length()<Settings.RIVAL_CLEAR:
+			if c!=body and c.visible and (p-c.global_position).slide(Vector3.UP).length()<Settings.RIVAL_CLEAR:
 				available=false
 				break
 		if available: return s
@@ -161,10 +164,17 @@ func step(r,dt: float) -> void:
 		helper.drive(dt,traffic,distance,eye)
 	for d in drivers:
 		var c := d.car
+		if d.retired: continue
 		if d.done():
 			c.controls_enabled=false
 			d.phase=(d.phase+1)%Rival.INTERVAL
-			if d.phase==0: d.update_detail(eye)
+			if d.phase==0:
+				# A leader must not leave a parked obstacle on the next lap.
+				if d.total>0. and c.global_position.distance_to(eye)>Settings.RIVAL_HIDDEN and c.hold:
+					d.retired=true
+					c.hide()
+					c.process_mode=Node.PROCESS_MODE_DISABLED
+				else: d.update_detail(eye)
 			if c.hold and not c.freeze: c.freeze=true
 			continue
 		_advance(r,d,dt,eye)

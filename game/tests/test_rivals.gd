@@ -10,7 +10,41 @@ func check(ok,what):
 		failures+=1
 		push_error(what)
 
-func race(mode,level):
+func check_grip(d,track,weather,tag):
+	var plan=d.plan
+	var grip=9.81*d.car.ground_grip()*float(d.car.spec[6])*Settings.DRIVE_MU
+	var scrub=Settings.DRIVE_SCRUB-Settings.DRIVE_WET_SCRUB*weather.wetness-Settings.DRIVE_ICE_SCRUB*weather.snow
+	var cap=d.pace_cap*d.pace_cap
+	check(plan.corner*cap<=grip and plan.decel*cap<=grip*scrub+Settings.DRIVE_ROLL+.0001,tag+" wet grip cap")
+	if not weather.snow: return
+	var profile=plan.small if d.car.id==&"compact" else plan.speed
+	var peak=0.
+	for i in profile.size():
+		var v=profile[i]*d.pace_cap
+		var u=profile[(i+1)%profile.size()]*d.pace_cap
+		var braking=maxf(0.,(v*v-u*u)/(2.*plan.stride)-Settings.DRIVE_ROLL)
+		var lateral=v*v*track.curvature[i*2]
+		peak=maxf(peak,Vector2(lateral,braking/scrub).length()/grip)
+	check(peak<=1.001,"%s %s snow grip used %.3f"%[tag,d.driver,peak])
+
+func check_storage(r,nodes,stations,tag):
+	var run=r.run
+	var expected=(floori(r.elapsed*15.+.000001)+1)*run.STRIDE
+	var gates=root.get_node("Track").checkpoints.size()
+	var splits=r.laps*gates if r.screen=="result" else (r.lap-1)*gates+r.gate-1
+	var plan=r.field.plan
+	check(get_node_count()==nodes,tag+" node count changed")
+	check(r.field.drivers.size()==5 and r.field.traffic.size()==6,tag+" field grew")
+	check(plan.line.size()==stations and plan.speed.size()==stations and plan.small.size()==stations,tag+" plan grew")
+	check(not run.invalid and run.frames.size()==expected and expected<=run.MAX_FRAMES*run.STRIDE,tag+" replay size")
+	check(run.splits.size()==splits,tag+" split count")
+	check(r.standings.size()==(6 if r.screen=="result" else 0),tag+" result rows")
+	for c in r.field.traffic:
+		check(c.damage.dents.size()==c.damage.SLOTS and c.damage.pushes.size()==c.damage.SLOTS,tag+" dent storage")
+		check(c.wheels.size()==4 and c.wheel_speed.size()==4 and c.travel.size()==4,tag+" wheel storage")
+	print(tag," nodes=",get_node_count()," splits=",run.splits.size()," replay bytes=",run.frames.size())
+
+func race(mode,level,lap_count=2):
 	var weather=root.get_node("Weather")
 	weather.set_mode(mode)
 	var r=load("res://race/race.tscn").instantiate()
@@ -19,13 +53,16 @@ func race(mode,level):
 	root.add_child(r)
 	r.weather=weather.MODES.find(mode)
 	r.rivals=5
-	r.laps=2
+	r.laps=lap_count
 	r.difficulty=level
 	r.auto=true
 	r.start()
 	r.retry()
 	var drivers=r.field.drivers
 	var cars=r.field.traffic
+	var nodes=get_node_count()
+	var stations=root.get_node("Track").points.size()>>1
+	var seen=1
 	var high=[0.,0.,0.,0.,0.,0.]
 	var idle=[0,0,0,0,0,0]
 	var anchors=[]
@@ -36,9 +73,14 @@ func race(mode,level):
 		anchors.append(c.position)
 		order.append(c.s)
 	var tag="%s %s"%[mode,Settings.DIFFICULTY[level].title]
-	for tick in 54000:
+	if mode!=&"clear" and level==2:
+		for d in drivers: check_grip(d,root.get_node("Track"),weather,tag)
+	for tick in 27000*lap_count:
 		await physics_frame
 		if r.screen=="count": continue
+		if lap_count==5 and r.lap!=seen:
+			seen=r.lap
+			check_storage(r,nodes,stations,tag+" lap "+str(seen))
 		var all_done=true
 		for i in cars.size():
 			var c=cars[i]
@@ -74,7 +116,7 @@ func race(mode,level):
 	for d in drivers:
 		check(d.done(),"%s %s timeout lap %d gate %d s %.1f"%[tag,d.driver,d.completed,d.gate,d.progress])
 		if d.total:
-			check(d.completed==2 and d.best>0.,tag+" incomplete result")
+			check(d.completed==lap_count and d.best>0.,tag+" incomplete result")
 			laps.append(d.best)
 			report.append("%.2f/+%d"%[d.best,d.penalty])
 		else: report.append("DNF" if d.car.damage.broken else "TIMEOUT")
@@ -82,6 +124,15 @@ func race(mode,level):
 	laps.sort()
 	var median=laps[laps.size()>>1] if not laps.is_empty() else INF
 	print("%-14s %2d %7.2f %3d %5.2f %7.2f   %s"%[tag,r.rank,r.best_lap,moves,longest/60.,median,"  ".join(report)])
+	if lap_count==5:
+		check(seen==5 and not r.damage.broken and r.screen=="result",tag+" five laps required")
+		check_storage(r,nodes,stations,tag+" finish")
+		check(r.can_replay(),tag+" five lap replay unavailable")
+		r.retry()
+		check(get_node_count()==nodes and r.standings.is_empty(),tag+" restart grew")
+		check(r.run.frames.is_empty() and r.run.splits.is_empty(),tag+" restart kept replay")
+		for d in drivers:
+			check(d.car.visible and not d.done() and not d.retired and d.completed==0,tag+" restart grid")
 	paused=false
 	r.free()
 	return median
@@ -98,5 +149,9 @@ func _run():
 			Engine.time_scale=100
 			medians.append(await race(mode,level))
 		check(medians[0]>medians[1] and medians[1]>medians[2],str(mode)+" pace order "+str(medians))
+		print(mode," Medium to Hard improvement %.2f%%"%[100.*(1.-medians[2]/medians[1])])
+	if "long" in OS.get_cmdline_user_args():
+		Engine.time_scale=100
+		await race(&"clear",1,5)
 	print("Rival failures ",failures)
 	quit(int(failures>0))

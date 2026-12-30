@@ -356,12 +356,13 @@ const RIM_WARNING := 110. # More metres warn earlier at the edge of detailed gro
 const RIM_RETURN := 8. # More metres bring the car back farther inside the rim.
 
 # CRASHES
-# Higher pace follows more of the speed plan. Higher mistakes adds errors per lap.
+# Higher pace follows more of the speed plan. Snow pace applies on snow only.
+# Higher mistakes adds more errors per lap.
 # Higher aggression accepts smaller gaps. Higher player_damage costs more health.
 const DIFFICULTY := [
-	{title="Easy",pace=.81,mistakes=4.,aggression=.3,player_damage=.7},
-	{title="Medium",pace=.975,mistakes=2.,aggression=.65,player_damage=1.},
-	{title="Hard",pace=1.025,mistakes=.65,aggression=.92,player_damage=1.25}]
+	{title="Easy",pace=.88,snow_pace=.90,mistakes=4.,aggression=.3,player_damage=.7},
+	{title="Medium",pace=.975,snow_pace=.958,mistakes=2.,aggression=.65,player_damage=1.},
+	{title="Hard",pace=1.025,snow_pace=1.025,mistakes=.65,aggression=.92,player_damage=1.25}]
 const CAR_CONTACT_DAMAGE := .65 # Higher makes collisions with rivals harder.
 const CRASH_LIGHT := 10. # Higher km/h ignores harder taps.
 const CRASH_MEDIUM := 30. # Higher km/h starts denting later.
@@ -451,3 +452,30 @@ const RIVAL_CLEAR := 8. # More empty metres required for a recovery.
 const RIVAL_HIDDEN := 25. # Avoid recoveries farther from the camera.
 const RIVAL_DETAIL := 16. # Keep the detailed body and tyres visible farther away.
 const RIVAL_FAR := 145. # Keep animating wheels farther away.
+
+# LOW GRIP
+const RIVAL_WET_TURN := .88 # Use more of the available lateral grip in rain.
+const RIVAL_ICE_TURN := .82 # Use more of the available lateral grip on snow.
+const RIVAL_ICE_RESERVE := .56 # Start braking earlier when already turning on snow.
+const RIVAL_ICE_BAND := .01 # Allow more catch-up on snow within the grip limit.
+const RIVAL_ICE_CHANGE := 2.35 # Change lanes faster on snow, in metres per second.
+const RIVAL_ICE_BRAKE := .23 # Allow more brake while steering on snow.
+const RIVAL_ICE_LINE := .74 # Take a wider range of lines through snowy corners.
+
+# BODYWORK AND LIGHT
+const DENT_MEDIUM := .70 # Deeper dents at the start of the medium impact range.
+const DENT_TWIST := .42 # Drop the struck bumper end farther.
+const DENT_CREASE := .36 # Sharper folds around dent edges.
+const DENT_SCRATCH := .86 # More exposed metal on scraped panels.
+const CAR_SUN_RATE := 10. # Sample the dune shade more often each second.
+const CAR_SUN_TIME := .15 # More seconds soften the change across a shadow edge.
+const CAR_SUN_DEPTH := .9 # Remove more direct sunlight in full dune shade.
+const CAR_PILOT_SHADE := .38 # Darken the seated driver's colours more in shade.
+const CAR_GHOST_FADE := .25 # Fade the unlit ghost more in shade.
+
+# FINISH CAMERA
+const RESULT_ORBIT := .14 # Sweep around the side of the car faster.
+const RESULT_ARC := .77 # Show more of the front and back during the sweep.
+const RESULT_FRAME := .324 # Move the car farther right on the results screen.
+const RESULT_FOV := 54. # Show more of the scene around the car.
+const RESULT_DISTANCE := 16. # View the car from farther away in metres.

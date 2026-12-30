@@ -27,23 +27,30 @@ uniform int dent_count = 0;
 uniform vec4 dents[6];
 uniform vec4 pushes[6];
 uniform float sag;
+uniform float twist;
+uniform float crease;
 varying float scuff;
+uniform float scratch_strength;
+uniform float sun_visibility = 1.;
+varying vec3 sun_f0;
 mat2 turn(float a){return mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)));}
 void vertex(){
 	local=VERTEX;
 	facing=NORMAL;
 	wheel_y=0.;
 	scuff=0.;
-	// Leave the belt line, name strips, moving controls and cabin alone.
-	if(dent_count>0 && !rubber && UV.x<1.5 && VERTEX.y<1.20 &&
-			(abs(VERTEX.x)>.65 || abs(VERTEX.z)>.91)){
+	// Same local dent field for bodywork, lamp bezels and optical covers.
+	if(dent_count>0 && UV.x<1.5 && local.y<1.20 &&
+			(abs(local.x)>.65 || abs(local.z)>.91)){
 		float mask=1.-smoothstep(.91,1.20,local.y);
 		mask*=max(smoothstep(.65,.75,abs(local.x)),smoothstep(.91,1.09,abs(local.z)));
 		if(abs(local.z-axle)<.58 && abs(local.x)>.65)
 			mask*=1.-smoothstep(.82,1.,local.y);
 		if(UV.y>.624 && UV.y<.735) mask=0.;
 		vec3 offset=vec3(0.);
+		vec3 fold=vec3(0.);
 		float deepest=0.;
+		float hit_side=0.;
 		for(int i=0;i<6;i++){
 			if(i>=dent_count) break;
 			vec3 d=(local-dents[i].xyz)/dents[i].w;
@@ -52,11 +59,15 @@ void vertex(){
 				deepest=bend;
 				scuff=bend*pushes[i].w;
 				offset=bend*pushes[i].xyz;
+				hit_side=clamp(dents[i].x*3.,-1.,1.);
+				float edge=smoothstep(.04,.24,bend)*(1.-smoothstep(.24,.62,bend));
+				fold=d*(dot(NORMAL,pushes[i].xyz)/dents[i].w)*(2.*mask+6.*edge*crease);
 			}
 		}
-		// A crumpled bumper sags below the grille.
-		offset.y-=length(offset)*sag*(1.-smoothstep(.52,.8,local.y));
+		float bumper=(1.-smoothstep(.60,.78,local.y))*smoothstep(axle+.23,axle+.52,abs(local.z));
+		offset.y-=length(offset)*bumper*(sag+twist*max(0.,local.x*hit_side));
 		VERTEX+=offset;
+		NORMAL=normalize(NORMAL+fold-NORMAL*dot(NORMAL,fold));
 	}
 	if(rubber){
 		// Resolve the contact patch in the world up direction after wheel spin.
@@ -270,10 +281,21 @@ void fragment(){
 	vec3 soil=mix(vec3(.355,.267,.185),vec3(.148,.096,.065),wetness)*(.52+.58*grit);
 	if(rubber) soil*=.74;
 	float cover=max(dirt,snow);
-	if(paint || steel){
+	if((paint || steel) && scuff>0.){
 		tint*=1.-scuff;
 		rough=mix(rough,.97,scuff);
 		coat*=1.-scuff;
+		// Dragged paint exposes short streaks of bright steel in the crease.
+		float rake_line=plane.y+.13*plane.x+.006*grit;
+		float cuts=smoothstep(.64,.96,sin(rake_line*328.+1.9*scratches));
+		float bare=smoothstep(.05,.31,scuff)*smoothstep(.32,.68,scratches);
+		bare*=cuts*scratch_strength*near_detail;
+		tint=mix(tint,vec3(.59,.57,.52)*(.72+.4*grit),bare);
+		rough=mix(rough,.38,bare);
+		metal=mix(metal,.76,bare);
+		coat+=bare*.22;
+		dirt*=1.-bare;
+		cover=max(dirt,snow);
 	}
 	ALBEDO=mix(mix(tint,soil,dirt),vec3(.69,.756,.8)*(.77+.23*grit),snow)*ao;
 	ROUGHNESS=mix(rough,.86-wetness*.23,cover);
@@ -300,5 +322,24 @@ void fragment(){
 		ALBEDO=vec3(.014,.018,.023);
 		EMISSION=panorama(ray,.015)*vec3(.51,.61,.66);
 		ROUGHNESS=1.;
+	}
+	sun_f0=mix(vec3(.16*SPECULAR*SPECULAR),ALBEDO,METALLIC);
+}
+
+// Match the dune visibility on the ground. Leave ambient, lamps and sky
+// reflections alone. A custom light function also owns the GGX highlight.
+void light(){
+	float nl=max(dot(NORMAL,LIGHT),0.);
+	vec3 direct=LIGHT_COLOR*(nl*min(ATTENUATION,sun_visibility)/PI);
+	DIFFUSE_LIGHT+=direct;
+	if(nl>0.){
+		vec3 h=normalize(LIGHT+VIEW);
+		float nh=clamp(dot(NORMAL,h),0.,1.);
+		float nv=max(dot(NORMAL,VIEW),.001);
+		float a=max(.025,ROUGHNESS*ROUGHNESS);
+		float d=a/(1.+(a*a-1.)*nh*nh);
+		float vis=.5/max(.001,mix(2.*nl*nv,nl+nv,a));
+		float f=pow(1.-clamp(dot(VIEW,h),0.,1.),5.);
+		SPECULAR_LIGHT+=direct*(vis*d*d)*mix(sun_f0,vec3(1.),f);
 	}
 }

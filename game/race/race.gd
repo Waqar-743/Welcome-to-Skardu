@@ -24,6 +24,7 @@ var capture = ""
 var capture_delay = 0.0
 
 var sweep = 0.0
+var result_angle := 0.
 var countdown = 0.0
 var elapsed = 0.0
 class Route:
@@ -528,6 +529,8 @@ func race_distance() -> float:
 
 func _finish():
 	save_result()
+	result_angle=0.
+	ghost.hide()
 	car.controls_enabled=false
 	standings=field.results(self)
 	var totals=[]
@@ -616,6 +619,25 @@ func _auto_recover(dt: float):
 func live():
 	return screen=="menu" and preview and (row in [1,5] or weather!=0 or str(vehicles[index].id)!="jeep")
 
+func _result_view(dt: float):
+	result_angle=fmod(result_angle+dt*Settings.RESULT_ORBIT,TAU)
+	var side: Vector3=car.global_basis.x
+	camera.orbit(atan2(side.x,side.z)+sin(result_angle)*Settings.RESULT_ARC)
+	# Orbit owns this frame, including when the finish was seen from the cockpit.
+	car.model.driver.show()
+	car.model.cabin.mesh=car.model.exterior
+	camera.fov=Settings.RESULT_FOV
+	var viewport_size=get_viewport().get_visible_rect().size
+	var aspect=viewport_size.x/maxf(viewport_size.y,1.)
+	var width=minf(aspect,16./9.)
+	var offset=Settings.RESULT_FRAME if rivals or laps>1 else Settings.RESULT_FRAME*.65
+	var centre: Vector3=car.get_global_transform_interpolated().origin+Vector3.UP*.25
+	var arm: Vector3=camera.global_position-(car.global_position+Vector3.UP*.25)
+	var eye=centre+arm.normalized()*Settings.RESULT_DISTANCE*(16./9.)/width
+	eye.y=maxf(eye.y,World.height_at(eye.x,eye.z)+.5)
+	camera.look_at_from_position(eye,centre)
+	camera.rotate_object_local(Vector3.UP,atan(offset*2.*tan(deg_to_rad(camera.fov*.5))*width))
+
 func _process(_dt):
 	if live():
 		preview.frame(_dt)
@@ -642,6 +664,8 @@ func _process(_dt):
 		if camera.has_method("orbit") and warm_frames>3: camera.orbit(warm_frames*.82)
 	if screen=="sweep" and camera.has_method("orbit"):
 		camera.orbit(sweep*1.6)
+	elif screen=="result" and camera.has_method("orbit"):
+		_result_view(_dt)
 	elif not camera.has_method("orbit"):
 		camera.transform=car.transform.translated_local(Vector3(0,3,7))
 		camera.look_at(car.position)

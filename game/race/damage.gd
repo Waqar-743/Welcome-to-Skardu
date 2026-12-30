@@ -5,7 +5,7 @@ signal impact(kind: int, kmh: float, point: Vector3)
 signal wrecked
 
 enum { NONE, LIGHT, MEDIUM, HEAVY }
-const SLOTS := 6 # also in finish.gdshader
+const SLOTS := 6 # also in finish.gdshader and glass.gdshader
 var health := 100.
 var multiplier := 1.
 var power := 1.
@@ -80,7 +80,7 @@ func strike(kmh: float, point: Vector3, inward: Vector3) -> void:
 		# A box contact is often at a top corner, above the actual bumper.
 		var p := point+Vector3.UP*Settings.SPRING_HEIGHT
 		p.y = clampf(p.y,.57,.96)
-		var push := inward*Settings.DENT_DEPTH*lerpf(.55,1.,severity)
+		var push := inward*Settings.DENT_DEPTH*lerpf(Settings.DENT_MEDIUM,1.,severity)
 		dents[cursor] = Vector4(p.x,p.y,p.z,Settings.DENT_RADIUS)
 		pushes[cursor] = Vector4(push.x,push.y,push.z,Settings.DENT_DARK)
 		count = mini(count+1,SLOTS)
