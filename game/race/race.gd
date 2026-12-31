@@ -770,6 +770,7 @@ func tick(dt):
 						if not entry.player: totals.append("%.2f"%entry.total if is_finite(entry.total) else "DNF")
 					rank=rivals+1
 					_report(totals,"DNF",lap-1)
+				if camera is CarCamera: camera.outside()
 				switch("wreck")
 	elif screen=="replay":
 		progress=show.s

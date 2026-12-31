@@ -47,6 +47,14 @@ func next_mode() -> void:
 	mode = (mode+1)%5
 	heading = Vector3.ZERO
 
+## The crash card covers half the picture: show the whole car behind it, never the cabin.
+func outside() -> void:
+	if not is_instance_valid(target): return
+	mode = 0
+	impact = 0.
+	heading = Vector3.ZERO
+	_process(0.)
+
 func orbit(t: float) -> void:
 	if not is_instance_valid(target): return
 	orbit_frame = Engine.get_process_frames()
