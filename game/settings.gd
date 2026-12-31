@@ -487,6 +487,7 @@ const MENU_SETTLE := .32 # Let the car settle for longer after a change.
 const COVER_FADE := .36 # Take longer to reveal the menu, up to 0.4 seconds.
 const SCREEN_DIP := .22 # Take longer to change scenes through dark blue.
 const ROW_EASE := .12 # Take longer to highlight a control.
+const MENU_SETTLED := .8 # Wait longer under the loading page for even frames.
 const DOLLY_TIME := 2.2 # Take longer to glide into the chase view.
 const GO_TIME := .65 # Keep GO on the road longer after launch.
 const MENU_DISTANCE := 9.8 # Stand farther back from the longest car in metres.

@@ -27,6 +27,7 @@ var sweep = 0.0
 var opening := false
 var warm_menu := 0
 var steady := 0
+var steady_time := 0.
 var hold_pose := 0.
 var dip := 0.
 var keep_title := false
@@ -794,20 +795,17 @@ func _reveal():
 		JavaScriptBridge.eval("window.rallyReady && window.rallyReady(%f)"%Settings.COVER_FADE)
 
 func _opening_frame(dt: float):
-	# Render every body and weather combination. Restore the saved choice
-	# before counting the steady frames, after WorldView's 12 warm frames.
+	# Draw every body once under the cover, so changing the car never stalls.
+	# Weather only changes numbers in the same shaders and needs no pass of its own.
+	# A slow PC never reaches steady frames: a short fixed wait must be enough.
 	var n=preview.models.size()
-	var end=n*Weather.MODES.size()
-	if warm_menu<end:
-		var m=Weather.MODES[floori(float(warm_menu)/n)]
-		if Weather.mode!=m: Weather.set_mode(m)
-		preview.opening(warm_menu%n)
-	elif warm_menu==end:
-		if Weather.mode!=Weather.MODES[weather]: Weather.set_mode(Weather.MODES[weather])
-		preview.opening(index)
+	if warm_menu<n: preview.opening(warm_menu)
+	elif warm_menu==n: preview.opening(index)
+	elif World.focus_pending and warm_menu<n+120: pass
 	else:
-		steady=steady+1 if dt<.1 and not World.focus_pending else 0
-		if steady>=5 or warm_menu>end+120:
+		steady+=1
+		steady_time+=dt
+		if (steady>=5 and dt<.1) or steady_time>Settings.MENU_SETTLED:
 			opening=false
 			_reveal()
 			if auto: start()
