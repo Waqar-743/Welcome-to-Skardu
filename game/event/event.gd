@@ -88,7 +88,7 @@ func park():
 			poses.tyre.append(t.translated_local(Vector3(x if i%2 else -x,.39,z if i<2 else -z)))
 		if j!=1:
 			for i in [-1,1]:
-				var seat=t.translated_local(Vector3(.41*i,1.998,.20))
+				var seat=t.translated_local(Vector3(.41*i,1.89,.20))
 				rows.append([seat,15 if i==1 else 17,-1.0,true])
 		parked.append([t,Vector2(1.45,3)])
 		var hull=load("res://vehicles/"+("pickup" if j==1 else "jeep")+"_lod.res").get_aabb()
