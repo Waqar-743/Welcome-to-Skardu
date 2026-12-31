@@ -8,7 +8,8 @@ Race a 4×4 around a 5 km loop based on a real map of the Sarfaranga cold desert
 
 | | |
 |---|---|
-| ![Six cars on the grid](docs/images/race-grid.jpg) | ![The results of a race](docs/images/race-result.jpg) |
+| ![The jeep drifting off the road in a cloud of sand](docs/images/drift.jpg) | ![The driver's seat](docs/images/cockpit.jpg) |
+| ![The start of a race](docs/images/race-grid.jpg) | ![The results of a race](docs/images/race-result.jpg) |
 
 Use Chrome or Edge on a laptop or PC with a keyboard. Only Chrome on Windows has been tested. The first visit downloads about 145 MB, which takes several minutes on a slow connection. After that the game needs up to half a minute to start.
 
@@ -22,15 +23,17 @@ Use the arrows and Enter or the mouse in menus. The game pauses when the window 
 |---|---|
 | W / S or ↑ / ↓ | Accelerate / brake and reverse |
 | A / D or ← / → | Steer |
-| S + A or D at speed | Drift |
+| Tap Space or S while steering at speed, then hold W | Drift. Steer the other way to tighten or end it |
+| W / S and A / D in the air | Tilt and turn the car before landing |
 | Hold W + A or D from low speed | Spin 360° |
-| Space | Handbrake |
+| Space or Shift | Handbrake |
 | C | Switch between chase, far, driver's seat, bonnet and over the shoulder |
 | X | Look back |
 | M, then Q / E | Toggle automatic or manual gears, shift down / up |
 | H | Horn |
 | R | Return to the road (+3 seconds) |
 | Backspace | Restart |
+| K | Show the controls |
 | Esc | Pause |
 
 ## Race rules

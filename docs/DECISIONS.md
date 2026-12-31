@@ -480,3 +480,106 @@ These are newer than everything above. Every number mentioned is in `game/settin
 | Give the ghost a cool translucent version of the player's strip with the same overlap fade as the shell | Opaque enamel, unmarked silhouette | The original ghost shader ignored all labels. Tint and translucency keep the ghost distinct from a solid car. |
 | Use an ivory full-face helmet, smoke visor, dark green jacket and khaki shoulders for all five rivals | Open helmets, five suit liveries | The light crown is visible through glass. The shoulders and covered face distinguish rivals from the player in the open jeep. |
 | Keep the harness and omit the rival suit badges | Print smaller copies of each callsign on the suit | Removing the patch geometry leaves the woven cloth visible and keeps one shared pilot mesh and material. |
+
+## Land, light and drift clouds
+
+| Chosen | Other options | Why |
+| --- | --- | --- |
+| Draw gullies on the far mountains along the fall of the slope | Sharper photographs, more triangles | The peaks gain real relief at no extra download or geometry. |
+| Two sizes of wind waves on the dunes, 7 m and 30 m | One size, real extra geometry | Large plain dunes looked empty between the fine ripples and the dune crest. |
+| Warm light bounced from the sand into the shadows of dunes and cars | Darker, cooler shadows | Shaded sand in the evening is brown, not grey, and the car stays readable. |
+| Richer evening colour | A neutral picture, a strong film look | Matches the low sun without hiding the road. |
+| New drawn plate of shrubs and grass that stay airy far away | Keep the round bushes, add 3D plants | The old bushes turned into dark balls at a distance. |
+| Slides throw larger, higher clouds, white smoke on asphalt and sand on the dunes | Same clouds at every speed | A drift is the best moment in the game. Clouds stay small on straights so the road remains visible. |
+| Player's car corners 30% harder while the tyres grip | Same grip as the rivals, automatic brakes | At 60 km/h the arrow keys felt slow. Drifts and braking are unchanged. |
+| Weaker gravity for the player only while all four wheels are off the ground | Higher crests, a jump key | Jumps last about 0.75 seconds instead of 0.5 on the same road. |
+| Wait 0.6 seconds of full lock and full throttle before sand breaks into a slide | 0.32 seconds | An ordinary turn on sand no longer ends sideways. |
+
+## Keyboard handling and flight
+
+| Chosen | Other options | Why |
+|---|---|---|
+| Keep the existing four-contact rig in `tools/cars/drive.py` and compare both controllers in one run | Separate handling script, single-track model | The same engine, friction budget and weather apply to each pair. The launch and drop checks remain available with `--legacy`. |
+| Start a press just after a 25 or 60 Hz input sample and hold each sample through the 60 Hz steps | Ideal physics-tick presses, random event phase | Include input delay and make repeat runs comparable. |
+| Rescale speed along the current velocity in steering trials only | Let speed fall during long snow turns | A given test speed means the same thing on the different surfaces. Drift trials retain drag and power. |
+| Use the last quarter second before 45° for steady yaw and the first 90% crossing for response | Fit a response curve, take the highest yaw | A brief turn-in transient can exceed the steady rate. |
+| Take the worse heading error on a 45° out-and-back lane change and measure release separately | Measure lateral distance after one turn | This exposes late direction changes and tail swing in the same units. |
+| Require yaw below 0.06 rad/s and body slip below 3° through the rest of a two-second release | First crossing of zero | A correction that snakes across centre must settle again. |
+| Enter at 17 m/s, tap for 140 ms, measure time to 15° and average the last half second before release at 2.5 s | Long handbrake hold, score peak angle alone | The original long-pull test exercises a different manoeuvre. A peak can hide a slide that disappears on power. |
+| Keep the pilot and rival angle conversion and assistance on their existing command path | Convert their preview angle into a keyboard request | They already divide by the speed-dependent steering limit and use their own braking plans. |
+| Give player steering a fast first movement and taper the rate as lock builds | Linear ramp, immediate full steering | Two or three ticks can correct a line. Reversals cross centre faster. |
+| Blend out parking lock from 3 to 7 m/s, then aim 1.8 curve widths past the knee relative to front axle travel | Fixed speed fade, constant wheel angle | This gives about 95% of lateral grip before combined slip. The axle velocity includes yaw and wheelbase. |
+| Use rear slip to correct the grip-limited yaw request and retain 14% of the unassisted moment in ordinary turns | Angle control alone, set angular velocity directly | The short car needed stability at speed. Accounting for rear axle speed reduced excessive slip in tight turns. |
+| Remember a brake entry for 0.34 s and a lift for 0.25 s | Require simultaneous pedal and steering changes | A keyboard driver can change pedals over several uneven frames. |
+| Require 0.6 s (0.32 s at first) of full throttle and near-full steering on a loose or wet surface for power-over | Immediate power slide, brake entries only | Leave ordinary corrections and dry asphalt bends planted. |
+| Only arm donuts from low speed | Allow a fast corner to slow into a pivot | Long turns should continue as turns. |
+| Aim for about 25° on pavement and 34° on sand, with 63% of that angle on opposite lock | Opposite input starts an immediate reverse slide | Maintain the original turn while tightening the drift. A short neutral gap lets fingers switch keys. |
+| Add travel yaw to the slip correction and return up to 80% of lateral scrub work under power | Constant speed boost, hold a fixed yaw rate | The same angle works on different radii. Only a loaded, sliding tyre contributes to speed retention. |
+| Ease out from the measured slip over 0.29 s and fade guidance over the end of a 0.85 s recovery | Centre on the body axis immediately | Limit snap as the rear regains grip. |
+| Add tyre force leverage to the physical springs and increase it during slides | Tilt the mesh alone | The driver, collision body, wheels and recorded pose stay together. |
+| Up raises the nose, Down lowers it and steering trims yaw. Restore stronger damping as tilt grows | Pitch down on throttle, clamp attitude | A small nose-up bias protects the front on a crest while the car carries rotation. |
+| Soften fast compression on touchdown and slow extension for 0.52 s | Increase compression damping, apply a landing impulse | The model uses more of the available travel with little rebound. |
+| Spread the landing penalty over the settling time and base it on slope-relative tilt | Penalise every jump by height | A level landing should preserve momentum. |
+| Filter chase lift and use one downward pulse on landing, with separate crash shake | Add continuous airborne vibration, roll with the car | Keep the road readable at low frame rates. More velocity weighting opens the view into the slide. |
+| Keep the latest physical binding per axis and latch short taps for one tick | Poll actions alone, extend every tap to a full display frame | Opposing keys have an order and quick taps retain the same minimum duration at different frame rates. |
+| Use contact velocity minus tread speed to bias the existing spray, and roll the same cloud cards faster | More emitters, fixed symmetric fans | The rear plume changes sides with the slide while the current pool and area caps remain in force. |
+| Queue landing energy per wheel and suppress a repeat burst from an early axle | One central burst, fire four at the first contact | Touchdown can span multiple frames. |
+| Retain sliding tracks 55% longer, fade the skid imprint and smear out tread blocks | More strip slots, constant tyre print | A sliding tread scuffs a continuous path. Brief unloading can bridge a mark while a real jump breaks it. |
+
+The estimates use flat ground, quasi-static load transfer and a separate vertical drop. They cannot establish lap times, crest attitude, rendered appearance or browser cost.
+
+## Vehicle finish and pilot
+
+| Chosen | Other options | Why |
+| --- | --- | --- |
+| Keep each original wheelbase, track, ride height, windscreen rake, and camera eye | Lengthen the nose or lower the shell | Preserve contact patches, steering clearance, driver sightlines and replay registration. Change the open jeep shoulder and the depth of the trim instead. |
+| Use the lower wear tile for red-channel dust, green-channel chips and blue-channel lacquer grain | Additional texture or procedural hash in the fragment shader | Reuse one filtered fetch, leaving dial and number cells alone. |
+| Save the finished JPEG at quality 92 with full chroma resolution | Keep quality 97 or subsample chroma | Retain narrow chip marks and red lettering while limiting the download. |
+| Use a muted warm top fade, finer edge glints, brown primer around chips and dull zinc | Mirror polish or uniformly faded paint | Keep the existing liveries legible against sand, even with the rear in shade. |
+| Cool green-grey glass with stronger reflections at grazing angles and dust at the blade limits | Dark smoke glass or constant opacity | Keep the driver visible straight through the windscreen. Retain the cockpit rain and splash masks. |
+| Use fluted optical covers and a paired reflector on the pickup | Single flat rectangular element | Preserve a different front silhouette and readable depth at menu distance. |
+| Share indexed auxiliary lamp bars by car type | Rebuild per car or add another baked mesh file | Reuse the showroom work when the grid appears. Each car keeps its own paint, dent and light inputs. |
+| Keep 24 rim segments and use 22 staggered pairs of shoulder blocks | More continuous tread or taller tyres | Make the gaps and worn shoulders read in profile while retaining the contact radius. |
+| Put detail on lips, mounting points, seats and the spare. Simplify tiny bevels and cap corners | Subdivide every casting | Offset the cost of tyre and trim detail on the near rival mesh. |
+| Fit tan spare straps to the two rear carriers, tie downs to the wagon and a handled can to the jeep | Uniform expedition gear on every vehicle | Preserve the pickup bed, the open cage and the identities of the four silhouettes. |
+| Run the winch tail above the plate to the right shackle | Centred hanging hook | Keep the registration readable. |
+| Keep the swept hair and tie. Lower the chin by 7 mm, fill the neck, narrow the eye opening and feather the hairline | Larger head, higher collar or a new hairstyle | Keep the existing person recognisable in a side shot with less exposed neck and sclera. |
+| Set the standing weight over one boot and shear the suit folds and trim together | Symmetric stance and level cloth rings | Break up the silhouette without letting the stripe separate at the knee. |
+| Retain the glove and forearm in steering group 2. Use a second V value for showroom removal | Move hands into the pilot mesh | The cockpit hides the pilot mesh. Hands still need to move with the rim there. |
+| Smooth measured acceleration and steering in the player instance. Approximate replay velocity from recorded heading and speed | Store additional channels in the lap or add bones | Preserve lap compatibility and the single pilot surface. Only a visible player needs motion updates. |
+| Use a small sinusoidal chest lift in both poses. Pack amplitude and frequency from Settings | Separate animation track or per-frame material copies | The standing figure has no controller and shares the pilot shader. Rerun pilot_pack.gd after changing these two constants. |
+| Keep the old distant triangle targets and count the full pilot for near estimates | Rely on automatic pilot simplification for the budget | Leave headroom for close onboard and showroom shots. |
+
+### Geometry estimates
+
+Original and revised counts come from the source generators. Exterior counts include the two shell surfaces, four wheels, a 2,600 triangle cabin target, the full seated pilot and 816 triangles for the auxiliary bar on each closed car. The showroom includes the full dashboard and standing figure. Halos, shadows and effects are excluded. Blender decimation and automatic pilot LOD can change the measured totals.
+
+| Car | Old exterior | New exterior | New onboard | New showroom | Near rival change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Jeep | 29,698 | 31,846 | 37,554 | 40,410 | +7.08% |
+| Wagon | 29,268 | 30,724 | 35,828 | 38,684 | +4.52% |
+| Pickup | 30,713 | 31,753 | 37,285 | 40,141 | +2.76% |
+| Compact | 30,028 | 31,980 | 37,196 | 40,052 | +6.25% |
+
+The tyre goes from 1,368 to 1,816 triangles. The seated pilot goes from 5,548 to 6,052 and the standing pilot from 8,260 to 8,908. The distant shell, tyre and cabin targets remain 2,740, 530 and 2,600. The local wear preview uses the existing lettering above the new tile. The cloud bake redraws that lettering from the original fonts and its archive is authoritative.
+
+## Sarfaranga at late light
+
+| Chosen | Other options | Why |
+| --- | --- | --- |
+| Two lines of hand-drawn, forward-sloping capitals, with the Urdu beside RALLY | Set both titles in Plex, or use a mountain badge | The narrow cuts give the long name room to breathe. The two SVGs are original lettering drawn for this game. |
+| Warm ivory, apricot and charcoal, with three slash marks at the stage heading | Team colours or white on black | They pick up the low sun and the existing icon inks. Reserve mint for good news and GO. |
+| Existing clear dune photograph as an inline first paint, rejecting the old 2100 × 900 shot | Empty colour or the old blurred title image | The cover works even before the new game photograph arrives. The capture tool also prints a matching small preview for the manager to substitute. |
+| Kesar on the right shoulder from station 3690, 17° vertical lens, one second of real wheel dust | Chase camera at the gate, or a parked jeep | Sun on the sand, room for the lettering and a clear line of sight across the shoulder. The capture hides the pilot. |
+| Elevations every 20 m and ticks every half kilometre | A simplified mountain silhouette | The small undulations belong to this stage. The line fills with actual download progress. |
+| One tip every 6.5 seconds with a stepped amber marker during preparation | Cycling illustrations or a spinner | Time to read each note and minimal animation work during startup. |
+| Front three-quarter showroom drift with a small pullback and no stand model | Full orbit or a fixed side profile | The bonnet stays recognisable while the pickup clears the title and selector. |
+| Cut amber START with a light edge, paired chevrons, Enter stamp and existing beep | Round button or a separate new sound | Echoes the letter cut and the countdown without adding audio assets. |
+| Power, grip and mass under the car, with setup in a horizontal footer | Four bars, descriptive paragraph or pop-up card | Keep three useful comparisons visible without covering the body. The vehicle focus adds its description and top speed. Mass shows actual weight, not a score. |
+| Direct weather chips, tap either half of a stepper, K or menu Y for controls and one hint per session | Cycle weather on every click or use H | A visible choice should be selectable directly. K is free and keeps the horn on H. |
+| Stagger related groups by 72 ms and ease upward once | Bounce, continuous shimmer or all at once | Short travel preserves the reading order and the pointer targets move with their labels. |
+| Large north-up route, numbered gates, distance and progress on the photograph | Repeat the whole race setup | The route leads into the grid camera. The progress comes from the existing preparation meter. |
+| Three diminishing marks below the countdown and a mint GO | Lamp panel or a traffic light | The colour and count both change at launch. |
+| Edge fades with one accent slash for selection, totals aligned right and replay buttons always visible | Opaque cards or keyboard-only replay | Keeps the landscape in view and seeking available after the key hints expire. |
+| Corner instruments, a single health icon, a smaller map and no full-frame vignette | Keep every instrument icon and heavy backing | Give the road more space and reduce texture switches and blended pixels. |
+| Local velocity angle with a slip and speed threshold, degree-seconds per slide, air time on landing | Raw tyre slip score or a live jump timer | Rejects wheelspin, bumps and reverse. The landing gets priority. Readings never enter the race rules or record. |
