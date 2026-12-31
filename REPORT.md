@@ -61,7 +61,6 @@ Best lap in seconds, rivals = the middle rival. All rivals finished all nine rac
 ## Not done, or weak
 - **No touch steering.** Only the Recover button works by touch. A keyboard or gamepad is needed.
 - Hitting the ground hard with the belly after a jump causes no damage. Only side and front hits count.
-- The rivals also carry WAQAR AHMED on their cars. On the results they have their own names.
 - The wheel-spray and blown sand are drawn pictures, not a real simulation. Very close they look soft.
 
 ## Not tested

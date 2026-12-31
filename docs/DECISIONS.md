@@ -397,3 +397,86 @@ These are newer than everything above. Every number mentioned is in `game/settin
 | Sweep a limited arc from the side at the finish and frame the car to the right of the classification | Full orbit or fixed chase view | Keep the long pickup clear of the panel and show the bodywork after a cockpit finish. |
 | Mark classified rivals blue on the map and timing sheet. Retire stopped finishers beyond 25 m from the eye | Leave cars parked on the road or remove them at the line | A lapped car still races and a finished leader retains its place without blocking the next lap. |
 | With the long flag, check storage at lap changes, finish and restart | Count nodes every physics tick | Detect retained state and compare replay bytes to the exact 15 Hz recording budget without slowing the normal suite. |
+
+# New start, icons and names, 31 December 2026
+
+## Sarfaranga Rally screens
+
+| Chosen | Other options | Why |
+| --- | --- | --- |
+| Keep the petrol blue, warm ivory, orange rule and bilingual road emblem. Use square panels and a quieter blue for unselected rows. | Black glass, a new badge, checkered trim | The existing colours read well over both sand and snow and already belong to the rally. |
+| Centre a 1280 × 720 composition. Keep the 464 px panel 48 px from its left and 32 px from its top. | Anchor everything to the window edges, stretch to fit | The driver, wheels and text keep their separation on tall and ultrawide screens. |
+| Centre a 2520 × 1080 photograph at window height. Beyond 7:3, fill the width and crop top and bottom. | Blurred edge extensions, letterboxing | The first live frame uses the same projection and the whole screen stays sharp. |
+| Move the opening camera a little farther back and bring the car closer to centre. On tall screens ease out to the full showroom width after the cover fades. | A fixed close view, an immediate lens change | The opening still matches the first live frame. The long pickup has room as the camera drifts. |
+| Use both game fonts in the split export and installed fonts for a standalone shell. | Ship two extra files, always use system fonts | Stable title widths in the published game without extra font requests. |
+| Use the north-up course on all three screens, with a tall grid and 500 m dots during download. | Rotate the loading loop sideways | A driver can follow the same bends from download to race. |
+| Show 2,236 m at the start. | A regional average, a rounded height | The architecture gives a 2,180 m datum and the first point in world_data/rally.json is 56 m above it. |
+| Separate the orange road fill from the moving light after the download. | A timed progress percentage | Only received bytes advance the route. A moving light can continue through synchronous shader compilation. |
+| Keep the menu front quarter view near 2.35 radians and let it drift about 14 degrees each way. Keep all cars at the same distance and compress the springs briefly on selection. | Orbit, adjust zoom to body length, swap stills | The standing driver stays beside the front door and the scenery stays still during a change. |
+| Use the clear Kesar for the photograph and restore saved choices before the live reveal. | Always reset to clear weather | Returning drivers keep their selection. The background can dissolve to a different vehicle or sky. |
+| Hold the masthead through the change to the stage card. Use a gently enlarging view of the chosen weather behind a blue gradient. Pause the drift on slow frames. | A solid field, a live grid camera | The pictures give a view of the course while the camera visits the cabin and bonnet out of sight. |
+| Offer three approaches to jumps and one reverse view for each weather at the game's late afternoon hour. Leave out the event props and cars. | Start gate, overhead map | The angled road shows the shape of the dunes and keeps the mountain skyline visible. |
+| Trace the course in ivory and orange over a dark edge. Offset numbered checkpoints and S on short leaders, with the selected vehicle in an orange ring. | Numbers centred on the road, a plain dot | The labels stay clear of the car and the road reads against both sand and snow. |
+| Ease the meter towards completed work. Vehicle, grid and ground share half, opponents share a quarter and shader views get the remainder. | Equal steps, a clock-based estimate | Slow ground preparation has more weight. A solo start gives the extra share to camera views. |
+| Start the move on the outside of the player's grid column and widen the lens as the camera rises. | Cross the centreline, start high overhead | The nearest rival stays on the far side of the car. A straight segment allows a complete box intersection test. |
+| Use a short blue dip for scene and replay changes, with a direct match from the dolly to chase. | Crossfade two rendered views | A single camera can render each frame. A replay recovery already detected after a jump gets a covered frame and fade up. |
+| Pair a fixed 46 px icon tile with 32 px symbols and 22 px labels. Use drawn chevrons, warm selection, lighter hover and a brief press highlight. | Scale the whole row, use text arrows | Text and hit areas stay still as a player moves down the list. |
+| Use two columns of labelled keycaps with 16 px text. | Icons beside every key | Two columns keep the full guide readable without tiny symbols. |
+| Put the clock and large orange place number together above the checkpoints, lap and best. Group speed, gear, revs and health across the road from the map. | A long narrow list, analogue dials | The larger values are quick to find without covering the cars at the start. |
+| Use emboldened Plex for 36 px time, 48 px rank, 52 px speed and 34 px gear. Use 20 px ivory captions and 32 px icons. | Ship a second font file | The existing OFL font can supply heavier digits at runtime while the smaller type stays legible. |
+| Use a 100 px signal on a feathered dark plate. Scale up briefly with each new signal and change orange to green at GO. | A light bar, outlined numerals | The dark edge separates the signal from the gate and leaves the road open. |
+| Use medals for the first three positions, a podium for completion and an orange row for the player. | One generic trophy for every finish | Distinguish finishing position from a new personal record. |
+| Size classification to the field and omit unused best lap and penalty columns. Put actions immediately below the table. | A fixed six-row sheet | Short races leave more room to see the finish camera. |
+
+## Rally pictograms
+
+| Chosen | Other options | Why |
+| --- | --- | --- |
+| Round 5 and 8 unit strokes, mostly 2 unit corners on small blocks | Thin detail lines, fully rounded blocks | Even the lighter strokes occupy nearly two pixels at 24 px. Sharp arrow tips and peaks keep their direction. |
+| Cut through to the tile for windows, holes and spaces around moving parts | Fill holes with one petrol colour | Both tile colours show through the same texture. |
+| Right-facing profiles with matching wheels | Three-quarter views, different wheel diameters | Wheel size gives a common scale for comparing cab length and body shape. |
+| Orange snorkel, rack, bull bar and short 4x4 door stripe | Colour all wheels | The accent points to what distinguishes each vehicle. |
+| Three rows of checks on a straight start flag | Waving flag, crossed flags | The squares survive downsampling and the gate keeps the paired flags. |
+| Two staggered car fronts for rivals | Two side profiles | The two windshields fit without shrinking either car too far. |
+| One to three increasingly steep dunes under the sun | Bars, stars | The slope and number of crests both show the increase in difficulty. |
+| Oval course with arrow or slash | Circular loop | Leaves the round arrows for retry and replay. |
+| Orange weather details on a disc, cloud or six-arm snow crystal | One cloud with different marks beneath it | The outer shapes still identify the weather at a glance. |
+| Gear with an orange hub and star with a recessed centre | Sliders for settings, diamond for quality | A gear and a star are familiar menu symbols with distinct contours. |
+| Monitor with two outward arrows for resolution | Pixel grid | Shows screen dimensions and avoids the start flag checks. |
+| Stacked frames with a play triangle for FPS | Graph, gauge | The gauge belongs to road speed. |
+| Vibration marks around the camera | Tilted camera | Keeps camera shake distinct from changing the view. |
+| Microphone for voice, sound waves for volume, short rays for the bulb horn | Two speaker icons, musical notes | The three audio controls have different silhouettes. |
+| Side view of a moving ghost car | Front view with horizontal trails | Trails align with the direction of travel. |
+| Straight back arrow, curved retry arrow and clockwise replay with play symbol | Two circular arrows, filled chevrons | Replay and retry sit close together in results. |
+| Leading bar on resume and open doorway on home | Plain triangle, windowed house | The accents remain separate at small sizes. |
+| Cutout star with flat gold, silver or copper face and orange straps | Pale star on a metal disc | The dark star has higher contrast on all three metals. |
+| Star above a stepped podium and star on a cup for record | Laurel leaves or timing marks | Places and best times have different outer shapes. |
+| Split grille with impact burst for wreck | Smoke, overturned car | The break stays visible without fine detail. |
+| Crossed tools for repair and wrench inside a shield for health | Two wrench icons, pulse across a car | The enclosing shield separates vehicle condition from an action. |
+| Matching stopwatches with needle and plus | Separate clock shapes | The orange mark distinguishes an added time from a reading. |
+| Arrow or cross between the same gate posts | Diagonal line over the flags | Both flags stay visible on a missed checkpoint. |
+| Highlighted row in the standings for position | Map pin | The HUD shows race rank. A pin suggests a map location. |
+| Lift arrow between short road marks for recover | Tow hook, crane | Leaves space for a full car above the arrow. |
+| No-entry disc for wrong way and folded map with return arrow for edge | Two U-turn signs | The map boundary and the direction warning need different shapes. |
+| Drop above waves for river | Waves alone | The drop distinguishes water from a rough road. |
+| Lit start signal beside a forward arrow for false start | Crossed flag | Keeps the gate error distinct. |
+| Staggered key rows and shift gate with one selected knob | Labelled keys, shift lever | The controls read without text. |
+| Brake warning disc with brackets | Hand lever | Fits the same space as the other dashboard symbols. |
+| Rear-view mirror and down arrow for look back | Reversed car | The mirror shows the direction of the view. |
+| Large tail lamps for chase, smaller car under peaks for far chase | Same car at two scales | The horizon still identifies the far camera after resizing. |
+| Wheel hub for cockpit and centre stripe meeting the road for bonnet | Two windscreen views | The foreground names the camera position. |
+| Offset lens on a stepped mount for onboard, suspended lens under rotors for drone | Same camera with small direction arrows | The support changes the silhouette. |
+| Two drops over separate lamp beams | Cloud over the lamp | Leaves the weather cloud for the rain setting. |
+| Petrol tile with a broad road cut through an orange dune below a snow ridge | Fine road markings, transparent sky | The road bend and peak remain visible against a light browser tab. |
+
+## Driver names
+
+| Chosen | Other options | Why |
+|---|---|---|
+| Centre uppercase callsigns using the player's Plex weight, cap height, baseline and horizontal scale | Stretch each name across the plate, use title case | Short names keep the same stroke width and leave more enamel visible at each end. |
+| Keep the gold keyline on blank parked plates and on the backs of transfers | Remove the plates, invent more crews | Parked cars still look prepared for the event. Blank backs prevent reversed lettering through openings or after damage. |
+| Keep both flanks, the seat back and the rear plate in their baked positions | Add a bonnet name or replace the windscreen banner | All eight shell meshes use these four positions. The banner carries the event title. |
+| Fade tiny lettering into the dark ground of the strip | Keep sharpening distant text, allow coarser mixed rows | At mip 4 the name is only a few texels tall. The 16 pixel guards still isolate each row there. |
+| Give the ghost a cool translucent version of the player's strip with the same overlap fade as the shell | Opaque enamel, unmarked silhouette | The original ghost shader ignored all labels. Tint and translucency keep the ghost distinct from a solid car. |
+| Use an ivory full-face helmet, smoke visor, dark green jacket and khaki shoulders for all five rivals | Open helmets, five suit liveries | The light crown is visible through glass. The shoulders and covered face distinguish rivals from the player in the open jeep. |
+| Keep the harness and omit the rival suit badges | Print smaller copies of each callsign on the suit | Removing the patch geometry leaves the woven cloth visible and keeps one shared pilot mesh and material. |
