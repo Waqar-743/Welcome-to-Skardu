@@ -80,7 +80,10 @@ func run():
 	race.start()
 	while race.screen!="loading" or race.dip>0.: await frames(1)
 	await shot("stage")
-	while not race.ready_ground or race.warm_frames<race.VIEWS.size(): await frames(1)
+	while race.stage_progress<.5: await frames(1)
+	await shot("stage_mid")
+	while race.stage_progress<1.: await frames(1)
+	await shot("stage_ready")
 	race.tick(.01)
 	while race.screen!="sweep" or race.dip>0.: await frames(1)
 	await shot("dolly")
@@ -92,7 +95,16 @@ func run():
 	await frames(3)
 	if "hint_left" in race.hud: check(race.hud.hint_left==0., "Unexpected warmup hint")
 	race.switch("drive")
+	await shot("go")
+	race.field.clock = 4.
 	race.elapsed = 4.
+	await shot("hud")
+	await shot("hud",Vector2i(1000,800))
+	race.route.missed = true
+	race.route.uncounted = true
+	await shot("warnings")
+	race.route.missed = false
+	race.route.uncounted = false
 	await stats("drive")
 	race.camera.next_mode()
 	await shot("hint")
@@ -111,9 +123,13 @@ func run():
 	await stats("pause")
 	race.switch("wreck")
 	await shot("wreck")
+	race.rank = 1
 	race.standings = race.field.results(race)
 	race.switch("result")
 	await shot("classification")
+	race.standings[0].best = 172.21
+	race.standings[0].penalty = 3
+	await shot("classification_times")
 	race.rivals = 0
 	race.laps = 1
 	race.elapsed = 172.38

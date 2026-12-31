@@ -8,6 +8,7 @@ var models := []
 var panoramas := []
 var eye := Camera3D.new()
 var phase := 0.
+var reveal := 0.
 var settle := 0.
 var travel := PackedFloat32Array([0.,0.,0.,0.])
 var locked := false
@@ -75,18 +76,25 @@ func frame(dt):
 	# Keep the same lens and eye when the wheelbase changes.
 	var size_px:=get_viewport().get_visible_rect().size
 	var aspect:=size_px.x/maxf(size_px.y,1.)
-	var width:=minf(16./9.,aspect)
-	eye.fov=rad_to_deg(2.*atan(tan(deg_to_rad(Settings.MENU_FOV*.5))*(16./9.)/width))
+	# Centred cover of a 7:3 negative: projected height is max(H,3W/7),
+	# so tan(vertical FOV/2) scales by H/max(H,3W/7). Yaw is invariant.
+	var lens:=tan(deg_to_rad(Settings.MENU_FOV*.5))
+	reveal=minf(1.,reveal+dt/maxf(.001,Settings.MENU_PULLBACK))
+	var fit:=minf(1.,(7./3.)/aspect)
+	# Only after the photograph is gone, give the pickup room on tall windows.
+	fit*=lerpf(1.,maxf(1.,(16./9.)/aspect),smoothstep(0.,1.,reveal))
+	eye.fov=rad_to_deg(2.*atan(lens*fit))
 	var offset=Vector3(sin(angle),0,cos(angle))*Settings.MENU_DISTANCE
 	offset.y=1.34
 	eye.position=offset
 	eye.look_at(global_position+Vector3.UP*.155)
 	# Move the optical centre into the space to the right of the stage card.
-	eye.rotate_object_local(Vector3.UP,atan(Settings.MENU_FRAME*2*tan(deg_to_rad(eye.fov*.5))*width))
+	eye.rotate_object_local(Vector3.UP,atan(Settings.MENU_FRAME*2.*lens*16./9.))
 
 func opening(i: int):
 	select(i)
 	phase=0.
+	reveal=0.
 	settle=0.
 	suspension(0.)
 	frame(0.)

@@ -20,6 +20,10 @@ func mouse(race,x,y,button=0):
 	e.position=race.hud.get_global_transform_with_canvas()*Vector2(x,y)
 	race._input(e)
 
+func click_row(race,i,x,button=MOUSE_BUTTON_LEFT):
+	var rect=race.hud.row_rect(race.screen,i)
+	mouse(race,x,rect.get_center().y,button)
+
 func move_to(race,track,s,side=0.,dt=.1):
 	race.car.transform=track.pose_at(s,side)
 	race.tick(dt)
@@ -118,8 +122,52 @@ func check_rows(hud):
 			var rect=hud.row_rect(page,i)
 			for p in [rect.position+Vector2.ONE,rect.get_center(),rect.end-Vector2.ONE]:
 				check(hud.hit(page,p)==i,"%s row %d"%[page,i])
+			check(rect.size.y==46 and rect.end.y<=632,"tile and footer "+page)
+			check(hud.hit(page,rect.end-Vector2.DOWN)==-1,"right edge "+page)
 			check(hud.hit(page,rect.position-Vector2.RIGHT)==-1,"left margin "+page)
 			check(hud.hit(page,rect.end-Vector2.RIGHT)==-1,"row gap "+page)
+
+func finish_dip(r):
+	r.screen="finish"
+	r.dip=.5
+	r.pending=r.switch.bind("result")
+
+func check_dips(r):
+	finish_dip(r)
+	r.watch(true)
+	r._fade(.04)
+	check(r.screen=="replay" and r.show and not r.pending.is_valid(),"finish cannot overwrite replay")
+	r.watch(false)
+	finish_dip(r)
+	r.switch("pause")
+	r._fade(.04)
+	check(paused and r.screen=="pause" and r.back=="result" and not r.pending.is_valid(),"pause interrupts finish")
+	r.handle(KEY_ESCAPE)
+	finish_dip(r)
+	r.retry()
+	r._fade(.04)
+	check(r.screen=="count" and not r.pending.is_valid(),"restart interrupts finish")
+	r.pending=r.switch.bind("menu")
+	r.retry()
+	check(r.screen=="count" and r.car.visible and not r.pending.is_valid(),"restart interrupts menu")
+	r.pending=r._count
+	r.switch("menu")
+	r._fade(.04)
+	check(r.screen=="menu" and not r.pending.is_valid(),"menu interrupts restart")
+	r.retry()
+	check(r.screen=="count" and r.car.visible and r.car.can_process(),"restart during menu reveal")
+	r.switch("menu")
+
+func check_meter(r):
+	# The headless grid is complete. Easing must still wait for the last view.
+	r.warm_frames-=1
+	for i in 60:
+		var before=r.stage_progress
+		r._meter(1./30.)
+		check(r.stage_progress>=before and r.stage_progress<1.,"meter waits for shaders")
+	r.warm_frames+=1
+	for i in 60: r._meter(1./30.)
+	check(r.stage_progress==1.,"meter finishes")
 
 func check_dolly(r):
 	var camera=r.camera
@@ -153,6 +201,7 @@ func grid_rules(r,track):
 	r.auto=false
 	r.records_path="user://test_race_grid.cfg"
 	r.start()
+	check_meter(r)
 	check_dolly(r)
 	var field=r.field
 	check(field.drivers.size()==5 and field.traffic.size()==6 and r.rank==6,"six on grid")
@@ -232,6 +281,7 @@ func grid_rules(r,track):
 	field.drivers[1].car.damage.strike(80.,Vector3.LEFT,Vector3.RIGHT)
 	finish_lap(r,track)
 	check(r.screen=="result" and r.rank==2 and r.standings.size()==6,"race result")
+	check_rows(r.hud)
 	check(r.standings[1].player and r.standings[2].estimate and is_inf(r.standings[-1].total),"finish, estimate and wreck")
 	check(r.record and r.run.splits.size()==20 and not r.ghost.visible,"race splits")
 	var cfg=ConfigFile.new()
@@ -284,50 +334,51 @@ func _run():
 	check_rows(race.hud)
 	race.hud.scale=Vector2(.8,.8)
 	race.hud.position=Vector2(55,90)
-	mouse(race,420,299,MOUSE_BUTTON_WHEEL_DOWN)
+	mouse(race,420,279,MOUSE_BUTTON_WHEEL_DOWN)
 	check(race.index==0 and race.rivals==0 and race.row==0,"wheel in row gap")
-	mouse(race,125,276)
+	click_row(race,1,125,0)
 	check(race.row==1,"vehicle hover")
 	if race.preview:
 		var nodes=race.preview.find_children("*","",true,false).size()
 		var model=race.preview.models[0]
 		for i in 30:
-			mouse(race,461,276,MOUSE_BUTTON_LEFT)
+			click_row(race,1,461,MOUSE_BUTTON_LEFT)
 			check(race.index==(i+1)%race.vehicles.size() and race.preview.models[race.index].visible,"vehicle click")
 		check(nodes==race.preview.find_children("*","",true,false).size() and model==race.preview.models[0],"preview leak")
-		mouse(race,315,276,MOUSE_BUTTON_LEFT)
-		mouse(race,433,276,MOUSE_BUTTON_WHEEL_UP)
+		click_row(race,1,315,MOUSE_BUTTON_LEFT)
+		click_row(race,1,433,MOUSE_BUTTON_WHEEL_UP)
 		check(race.index==0,"previous car")
-	mouse(race,420,324,MOUSE_BUTTON_WHEEL_DOWN)
-	mouse(race,420,372,MOUSE_BUTTON_LEFT)
-	mouse(race,420,420,MOUSE_BUTTON_LEFT)
+	click_row(race,2,420,MOUSE_BUTTON_WHEEL_DOWN)
+	click_row(race,3,420,MOUSE_BUTTON_LEFT)
+	click_row(race,4,420,MOUSE_BUTTON_LEFT)
 	check(race.rivals==1 and race.difficulty==2 and race.laps==2,"grid menu")
-	mouse(race,420,324,MOUSE_BUTTON_WHEEL_UP)
-	mouse(race,315,372,MOUSE_BUTTON_LEFT)
-	mouse(race,315,420,MOUSE_BUTTON_LEFT)
+	click_row(race,2,420,MOUSE_BUTTON_WHEEL_UP)
+	click_row(race,3,315,MOUSE_BUTTON_LEFT)
+	click_row(race,4,315,MOUSE_BUTTON_LEFT)
 	check(race.rivals==0 and race.difficulty==1 and race.laps==1,"trial menu")
-	mouse(race,420,468,MOUSE_BUTTON_WHEEL_DOWN)
+	click_row(race,5,420,MOUSE_BUTTON_WHEEL_DOWN)
 	check(race.weather==1 and root.get_node("Weather").mode=="rain","weather wheel")
-	mouse(race,420,468,MOUSE_BUTTON_WHEEL_UP)
-	mouse(race,420,516,MOUSE_BUTTON_LEFT)
+	click_row(race,5,420,MOUSE_BUTTON_WHEEL_UP)
+	click_row(race,6,420,MOUSE_BUTTON_LEFT)
 	check(race.screen=="settings","settings click")
 	var quality=race.prefs[0]
-	mouse(race,400,196,MOUSE_BUTTON_LEFT)
+	click_row(race,0,400,MOUSE_BUTTON_LEFT)
 	check(race.prefs[0]==(quality+1)%3,"quality click")
-	mouse(race,400,580,MOUSE_BUTTON_LEFT)
+	click_row(race,8,400,MOUSE_BUTTON_LEFT)
 	check(race.screen=="menu","settings back")
 	for key in [KEY_UP,KEY_ENTER,KEY_RIGHT]: race.handle(key)
 	check(race.screen=="settings","settings")
 	race.handle(KEY_ESCAPE)
 	race.handle(KEY_ENTER)
 	check(race.screen=="loading","loading")
+	check_meter(race)
 	race.tick(.01)
 	check(race.screen=="sweep","camera sweep")
 	race.tick(Settings.DOLLY_TIME+.01)
 	check(race.screen=="count" and not race.car.controls_enabled,"count")
 	race.handle(KEY_ESCAPE)
 	check(paused,"pause")
-	mouse(race,125,273,MOUSE_BUTTON_LEFT)
+	click_row(race,0,125,MOUSE_BUTTON_LEFT)
 	check(not paused and race.screen=="count","pause click")
 	race.handle(KEY_ESCAPE)
 	race.handle(KEY_DOWN)
@@ -389,7 +440,7 @@ func _run():
 	check_rows(race.hud)
 	race.difficulty=1
 	var count=race.get_child_count()
-	mouse(race,222,575,MOUSE_BUTTON_LEFT)
+	click_row(race,1,222,MOUSE_BUTTON_LEFT)
 	check(race.screen=="replay" and race.show!=null and not race.car.visible,"replay opens")
 	if race.show:
 		var seen={}
@@ -409,10 +460,15 @@ func _run():
 		race.show.clock=race.show.length
 		race.tick(1.0/60)
 	check(race.screen=="result" and race.show==null and race.car.visible,"replay ends")
-	mouse(race,222,525,MOUSE_BUTTON_LEFT)
+	var finished_run=race.run
+	click_row(race,0,222,MOUSE_BUTTON_LEFT)
 	check(race.screen=="count","result click")
 	for i in 20: race.handle(KEY_BACKSPACE)
 	check(count==race.get_child_count() and race.screen=="count","retry")
+	race.run=finished_run
+	check_dips(race)
+	race.start()
+	race.retry()
 	race.handle(KEY_ESCAPE)
 	race.handle(KEY_UP)
 	race.handle(KEY_ENTER)

@@ -33,6 +33,13 @@ var keep_title := false
 var pending := Callable()
 var preparing := 0
 var stage_time := 0.
+var stage_progress := 0.
+var skip_dolly := false
+var profile := false
+var sample_start := 0
+var sample_last := 0
+var sample_worst := 0
+var sample_frames := 0
 const VIEWS = [0,2,4,3,1,0,0]
 var result_angle := 0.
 var countdown = 0.0
@@ -106,6 +113,7 @@ func _ready():
 	_fit_barriers()
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	for arg in OS.get_cmdline_user_args():
+		if arg=="--perf": profile=true
 		if arg.begins_with("--race="): race_arg=arg.trim_prefix("--race=")
 		if arg.begins_with("--eventpage="): capture=arg.trim_prefix("--eventpage=")
 	auto=race_arg!="" or "--autoplay" in OS.get_cmdline_user_args() or capture=="drive"
@@ -242,6 +250,16 @@ func save_result():
 	records.save(records_path)
 
 func switch(page):
+	# Direct navigation supersedes a scheduled cut. For pause, preserve
+	# the destination so Resume cannot return to an abandoned finish.
+	if page=="pause":
+		_resolve()
+		if screen not in ["pause","settings"]: back=screen
+	else:
+		pending=Callable()
+	if show and page not in ["pause","settings","replay"]: watch(false)
+	if (screen=="loading")!=(page=="loading") and OS.has_feature("web") and not testing:
+		JavaScriptBridge.eval("window.rallyStage && window.rallyStage(%s)"%("true" if page=="loading" else "false"))
 	screen=page
 	if not simulation: Engine.time_scale=Settings.CRASH_SLOW if page=="slow" else 1.
 	if preview:
@@ -258,7 +276,7 @@ func switch(page):
 		car.hide()
 		if car is RigidBody3D: car.freeze=true
 		car.process_mode=Node.PROCESS_MODE_DISABLED
-		ghost.hide()
+		if ghost: ghost.hide()
 	row=0
 	get_tree().paused=screen in ["pause","wreck"] or (screen=="settings" and back!="menu")
 
@@ -272,6 +290,12 @@ func transition(action: Callable):
 	else:
 		pending=action
 
+func _resolve():
+	if not pending.is_valid(): return
+	var action=pending
+	pending=Callable()
+	action.call()
+
 func _fade(dt: float):
 	if dip==0. and not pending.is_valid(): return
 	var step=minf(dt/maxf(.001,Engine.time_scale),.04)*2./maxf(.001,Settings.SCREEN_DIP)
@@ -279,9 +303,7 @@ func _fade(dt: float):
 		if dip<1.:
 			dip=minf(1.,dip+step)
 		else:
-			var action=pending
-			pending=Callable()
-			action.call()
+			_resolve()
 	else:
 		dip=maxf(0.,dip-step)
 		if dip==0.: keep_title=false
@@ -298,6 +320,8 @@ func _stage():
 	switch("loading")
 	preparing=0
 	stage_time=0.
+	stage_progress=0.
+	skip_dolly=false
 	ready_ground=testing
 	warm_frames=0
 	sweep=Settings.DOLLY_TIME
@@ -306,8 +330,6 @@ func _stage():
 		if simulation:
 			for i in rivals: field.add_driver(self)
 		warm_frames=VIEWS.size()
-	elif OS.has_feature("web"):
-		JavaScriptBridge.eval("window.rallyStage && window.rallyStage(true)")
 
 # Keep expensive node builds in separate rendered frames. Never show a
 # temporary camera, an incomplete grid or a half constructed rival.
@@ -320,8 +342,8 @@ func _prepare():
 			field=preload("field.gd").new()
 			if car:
 				car.free()
-				ghost.free()
-				camera.free()
+				if ghost: ghost.free()
+				if camera: camera.free()
 				car=null
 				ghost=null
 				camera=null
@@ -375,15 +397,27 @@ func _prepare():
 			return
 	preparing+=1
 
+# Half the work is loading the car and preparing the ground and grid.
+# Completed rivals share a quarter. A solo run gives that share to shaders.
+func _meter(dt: float):
+	var target: float=[0.,.04,.16,.36,.44,.44][preparing]
+	if ready_ground: target+=.06
+	var traffic: float=.25 if rivals and field.plan else 0.
+	if preparing>=4 and traffic>0.: target+=traffic*field.drivers.size()/rivals
+	target+=(.5-traffic)*warm_frames/VIEWS.size()
+	var change=maxf(0.,target-stage_progress)
+	var step=minf(dt,.04)/maxf(.001,Settings.GRID_EASE)
+	stage_progress=move_toward(stage_progress,minf(target,1.),step*maxf(change,.08))
+	if ready_ground and warm_frames==VIEWS.size() and stage_progress>=.999: stage_progress=1.
+
 func _begin_dolly():
 	ghost.hide()
 	if camera is CarCamera:
 		var grid=field.traffic if field.plan else [car]
 		camera.prepare_dolly(grid,1. if field.player_slot%2 or not field.plan else -1.)
-	if OS.has_feature("web") and not testing:
-		JavaScriptBridge.eval("window.rallyStage && window.rallyStage(false)")
 	switch("sweep")
-	audio.play("get_ready",true)
+	if skip_dolly: _count()
+	else: audio.play("get_ready",true)
 
 func _count():
 	retry()
@@ -393,7 +427,29 @@ func _count():
 		switch("pause")
 
 func retry():
-	if screen=="sweep" and camera is CarCamera: camera.dolly(1.)
+	# A restart supersedes pending navigation. Only an unfinished grid must
+	# run to completion before the car and ground can be used.
+	if pending==_stage: _resolve()
+	else: pending=Callable()
+	if screen=="pause" and back=="loading": switch("loading")
+	if screen=="loading" and not testing and (not ready_ground or warm_frames<VIEWS.size()):
+		skip_dolly=true
+		return
+	if show: watch(false)
+	if not car or not ghost: return
+	if car.process_mode==Node.PROCESS_MODE_DISABLED:
+		# A direct restart can land on the return half of the menu dip.
+		car.process_mode=Node.PROCESS_MODE_PAUSABLE
+		car.show()
+		camera.current=true
+		if not testing: World.set_focus(car)
+	var first=screen=="sweep"
+	var started=Time.get_ticks_usec() if profile else 0
+	if camera is CarCamera:
+		if first: camera.dolly(1.)
+		else:
+			camera.heading=Vector3.ZERO
+			camera.impact=0.
 	switch("count")
 	read_best()
 	run=Replay.new()
@@ -424,7 +480,9 @@ func retry():
 		car.model.set_grime(0.)
 		car.place(Track.pose_at(spot.x,spot.y),spot.x)
 	else: car.place(Track.pose_at(spot.x,spot.y))
+	var reset_at=Time.get_ticks_usec() if profile else 0
 	field.reset(self)
+	var reset_end=Time.get_ticks_usec() if profile else 0
 	progress=spot.x
 	route.good=progress
 	grid_origin=car.global_position
@@ -433,6 +491,13 @@ func retry():
 	audio.reset()
 	audio.play("tay_yaar",true)
 	audio.play("beep")
+	if profile:
+		sample_start=Time.get_ticks_usec()
+		sample_last=started
+		sample_frames=0
+		sample_worst=0
+		print("GRID %s player=%.2f ms rivals=%.2f ms audio=%.2f ms"%["first" if first else "retry",
+			(reset_at-started)*.001,(reset_end-reset_at)*.001,(sample_start-reset_end)*.001])
 
 func can_replay():
 	return not run.invalid and run.frames.size()>run.STRIDE*30
@@ -446,7 +511,9 @@ func _director(jumped: bool):
 	else: transition(show.cut)
 
 func watch(on: bool):
-	if on==(show!=null): return
+	if screen=="finish": _resolve()
+	if on==(show!=null) or (on and (not can_replay() or not car or not ghost)): return
+	pending=Callable()
 	if on:
 		show=preload("broadcast.gd").new()
 		add_child(show)
@@ -656,7 +723,7 @@ func _physics_process(dt):
 	if not testing or simulation: tick(dt)
 
 func tick(dt):
-	if screen=="loading" and ready_ground and warm_frames>=VIEWS.size() and not pending.is_valid():
+	if screen=="loading" and ready_ground and warm_frames>=VIEWS.size() and (testing or stage_progress>=1.) and not pending.is_valid():
 		transition(_begin_dolly)
 	elif screen=="sweep" and not pending.is_valid():
 		sweep-=dt
@@ -770,6 +837,14 @@ func _process(_dt):
 		_opening_frame(_dt)
 		return
 	_fade(_dt)
+	if sample_start>0:
+		var now=Time.get_ticks_usec()
+		sample_worst=maxi(sample_worst,now-sample_last)
+		sample_last=now
+		sample_frames+=1
+		if now-sample_start>=3000000:
+			print("GRID next 3s fps=%.1f worst=%.2f ms"%[(sample_frames-1)*1e6/(now-sample_start),sample_worst*.001])
+			sample_start=0
 	if live():
 		hold_pose=maxf(0.,hold_pose-_dt)
 		preview.frame(_dt if hold_pose<=0. else 0.)
@@ -788,7 +863,9 @@ func _process(_dt):
 	if testing: return
 	if screen=="loading":
 		stage_time+=_dt
-		if dip<=0. and stage_time>.04: _prepare()
+		if dip<=0. and stage_time>.04:
+			_prepare()
+			_meter(_dt)
 		return
 	if not camera or not car: return
 	if screen=="sweep" and camera is CarCamera:
@@ -856,7 +933,9 @@ func handle(k):
 		elif k==KEY_BACKSPACE: transition(_count)
 		elif k==KEY_R and screen=="drive": reset_car()
 		return
-	if screen=="loading": return
+	if screen=="loading":
+		if k in [KEY_ENTER,KEY_KP_ENTER]: skip_dolly=true
+		return
 	if screen in ["wreck","pause","result"] and k==KEY_BACKSPACE:
 		transition(_count)
 		return
