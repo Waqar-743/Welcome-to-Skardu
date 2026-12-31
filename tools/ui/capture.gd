@@ -3,7 +3,7 @@ extends SceneTree
 ## -s /content/p/tools/ui/capture.gd -- --shots=/content/after --weather=clear
 
 const BASE = Vector2i(1366,768)
-const WINDOWS = [Vector2i(1000,800),Vector2i(1920,1080),Vector2i(2560,1080),Vector2i(1280,600)]
+const WINDOWS = [Vector2i(1280,720),Vector2i(1000,800),Vector2i(1920,1080),Vector2i(2560,1080),Vector2i(1280,600)]
 var folder = "/content/after"
 var race
 var failures = 0
@@ -23,21 +23,22 @@ func shot(tag, size=BASE):
 	if root.size != size:
 		root.size = size
 		await frames(2)
-	await frames(2)
+	await frames(5)
 	var img = root.get_texture().get_image()
 	check(img.get_size()==size, "Expected %s, got %s"%[size,img.get_size()])
 	var name = "%s_%dx%d.jpg"%[tag,size.x,size.y]
 	check(img.save_jpg(folder.path_join(name),.96)==OK, name)
 	print("SHOT ", name)
 	if race.screen in race.hud.LAYOUT:
-		var layout = race.hud.LAYOUT[race.screen]
 		var original = race.row
-		for i in layout[2]:
+		var old_hover = race.hud.hover
+		for i in race.hud.rows(race.screen):
 			var hover = InputEventMouseMotion.new()
-			hover.position = race.hud.get_global_transform_with_canvas()*Vector2(280,layout[0]+i*layout[1]+23)
+			hover.position = race.hud.get_global_transform_with_canvas()*race.hud.row_rect(race.screen,i).get_center()
 			race._input(hover)
 			check(race.row==i, "Hover "+name)
 		race.row = original
+		race.hud.hover = old_hover
 
 func stats(tag):
 	# Measure the HUD separately so streamed terrain and weather don't skew comparisons.
@@ -60,22 +61,34 @@ func run():
 	race = main.get_node("Race")
 	race.set_physics_process(false)
 	race.set_process_input(false)
-	await frames(8)
+	while race.opening: await frames(1)
 	await shot("menu")
 	await stats("menu")
 	for size in WINDOWS: await shot("menu",size)
-	for i in range(1,4):
+	for i in [1,2,3,5]:
 		race.row = i
 		await shot("menu%d"%i)
-		if i==2:
+		if i==5:
 			race.handle(KEY_RIGHT)
 			await shot("menu_rain")
 			race.handle(KEY_LEFT)
 	race.switch("settings")
 	await shot("settings")
+	await shot("settings",Vector2i(1000,800))
+	race.switch("menu")
+	race.rivals = 3
 	race.start()
-	await frames(8)
-	race.retry()
+	while race.screen!="loading" or race.dip>0.: await frames(1)
+	await shot("stage")
+	while not race.ready_ground or race.warm_frames<race.VIEWS.size(): await frames(1)
+	race.tick(.01)
+	while race.screen!="sweep" or race.dip>0.: await frames(1)
+	await shot("dolly")
+	race.tick(Settings.DOLLY_TIME*.5)
+	await shot("dolly_mid")
+	race.tick(Settings.DOLLY_TIME)
+	await shot("count")
+	for size in WINDOWS: await shot("count",size)
 	await frames(3)
 	if "hint_left" in race.hud: check(race.hud.hint_left==0., "Unexpected warmup hint")
 	race.switch("drive")
@@ -96,7 +109,13 @@ func run():
 	race.switch("pause")
 	await shot("pause")
 	await stats("pause")
+	race.switch("wreck")
+	await shot("wreck")
+	race.standings = race.field.results(race)
 	race.switch("result")
+	await shot("classification")
+	race.rivals = 0
+	race.laps = 1
 	race.elapsed = 172.38
 	race.penalty = 5
 	race.run.splits = PackedFloat32Array([14.02,28.76,48.66,63.18,79.21,94.04,114.46,135.67,152.54,172.38])
