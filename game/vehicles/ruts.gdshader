@@ -9,6 +9,7 @@ uniform float rubber_time;
 uniform float depth_scale;
 uniform float rubber;
 uniform float skid_start;
+uniform float furrow = 1.;
 varying float age;
 varying float loose;
 varying float skid;
@@ -22,10 +23,10 @@ void vertex(){
 	skid=smoothstep(skid_start,.78,floor(packed_data/4096.)/63.);
 	loose=max(snow_cover,mod(floor(packed_data/64.),64.)/63.);
 	float pressure=mod(packed_data,64.)/42.;
-	float duration=mix(rubber_time,track_time,loose);
+	float duration=mix(rubber_time,track_time,loose)*mix(1.,furrow,skid);
 	strength=smoothstep(0.,.18,UV2.x-oldest)*(1.-smoothstep(.68*duration,duration,age));
 	strength*=min(1.18,sqrt(pressure));
-	if(age>=max(track_time,rubber_time)) VERTEX=vec3(0.);
+	if(age>=max(track_time,rubber_time)*max(1.,furrow)) VERTEX=vec3(0.);
 }
 
 void fragment(){
@@ -48,7 +49,7 @@ void fragment(){
 	float lug=1.-smoothstep(.12,.28,edge);
 	float gap=smoothstep(.035,.12,x)*(1.-smoothstep(.02,.085,abs(x-.34)));
 	float tread=(lug-.48)*(1.-gap)*fresh*(1.-smoothstep(.17,.5,fwidth(pitch)));
-	float depth=.205*floor_mask+.12*flank+.49*tread*floor_mask-.04*lip-.39*relief;
+	float depth=.205*floor_mask+.12*flank+.49*tread*floor_mask*(1.-skid)-.04*lip-.39*relief;
 	depth*=depth_scale*(1.+.44*snow_cover+.29*wetness+.17*skid);
 	vec3 shadow=mix(vec3(.205,.172,.146),vec3(.106,.078,.054),wetness);
 	shadow=mix(shadow,vec3(.42,.477,.53),snow_cover);

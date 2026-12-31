@@ -21,6 +21,8 @@ uniform vec3 clods;
 uniform float mist;
 uniform float mud_zoom;
 uniform float smoke_stretch;
+uniform float tumble = 1.;
+uniform float billow = 1.;
 varying vec3 light_dir;
 varying vec4 tint;
 varying vec3 shape; // erosion, direct light strength, sparkle
@@ -38,6 +40,7 @@ void vertex() {
 	float energy = COLOR.r*1.65;
 	float sand = COLOR.g;
 	float slide = COLOR.a;
+	float curl = mix(1.,tumble,slide);
 	float skid = smoothstep(road.y,1.,slide);
 	float loose = max(sand,snow_cover);
 	float rubber = (1.-loose)*skid*(1.-wetness);
@@ -56,16 +59,16 @@ void vertex() {
 	float abrasion = .02;
 	float shade = .0;
 	float sparkle = 0.;
-	vec3 base = mix(vec3(.659,.594,.504),vec3(.718,.587,.421),sand);
+	vec3 base = mix(vec3(.659,.594,.504),vec3(.69,.553,.392),sand);
 	base = mix(base,vec3(.851,.884,.923),powder);
-	base = mix(base,vec3(.536,.541,.542),rubber);
+	base = mix(base,vec3(.69,.655,.61),rubber);
 	if (layer<.5) {
 		// Compressed, fast sheet rolling out from the tread. Project the
 		// launch direction onto the camera so it foreshortens head-on.
 		duration = life.x*(.91+.18*seed);
 		float t = age/duration;
 		drift = throw_dir*age*(1.-.44*t);
-		rise = .038+(.92+rand*1.12+slide*1.54)*lift*age-2.8*age*age;
+		rise = .038+(.92+rand*1.12+slide*1.54*curl)*lift*age-2.8*age*age;
 		vec3 jet = vec3(throw_dir.x,.86,throw_dir.y)+(rival ? vec3(0.) : 2.7*(origin-car_pos));
 		vec2 axis = (mat3(VIEW_MATRIX)*jet).xy;
 		angle = atan(axis.y,axis.x)+(other-.5)*.19;
@@ -87,12 +90,13 @@ void vertex() {
 	} else if (layer<1.5 || (landing && !grit)) {
 		duration = landing ? life.w : mix(life.y*(.86+.28*rand)*mix(1.,snow.x,powder),road.w,rubber);
 		float t = age/duration;
-		float roll = 1.-exp(-age*3.2);
+		float roll = 1.-exp(-age*3.2*curl);
+		angle += (other-.5)*roll*slide*curl;
 		drift = throw_dir*roll*.32 + wind*(age-roll*.29);
 		rise = (.24+rand*.76)*roll+age*(.46+seed*.47);
 		float width = (.40+roll*2.34+age*2.6)*(.77+.54*other)*(.79+.23*energy);
 		size = vec2(1.22,.83+.24*seed)*width*(.64+.52*slide);
-		rise*=lift*(.66+.34*slide);
+		rise*=lift*(.66+.95*slide*curl);
 		alpha = smoothstep(.0,.084,age)*(.76-.27*t)*(1.-smoothstep(.35,1.,t));
 		shade = .48*(1.-roll)+.17*(1.-seed);
 		abrasion += .34*t;
@@ -161,19 +165,19 @@ void vertex() {
 	float projection = abs(PROJECTION_MATRIX[1][1]);
 	if (projection<1.85 || rival) {
 		float limit = layer<.5 ? area_cap.x : (grit ? area_cap.z : area_cap.y);
-		limit *= rival ? area_cap.w : (.79+.21*slide);
+		limit *= rival ? area_cap.w : mix(.79,grit ? 1. : billow,slide);
 		if (!grit) {
 			float corridor = 1.-smoothstep(.035,.22,abs(center.x)/max(.1,z));
 			float ahead = rival ? 1. : smoothstep(-1.,2.,z-distance(CAMERA_POSITION_WORLD,car_pos));
 			float high = smoothstep(-.18,.015,(center.y+.4*size.y)/max(.1,z));
-			near_fade *= 1.-.87*corridor*max(ahead,high);
+			near_fade *= 1.-mix(.87,.5,rival ? 0. : slide)*corridor*max(ahead,high);
 		}
 		float area = abs(PROJECTION_MATRIX[0][0])*projection*size.x*size.y;
 		float scale = min(1.,sqrt(4.*limit/max(.0001,area))*max(z,0.));
 		size *= scale;
 		near_fade *= smoothstep(.19,.61,scale);
 	}
-	alpha *= near_fade * energy * density;
+	alpha *= near_fade * energy * density * (grit || landing ? 1. : curl);
 	if (age>=duration || alpha<.003) size=vec2(0.);
 	vec2 turn=vec2(cos(angle),sin(angle));
 	mat2 rotate=mat2(turn,vec2(-turn.y,turn.x));

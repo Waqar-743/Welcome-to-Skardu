@@ -9,6 +9,7 @@ static var light_frame := -1
 var car
 var ghost := false
 var measured := false
+var has_scrub := false
 var legacy := false
 var light := false
 var clouds := MultiMesh.new()
@@ -25,11 +26,13 @@ var contact := PackedVector3Array()
 var air := PackedFloat32Array([0,0,0,0])
 var surfaces := PackedFloat32Array([0,0,0,0])
 var slides := PackedFloat32Array([0,0,0,0])
+var imprint_slip := PackedFloat32Array([0,0,0,0])
 var loads := PackedFloat32Array([0,0,0,0])
 var down := 0
 var linked := 0
 var marked := 0
 var impact := PackedFloat32Array([0,0,0,0])
+var last_burst := PackedFloat32Array([0,0,0,0])
 var seed_index := 0
 var rng := RandomNumberGenerator.new()
 var last_mark := Vector3.ZERO
@@ -51,6 +54,7 @@ func _ready() -> void:
 	ghost = not car.has_signal("landed")
 	light = ghost or level==1
 	measured = "wheel_slip" in car and "wheel_load" in car and "wheel_surface" in car
+	has_scrub = measured and "wheel_scrub" in car and "guided" in car
 	legacy = not measured and car is RigidBody3D and "wheel_speed" in car and "steer_angle" in car
 	process_priority = 45 # after broadcast pose, before the driving camera
 	previous.resize(4)
@@ -74,6 +78,7 @@ func _ready() -> void:
 		dirt.set_shader_parameter("depth_scale",Settings.DUST_TRACK_DEPTH)
 		dirt.set_shader_parameter("skid_start",Settings.DUST_RUT_SLIP)
 		dirt.set_shader_parameter("rubber",Settings.DUST_RUBBER)
+		dirt.set_shader_parameter("furrow",Settings.DUST_FURROW)
 		strip.material_override = dirt
 		add_child(strip)
 	var plume := MultiMeshInstance3D.new()
@@ -116,11 +121,13 @@ func _setup_material() -> void:
 	aerosol.set_shader_parameter("mist",Settings.DUST_MIST)
 	aerosol.set_shader_parameter("mud_zoom",Settings.DUST_MUD_ZOOM)
 	aerosol.set_shader_parameter("smoke_stretch",Settings.DUST_SMOKE_STRETCH)
+	aerosol.set_shader_parameter("billow",Settings.DUST_BILLOW)
+	aerosol.set_shader_parameter("tumble",Settings.DUST_TUMBLE)
 
 func _landed(strength: float) -> void:
 	# The rear axle can arrive several frames after the fronts.
 	for i in 4:
-		if not (down & (1<<i)): impact[i]=strength*Settings.DUST_IMPACT
+		if elapsed-last_burst[i]>Settings.DUST_AIR_TIME: impact[i]=strength*Settings.DUST_IMPACT
 
 func _emit(i: int,layer: int,point: Vector3,velocity: Vector3,energy: float,lag: float) -> void:
 	var index := starts[layer]+cursors[layer]
@@ -170,7 +177,8 @@ func _process(dt: float) -> void:
 			for slot in clouds.instance_count:
 				clouds.set_instance_color(slot,Color(0.,0.,0.,0.))
 		else:
-			elapsed+=maxf(Settings.DUST_RUBBER_TIME,maxf(Settings.DUST_TRACK_TIME,Settings.DUST_VEIL_TIME*Settings.DUST_POWDER_TIME))+2.
+			var trail := maxf(Settings.DUST_RUBBER_TIME,Settings.DUST_TRACK_TIME)*maxf(1.,Settings.DUST_FURROW)
+			elapsed+=maxf(trail,Settings.DUST_VEIL_TIME*Settings.DUST_POWDER_TIME)+2.
 			births.fill(0.)
 			last_stamp.fill(Vector4.ZERO)
 			dirt.set_shader_parameter("oldest",-2.)
@@ -180,6 +188,8 @@ func _process(dt: float) -> void:
 		marked=0
 		air.fill(0.)
 		impact.fill(0.)
+		last_burst.fill(0.)
+		imprint_slip.fill(0.)
 	if not light:
 		aerosol.set_shader_parameter("clock",elapsed)
 		aerosol.set_shader_parameter("car_pos",p)
@@ -202,7 +212,9 @@ func _process(dt: float) -> void:
 		if not grounded or not touching or pressure<=0.:
 			air[i]=0. if wading else air[i]+dt
 			if wading: impact[i]=0.
-			linked &= ~bit
+			if not touching or not grounded or air[i]>=Settings.DUST_AIR_TIME:
+				linked &= ~bit
+				imprint_slip[i]=0.
 			continue
 		at.y=floor_y+.038
 		contact[i]=at
@@ -217,6 +229,11 @@ func _process(dt: float) -> void:
 		if measured:
 			slip=car.wheel_slip[i]
 			surfaces[i]=car.wheel_surface[i]
+			if has_scrub and car.guided and car.rotation_help>0.:
+				# Front wheels cut a furrow even under automatic countersteer.
+				var shear: Vector3 = car.wheel_scrub[i]
+				var cut := smoothstep(0.,Settings.DRIVE_SIDE_REF,shear.length())
+				slip=maxf(slip,car.rotation_help*maxf(cut,car.slip))
 		else:
 			# Replay and ghost lack tyre telemetry. On older live cars use
 			# wheel speed to distinguish a locked axle from rolling tyres.
@@ -232,8 +249,10 @@ func _process(dt: float) -> void:
 			var shoulder := smoothstep(Track.half_width-.8,Track.half_width+1.,absf(Track.lateral_at(at.x,at.z)))
 			surfaces[i]=maxf(shoulder,0. if ghost else float(car.sand))
 		slides[i]=slip
+		if not light: imprint_slip[i]=maxf(slip,imprint_slip[i]-dt*Settings.DUST_COAST)
 		loads[i]=pressure
-		if not reset and not ghost and not (was & bit) and (impact[i]>0. or air[i]>=Settings.DUST_AIR_TIME):
+		var fallback := not (was & bit) and air[i]>=Settings.DUST_AIR_TIME
+		if not reset and not ghost and (impact[i]>0. or fallback):
 			_burst(i,impact[i] if impact[i]>0. else air[i]*9.81*Settings.DUST_IMPACT)
 		impact[i]=0.
 		air[i]=0.
@@ -243,6 +262,7 @@ func _process(dt: float) -> void:
 	if down and not light: _tracks(p,t.basis.x)
 
 func _burst(i: int,strength: float) -> void:
+	last_burst[i]=elapsed
 	var power := clampf(strength*sqrt(loads[i]),.18,1.65)
 	var count := int(Settings.DUST_LIGHT_POOL[IMPACT] if light else Settings.DUST_POOL[IMPACT])>>2
 	var phase := rng.randf()*TAU
@@ -263,6 +283,11 @@ func _spray(i: int,b: Basis,velocity: Vector3,speed: float,dt: float) -> void:
 	var side := 1. if i%2 else -1.
 	var back := b.z if b.z.dot(velocity)<=0. else -b.z
 	var shove := clampf(-b.x.dot(velocity)*.26,-3.,3.)*slip
+	var spray := Vector3.ZERO
+	if slip>0. and has_scrub and car.guided:
+		var scrub: Vector3 = car.wheel_scrub[i]
+		spray = scrub.slide(Vector3.UP).limit_length(Settings.DUST_FAN)*Settings.DUST_SCRUB
+		shove = 0.
 	for layer in 4:
 		var frequency := Settings.DUST_JETS
 		match layer:
@@ -282,10 +307,10 @@ func _spray(i: int,b: Basis,velocity: Vector3,speed: float,dt: float) -> void:
 			due[slot]-=1.
 			var lag := due[slot]/frequency
 			var at := contact[i].lerp(previous[i],minf(1.,lag/maxf(dt,.001)))
-			var outward := side*(1.1+rng.randf()+kick*Settings.DUST_FAN)+shove
+			var outward := side*(1.1+rng.randf()+kick*(Settings.DUST_FAN-spray.length()))+shove
 			var thrust := Settings.DUST_TRAIL*(.42+pace*.48+kick*.45)*rng.randf_range(.74,1.26)
 			if layer==BODY or layer==VEIL: thrust*=.42
-			var launch := back*thrust+b.x*outward
+			var launch := back*thrust+b.x*outward+spray*slip
 			if layer==GRIT and Weather.wetness>0.:
 				# Heavy mud retains forward speed. Keep the arc near the tyre.
 				launch=launch*.61+velocity*Settings.DUST_MUD_CARRY
@@ -343,7 +368,7 @@ func _tracks(p: Vector3,right: Vector3) -> void:
 		b.y=World.height_at(b.x,b.z)+.018
 		# Decode before interpolation. Six bits each for slip, sand and
 		# load, plus a continuous light term within the low digit.
-		var data := roundf(slides[i]*63.)*4096.+roundf(surfaces[i]*63.)*64.+roundf(loads[i]*42.)
+		var data := roundf(imprint_slip[i]*63.)*4096.+roundf(surfaces[i]*63.)*64.+roundf(loads[i]*42.)
 		data+=.5+.46*axis.dot(sun)
 		var old := last_stamp[i]
 		# Uniform birth per quad allows the shader to collapse the entire
@@ -352,7 +377,7 @@ func _tracks(p: Vector3,right: Vector3) -> void:
 		var stamp := Vector4(-1.,old.y+along,elapsed,data)
 		# Don't rasterise transparent strips on a clean straight. Include
 		# the segment leaving a skid or shoulder so it tapers to nothing.
-		if Weather.snow>0. or surfaces[i]>0. or slides[i]>Settings.DUST_RUT_SLIP:
+		if Weather.snow>0. or surfaces[i]>0. or imprint_slip[i]>Settings.DUST_RUT_SLIP:
 			imprint |= 1<<i
 		if along>.025 and ((imprint | marked) & (1<<i)):
 			var j := i*6
@@ -373,8 +398,8 @@ func _tracks(p: Vector3,right: Vector3) -> void:
 		last_stamp[i]=stamp
 		last_edges[i*2]=a
 		last_edges[i*2+1]=b
-	linked=down
-	marked=imprint
+	linked |= down
+	marked=imprint | (marked & ~down & linked)
 	if not written: return
 	marks.custom_aabb=AABB(p-Vector3.ONE*300.,Vector3.ONE*600.)
 	marks.surface_update_vertex_region(0,segment*24*12,points.to_byte_array())

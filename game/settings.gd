@@ -304,7 +304,7 @@ const SOUND_DRIVE_RIVAL := .067 # Louder nearby rivals.
 const SOUND_DRIVE_RANGE := 43. # Hear rivals farther away.
 
 # WHEEL EFFECTS
-const DUST_POOL := [18,34,20,28,20] # More slots keep more jets, puffs, veils, clods and impacts.
+const DUST_POOL := [22,52,24,30,24] # More slots keep more jets, puffs, veils, clods and impacts.
 const DUST_LIGHT_POOL := [5,8,5,8,4] # More slots keep more particles on each nearby rival.
 const DUST_LIGHT_RANGE := 90. # More metres keep rival effects visible farther away.
 const DUST_LIGHT_RATE := .25 # Higher emits more particles on rivals and ghosts.
@@ -314,7 +314,7 @@ const DUST_ROLL := 2. # Higher m/s keeps slow tyres cleaner for longer.
 const DUST_SLIDE := .85 # Higher adds more energy from slipping tyres.
 const DUST_LOAD := .46 # Higher makes a change in wheel load more visible.
 const DUST_JETS := 17. # More low sprays per wheel per second.
-const DUST_PUFFS := 6.4 # More rolling puffs per wheel per second.
+const DUST_PUFFS := 7.4 # More rolling puffs per wheel per second.
 const DUST_VEILS := .78 # More lingering clouds per wheel per second.
 const DUST_GRIT := 9. # More flying clumps per wheel per second.
 const DUST_FAN := 6.7 # Higher throws spray farther sideways in a slide.
@@ -327,12 +327,12 @@ const DUST_CLOUD_AREA := .008 # Higher lets one puff cover more of the screen.
 const DUST_GRIT_AREA := .00085 # Higher lets a clump cover more of the screen.
 const DUST_LIGHT_AREA := .34 # Higher gives rival particles more screen space.
 const DUST_ROAD := .17 # Higher stirs up more loose dust on asphalt.
-const DUST_SMOKE_SLIP := .59 # Higher needs a harder skid to smoke.
-const DUST_SMOKE := .34 # Higher makes sliding tyres smoke more.
-const DUST_SMOKE_TIME := .56 # More seconds keep tyre smoke visible longer.
+const DUST_SMOKE_SLIP := .34 # Higher needs a harder skid to smoke.
+const DUST_SMOKE := .62 # Higher makes sliding tyres smoke more.
+const DUST_SMOKE_TIME := 1.25 # More seconds keep tyre smoke visible longer.
 const DUST_SMOKE_STRETCH := 1.46 # Higher draws a longer, narrower tyre plume.
 const DUST_JET_TIME := .23 # More seconds stretch the low spray.
-const DUST_BODY_TIME := 1.32 # More seconds keep rolling clouds alive longer.
+const DUST_BODY_TIME := 1.6 # More seconds keep rolling clouds alive longer.
 const DUST_VEIL_TIME := 5.3 # More seconds keep fine dust in the wind longer.
 const DUST_POWDER_TIME := 1.2 # Higher keeps snow airborne longer than sand.
 const DUST_POWDER := 1.12 # Higher makes snow powder denser.
@@ -369,6 +369,11 @@ const DUST_DROP_TIME := .71 # More seconds let drops fly longer.
 const DUST_DROP_SIZE := 1. # Higher makes droplet clusters wider.
 const DUST_DROP_THROW := 1. # Higher throws droplets higher and farther.
 const DUST_RUNOFF := 2.5 # More seconds let the car drip longer after fording.
+const DUST_SCRUB := .88 # Send more spray along the sliding tread.
+const DUST_BILLOW := 2.6 # Let slide clouds grow larger on the screen.
+const DUST_TUMBLE := 1.42 # Thicken and roll the slide clouds faster.
+const DUST_FURROW := 1.55 # Keep sliding tracks visible longer.
+const DUST_COAST := 4. # Fade the sliding imprint faster as a tyre catches.
 
 # BLOWN SAND
 const BLOWN_WIND := Vector2(.86,.51) # Larger X or Y turns the wind east or south.
