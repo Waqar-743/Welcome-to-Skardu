@@ -1,30 +1,32 @@
 extends Control
-const INK=Color("092331f5")
-const DARK=Color("092331")
-const ROW=Color("193c4a")
-const TRACK=Color("385562")
-const GRID=8
-const SMALL=16
-const BODY=20
-const TITLE=32
-const PANEL=Rect2(48,32,464,656)
+const INK=Color("101921db")
+const DARK=Color("101921")
+const ROW=Color("fdf1d718")
+const TRACK=Color("fdf1d747")
+const SMALL=17
+const BODY=21
+const TITLE=46
 const LEFT=72
 const WIDTH=416
-const ROW_H=46
-const ROW_TEXT=22
+const ROW_H=48
+const MENU=[Rect2(72,364,402,98),Rect2(632,474,456,62),
+	Rect2(390,602,232,84),Rect2(670,602,236,84),Rect2(956,602,232,84),
+	Rect2(72,602,264,84),Rect2(1152,34,56,56),Rect2(968,34,168,56)]
+const REPLAY_KEYS=[KEY_C,KEY_LEFT,KEY_RIGHT,KEY_ESCAPE]
 # Put the number outside the bend, clear of both the road and the car.
 const TAGS=[Vector2(0,52),Vector2(-37,37),Vector2(37,37),Vector2(-45,-26),Vector2(-45,-26),Vector2(-50,-28),
 	Vector2(52,0),Vector2(45,26),Vector2(54,-32),Vector2(32,-52)]
 const CARS=["jeep","suv","pickup","car"]
 const SETTING_ICONS=["quality","resolution","volume","speedometer","camera_shake","ghost","fps","voice"]
 const MENU_KEYS=[
-	["WASD","Drive"],["SPACE","Handbrake"],["C","Camera"],["X","Look back"],
-	["M","Gearbox"],["Q/E","Shift"],["H","Horn"],["R","Recover"],
-	["ESC","Pause"],["MOUSE","Scroll or click"],["ARROWS","Move"],["ENTER","Select"]]
+	["UP / DOWN","Throttle / brake (W S)","RT / LT"],["LEFT / RIGHT","Steer (A D)","Left stick"],["SPACE / SHIFT","Handbrake","A"],
+	["M","Gearbox","D-pad up"],["Q / E","Down / up a gear","LB / RB"],["C","Camera","Y"],
+	["X","Look back","R3"],["H","Horn","L3"],["R","Recover","X"],
+	["ESC","Pause","Start"],["BACKSPACE","Restart","Back"],["K","Controls","Y in menu"]]
 
-const PAPER=Color("fff2d9")
-const SUN=Color("ff9b49")
-const MUTED=Color("aac2c4")
+const PAPER=Color("fff5dd")
+const SUN=Color("ffa54e")
+const MUTED=Color("d5d6ce")
 const AHEAD=Color("84efbf")
 const FINISHED=Color("74bef4")
 const BEHIND=Color("ffac87")
@@ -32,7 +34,7 @@ const VIEWS=["Chase","Far chase","Cockpit","Bonnet","Onboard"]
 const VIEW_ICONS=["view_chase","view_far","view_cockpit","view_bonnet","view_onboard"]
 const SHOT_ICONS={5:"view_chase",6:"view_drone",7:"view_onboard"}
 # First row, vertical pitch and row count. Drawing and pointer input share these.
-const LAYOUT={"menu":[184,48,7],"settings":[168,52,9],"pause":[248,52,4],"result":[480,52,3],"wreck":[296,52,3]}
+const LAYOUT={"menu":[0,0,8],"controls":[616,52,1],"settings":[168,52,9],"pause":[248,52,4],"result":[480,52,3],"wreck":[296,52,3]}
 var driving
 var viewport_size=Vector2.ZERO
 var alerts=[]
@@ -56,7 +58,15 @@ var font
 var urdu
 var textures={}
 var route=PackedVector2Array()
-var shade=GradientTexture2D.new()
+var edge=GradientTexture2D.new()
+var foot=GradientTexture2D.new()
+var corner=GradientTexture2D.new()
+var arrival=0.
+var guide_left=0.
+var guided=false
+var help_from="menu"
+var title_mark=preload("res://ui/wordmark.svg")
+var start_mark=preload("res://ui/start.svg")
 var bounds: Rect2
 var factor: float
 var last_mode=-1
@@ -72,15 +82,12 @@ func _ready():
 		return
 	# Sample both the broadcast director and the driver's camera after their updates.
 	process_priority=60
-	# Dark corners, like a lens. Drawn once over the picture and under the instruments.
-	shade.fill=GradientTexture2D.FILL_RADIAL
-	shade.fill_from=Vector2(.5,.5)
-	shade.fill_to=Vector2(1.04,1.04)
-	shade.width=128
-	shade.height=128
-	shade.gradient=Gradient.new()
-	shade.gradient.offsets=PackedFloat32Array([.52,.78,1.])
-	shade.gradient.colors=PackedColorArray([Color(0,0,0,0),Color(0,0,0,.10),Color(0,0,0,.36)])
+	gradient(edge,Vector2.RIGHT,[.94,.86,.76,0.])
+	edge.gradient.offsets=PackedFloat32Array([0.,.38,.7,1.])
+	gradient(foot,Vector2.UP,[.99,.92,.75,0.])
+	gradient(corner,Vector2(1.,1.),[.98,.88,.71,0.])
+	corner.fill=GradientTexture2D.FILL_SQUARE
+	corner.gradient.offsets=PackedFloat32Array([0.,.48,.72,1.])
 	font=load("res://fonts/Plex.ttf")
 	urdu=load("res://fonts/Naskh.ttf")
 	bold.base_font=font
@@ -98,14 +105,13 @@ func _ready():
 	wash.fill_to=Vector2(1.,0.)
 	wash.gradient=Gradient.new()
 	wash.gradient.offsets=PackedFloat32Array([0.,.44,.72,1.])
-	wash.gradient.colors=PackedColorArray([Color(DARK,.42),Color(DARK,.24),Color(DARK,.62),Color(DARK,.4)])
+	wash.gradient.colors=PackedColorArray([Color(DARK,.91),Color(DARK,.6),Color(DARK,.45),Color(DARK,.3)])
 	for mode in Weather.MODES:
 		var file="res://ui/stage_%s.webp"%mode
 		if ResourceLoader.exists(file): photos[mode]=load(file)
 	driving=preload("driving.gd").new()
 	add_child(driving)
 	driving.setup(self)
-	if ResourceLoader.exists("res://web/icon.png"): textures["logo"]=load("res://web/icon.png")
 	for key in ("jeep suv pickup car start rivals difficulty_easy difficulty_medium difficulty_hard laps weather_clear weather_rain weather_snow settings "+
 			"quality resolution volume speedometer camera_shake ghost fps voice back resume retry home replay gold silver bronze podium wreck repair "+
 			"stopwatch checkpoint missed position health recover wrong_way river edge false_start penalty lap_invalid record keyboard gearbox horn handbrake "+
@@ -114,12 +120,21 @@ func _ready():
 		if ResourceLoader.exists(path): textures[key]=load(path)
 	bounds=Rect2(Vector2(Track.points[0].x,Track.points[0].z),Vector2.ZERO)
 	for p in Track.points: bounds=bounds.expand(Vector2(p.x,p.z))
-	factor=154.0/maxf(bounds.size.x,bounds.size.y)
+	factor=128.0/maxf(bounds.size.x,bounds.size.y)
 	for i in range(0,Track.points.size(),10): route.append(dot_at(Track.points[i]))
 	route.append(route[0])
-	for p in route: road.append((p-Vector2(128,600))*3.6+Vector2(888,360))
+	for p in route: road.append((p-Vector2(128,600))*4.25+Vector2(866,352))
 	for station in Track.checkpoints:
-		gates.append((dot_at(Track.pos_at(station))-Vector2(128,600))*3.6+Vector2(888,360))
+		gates.append((dot_at(Track.pos_at(station))-Vector2(128,600))*4.25+Vector2(866,352))
+
+func gradient(tex,dir,alpha):
+	tex.width=64
+	tex.height=64
+	tex.fill_from=Vector2(0,1) if dir==Vector2.UP else Vector2.ZERO
+	tex.fill_to=tex.fill_from+dir
+	tex.gradient=Gradient.new()
+	tex.gradient.offsets=PackedFloat32Array([0.,.38,.65,1.])
+	tex.gradient.colors=PackedColorArray([Color(DARK,alpha[0]),Color(DARK,alpha[1]),Color(DARK,alpha[2]),Color(DARK,alpha[3])])
 
 func dot_at(p):
 	return Vector2(128,600)+(Vector2(p.x,p.z)-bounds.get_center())*factor
@@ -130,9 +145,13 @@ func _process(dt):
 		viewport_size=size_px
 		scale=Vector2.ONE*minf(size_px.x/1280,size_px.y/720)
 		position=(size_px-Vector2(1280,720)*scale)*.5
+	if r.screen=="count" and last_page not in ["count","controls","pause"]: guide_left=0.
+	if r.screen!=last_page or r.opening: arrival=0.
+	elif not r.pending.is_valid(): arrival+=minf(.05,dt)
 	if r.screen in LAYOUT:
 		if r.screen!=last_page:
 			hover=-1
+			pressed=-1
 			press_left=0.
 			focus_weights.fill(0.)
 			focus_weights[r.row]=1.
@@ -146,22 +165,26 @@ func _process(dt):
 	hint_left=maxf(0.,hint_left-dt)
 	if r.screen=="replay":
 		# Seeking changes the recording clock but should not restart the key guide.
-		help_left=6. if last_shot<0 else maxf(0.,help_left-dt)
-		if last_shot!=r.show.shot: hint_left=2.
+		help_left=Settings.REPLAY_GUIDE if last_shot<0 else maxf(0.,help_left-dt)
+		if last_shot!=r.show.shot: hint_left=Settings.SHOT_HINT
 		last_shot=r.show.shot
 	else:
 		last_shot=-1
 		if r.screen in ["drive","count"]:
 			var mode=r.camera.mode if "mode" in r.camera else 0
-			if last_mode>=0 and last_mode!=mode: hint_left=1.5
+			if last_mode>=0 and last_mode!=mode: hint_left=Settings.CAMERA_HINT
 			last_mode=mode
 		else:
 			last_mode=-1
 			hint_left=0.
 	if r.screen in ["drive","count","slow","finish"]:
+		if r.screen=="drive" and not guided and not r.auto:
+			guided=true
+			guide_left=Settings.GUIDE_TIME
+		if r.screen=="drive": guide_left=maxf(0.,guide_left-dt)
 		driving.update_values(dt,size_px)
 		var key=[r.screen,size_px,r.dip,r.wrong,r.missed,r.route.river,r.route.uncounted,r.route.rim,show_recover(),
-			r.flash>0.,r.run.splits.size(),r.false_start and r.field.clock<Settings.START_WARNING,
+			guide_left>0.,r.flash>0.,r.run.splits.size(),r.false_start and r.field.clock<Settings.START_WARNING,
 			r.screen=="count" and "staged_hand" in r.car and r.car.staged_hand,last_mode,hint_left>0.,
 			Engine.get_frames_per_second() if r.prefs[6] else -1]
 		if alerts==key: return
@@ -172,8 +195,11 @@ func _process(dt):
 	alerts.clear()
 	# The 3D scene drifts continuously. Keep the canvas draw list until a
 	# value, pointer state, size or transition actually changes.
-	if r.screen=="menu" and not r.prefs[6] and not r.opening and r.dip==0. and press_left==0. and focus_weights[r.row]==1.:
-		var state=[r.index,r.rivals,r.difficulty,r.laps,r.weather,r.row,hover,size_px,r.menu_best,r.menu_lap]
+	var settled=arrival>=Settings.PAGE_STEP*5+Settings.PAGE_RISE and r.dip==0. and press_left==0.
+	if r.screen in ["menu","settings","controls","pause","wreck"] and settled and not r.opening and focus_weights[r.row]==1.:
+		var state=[r.screen,r.index,r.rivals,r.difficulty,r.laps,r.weather,r.row,hover,size_px,r.prefs[3],r.menu_best,r.menu_lap,
+			Engine.get_frames_per_second() if r.prefs[6] else -1]
+		if r.screen=="settings": state.append_array(r.prefs)
 		if state==menu_state: return
 		menu_state=state
 	else: menu_state.clear()
@@ -185,15 +211,39 @@ func box(x,y,w,h,c=INK):
 func pic(name,x,y,w,h):
 	if textures.has(name): draw_texture_rect(textures[name],Rect2(x,y,w,h),false)
 
-func panel(rect=PANEL):
-	draw_rect(rect,INK)
-	box(rect.position.x,rect.position.y,rect.size.x,4,SUN)
+func panel(rect):
+	draw_texture_rect(plate,rect.grow_individual(60,20,60,20),false)
 
 func masthead():
-	pic("logo",72,56,64,64)
-	label(152,88,"SARFARANGA RALLY",TITLE)
-	draw_string(urdu,Vector2(152,120),"سرفرنگا ریلی",HORIZONTAL_ALIGNMENT_LEFT,-1,BODY,SUN)
-	box(72,144,WIDTH,1,TRACK)
+	stripes(76,105)
+	label(130,119,"S K A R D U     /     5.00 KM",SMALL)
+	draw_texture_rect(title_mark,Rect2(72,147,462,148.5),false)
+	draw_string(urdu,Vector2(328,282),"سرفرنگا ریلی",HORIZONTAL_ALIGNMENT_LEFT,-1,40,PAPER)
+
+func stripes(x,y):
+	for i in 3:
+		var a=x+i*13
+		draw_colored_polygon(PackedVector2Array([Vector2(a,y),Vector2(a+9,y),Vector2(a+4,y+14),Vector2(a-5,y+14)]),SUN)
+
+func heading(text,y):
+	stripes(76,y-76)
+	label(130,y-62,"S K A R D U     /     5.00 KM",SMALL)
+	strong(72,y,text,TITLE)
+
+func strong(x,y,s,pt,c=PAPER):
+	draw_string(bold,Vector2(x,y),str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,pt,c)
+
+func centre(x,y,w,s,pt,c=PAPER):
+	draw_string(bold,Vector2(x,y),str(s),HORIZONTAL_ALIGNMENT_CENTER,w,pt,c)
+
+func entering(i):
+	return 1.-smoothstep(0.,maxf(.001,Settings.PAGE_RISE),arrival-i*Settings.PAGE_STEP)
+
+func rise(i):
+	draw_set_transform(Vector2(0,entering(i)*Settings.PAGE_TRAVEL))
+
+func reset_draw():
+	draw_set_transform(Vector2.ZERO)
 
 func label(x,y,s,pt=BODY,c=PAPER):
 	draw_string(font,Vector2(x,y),str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,pt,c)
@@ -208,7 +258,7 @@ func gauge(x,y,w,f,c=SUN):
 func cap(key,caption,x,y,slot=0):
 	if not cap_width.has(key): cap_width[key]=ceilf(font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,SMALL).x)+16
 	var w=cap_width[key]
-	box(x,y,w,20,TRACK)
+	box(x,y,w,22,ROW)
 	label(x+8,y+16,key,SMALL)
 	label(x+maxf(slot,w)+8,y+16,caption,SMALL)
 
@@ -229,40 +279,66 @@ func recover_rect():
 	return Rect2(928,544-h,320,h)
 
 func row_rect(page,i):
+	if page=="menu": return MENU[i]
 	var layout=LAYOUT[page]
 	var first=layout[0]
 	if page=="result" and (r.rivals or r.laps>1): first=248+36*r.standings.size()
 	return Rect2(LEFT,first+layout[1]*i,WIDTH,ROW_H)
 
+func target(page,i):
+	var rect=row_rect(page,i)
+	if page==last_page and not r.testing:
+		rect.position.y+=entering(group(page,i))*Settings.PAGE_TRAVEL
+		if page=="menu" and i==0: rect.position.y+=push(i)
+	return rect
+
+func group(page,i):
+	if page=="menu": return [1,2,3,3,3,3,4,4][i]
+	return 1+mini(i,4)
+
 func hit(page,p):
 	for i in rows(page):
-		if row_rect(page,i).has_point(p): return i
+		if target(page,i).has_point(p): return i
 	return -1
 
 func previous(p):
-	return p.x>=296 and p.x<352
+	var rect=row_rect(r.screen,r.row)
+	if r.screen=="settings": return p.x>=rect.end.x-200 and p.x<rect.end.x-144
+	return p.x<rect.get_center().x
+
+func weather_at(p):
+	return clampi(floori((p.x-MENU[5].position.x)*3./MENU[5].size.x),0,2)
+
+func replay_rect(i):
+	return Rect2(702+i*127,598,120,82)
 
 func press(i):
 	pressed=i
 	press_left=Settings.ROW_EASE
 
+func push(i):
+	return Settings.START_PRESS*smoothstep(0.,maxf(.001,Settings.ROW_EASE),press_left) if pressed==i else 0.
+
+func arrow(x,y,side,c):
+	var at=Vector2(x,y)
+	draw_polyline(PackedVector2Array([at+Vector2(-5*side,-9),at+Vector2(4*side,0),at+Vector2(-5*side,9)]),c,3,true)
+
 func item(i,text,value,icon):
-	var rect=row_rect(r.screen,i)
+	var rect=target(r.screen,i)
 	var y=rect.position.y
 	var f=smoothstep(0.,1.,focus_weights[i])
-	var bg=ROW.lerp(SUN,f)
-	if hover==i: bg=bg.lightened(.07*f)
-	if pressed==i: bg=bg.lerp(PAPER,.48*press_left/maxf(.001,Settings.ROW_EASE))
-	var ink=DARK if f>.4 else PAPER
-	draw_rect(rect,bg)
-	box(LEFT,y,ROW_H,ROW_H,ROW)
-	pic(icon,79,y+7,32,32)
-	label(128,y+31,text,ROW_TEXT,ink)
+	if f>0.:
+		draw_rect(rect,Color(PAPER,.13*f))
+		draw_colored_polygon(PackedVector2Array([Vector2(LEFT+9,y+3),Vector2(LEFT+15,y+3),
+			Vector2(LEFT+6,y+45),Vector2(LEFT,y+45)]),Color(SUN,f))
+	elif value!="": box(LEFT,y+ROW_H,WIDTH,1,Color(PAPER,.12))
+	var x=LEFT+16+8*f
+	pic(icon,x,y+9,30,30)
+	strong(x+46,y+32,text,22,PAPER.lerp(SUN,f))
 	if value!="":
-		for side in [-1,1]:
-			var at=Vector2(392+76*side,y+23)
-			draw_polyline(PackedVector2Array([at+Vector2(-4*side,-7),at+Vector2(3*side,0),at+Vector2(-4*side,7)]),ink,2.5,true)
-		draw_string(font,Vector2(332,y+31),str(value),HORIZONTAL_ALIGNMENT_CENTER,120,ROW_TEXT,ink)
+		arrow(316,y+24,-1,PAPER)
+		arrow(464,y+24,1,PAPER)
+		centre(331,y+32,118,value,BODY)
 
 func car_icon():
 	return CARS[r.index%4]
@@ -273,47 +349,112 @@ func weather_icon():
 func difficulty_icon():
 	return ["difficulty_easy","difficulty_medium","difficulty_hard"][r.difficulty]
 
+func start_button():
+	var rect=target("menu",0)
+	var x=rect.position.x
+	var y=rect.position.y
+	var f=smoothstep(0.,1.,focus_weights[0])
+	var shape=PackedVector2Array([Vector2(x+18,y),Vector2(x+402,y),Vector2(x+384,y+98),Vector2(x,y+98)])
+	var top=SUN.lerp(PAPER,.23*f+(.14 if hover==0 else 0.))
+	draw_polygon(shape,PackedColorArray([top,top,SUN,Color("ed833c")]))
+	draw_line(shape[0],shape[1],Color(PAPER,.45+.5*f),3,true)
+	if f>0.:
+		draw_line(shape[3]+Vector2(0,7),shape[2]+Vector2(0,7),Color(PAPER,f),3,true)
+	draw_texture_rect(start_mark,Rect2(x+44,y+25,157.5,48),false,DARK)
+	draw_rect(Rect2(x+266,y+33,88,32),DARK,false,2.)
+	centre(x+266,y+55,88,"ENTER",SMALL,DARK)
+	for i in 2: arrow(x+228+i*12,y+49,1,Color(DARK,.32+.48*i))
+
 func vehicle_card():
 	var v=r.vehicles[r.index]
+	var rect=MENU[1]
+	var f=focus_weights[1]
+	centre(rect.position.x,518,rect.size.x,v.name.to_upper(),40,PAPER.lerp(SUN,f))
+	for side in [-1,1]:
+		var x=rect.get_center().x+side*198
+		box(x-26,480,52,50,Color(PAPER,.1+.16*f))
+		arrow(x,505,side,PAPER.lerp(SUN,f))
 	if not v.has("stats"): return
-	panel(Rect2(592,552,640,136))
-	pic(car_icon(),616,568,32,32)
-	label(664,592,v.name)
-	label(816,592,v.kind.to_upper(),SMALL,MUTED)
-	pic("record",1040,568,32,32)
-	right(1208,592,"Best  "+(stamp(r.menu_best) if r.menu_best else "—"),SMALL,SUN)
-	for i in 4:
-		var x=616+i%2*304
-		var y=632+(i/2)*32
-		var val=v.stats[["power","grip","weight","top_speed"][i]]
-		label(x,y,["Power","Grip","Weight","Top speed"][i],SMALL,MUTED)
-		gauge(x+96,y-8,96,float(val)/[210,108,2250,140][i])
-		label(x+208,y,"%d"%val+[" hp",""," kg"," km/h"][i],SMALL)
+	for i in 3:
+		var x=610+175*i
+		var val=v.stats[["power","grip","weight"][i]]
+		label(x,562,["Power","Grip","Mass"][i],SMALL,MUTED)
+		right(x+148,562,str(val)+[" hp",""," kg"][i],SMALL)
+		gauge(x,573,148,float(val)/[210,108,2250][i])
 
-func choices():
-	return [["Car",r.vehicles[r.index].name,car_icon()],["Rivals",str(r.rivals) if r.rivals else "Time trial","rivals"],
-		["Difficulty",Settings.DIFFICULTY[r.difficulty].title,difficulty_icon()],["Laps",str(r.laps),"laps"],
-		["Weather",Weather.MODES[r.weather].capitalize(),weather_icon()]]
+func strip():
+	box(72,602,1136,1,TRACK)
+	var weather=MENU[5]
+	for i in 3:
+		var x=weather.position.x+i*88
+		var selected=i==r.weather
+		box(x+2,632,84,47,Color(PAPER,.19 if selected else .055))
+		pic("weather_"+str(Weather.MODES[i]),x+27,638,34,34)
+		if selected: box(x+2,676,84,3,SUN)
+	centre(72,626,264,str(Weather.MODES[r.weather]).to_upper(),SMALL,SUN if r.row==5 else MUTED)
+	var values=[str(r.rivals) if r.rivals else "Time trial",Settings.DIFFICULTY[r.difficulty].title,str(r.laps)]
+	for i in 3:
+		var rect=MENU[i+2]
+		var x=rect.position.x
+		var w=rect.size.x
+		var c=PAPER.lerp(SUN,focus_weights[i+2])
+		box(x-25,621,1,56,TRACK)
+		centre(x,627,w,["RIVALS","DIFFICULTY","LAPS"][i],SMALL,MUTED)
+		centre(x,671,w,values[i],30,c)
+		arrow(x+22,660,-1,c)
+		arrow(x+w-22,660,1,c)
+	if r.row in [2,3,4,5]:
+		var rect=MENU[r.row]
+		box(rect.position.x,601,rect.size.x,3,SUN)
 
-func menu():
-	label(72,170,"SKARDU   /   5 km",SMALL,MUTED)
-	pic("record",208,150,24,24)
-	label(240,170,"Best "+(stamp(r.menu_best) if r.menu_best else "—"),SMALL,SUN)
-	pic("laps",352,150,24,24)
-	label(384,170,"Lap "+(stamp(r.menu_lap) if r.menu_lap else "—"),SMALL,MUTED)
-	item(0,"START RACE" if r.rivals else "START STAGE","", "start")
-	var list=choices()
-	for i in list.size(): item(i+1,list[i][0],list[i][1],list[i][2])
-	item(6,"Settings","","settings")
-	label(72,538,r.vehicles[r.index].get("description",""),SMALL,MUTED)
-	for i in MENU_KEYS.size():
-		var key=MENU_KEYS[i]
-		cap(key[0],key[1],72+216*(i%2),544+22*floori(i*.5),80)
-	if r.row==1: vehicle_card()
+func lower_edge(window,top):
+	top-=.65*(window.end.y-720)
+	draw_texture_rect(foot,Rect2(window.position.x,top,window.size.x,window.end.y-top),false)
+
+func menu(window):
+	draw_texture_rect(edge,Rect2(window.position,Vector2(760-window.position.x,window.size.y)),false)
+	lower_edge(window,366)
+	rise(0)
+	masthead()
+	reset_draw()
+	start_button()
+	rise(1)
+	pic("record",84,505,26,26)
+	label(120,526,"Best  "+(stamp(r.menu_best) if r.menu_best else "—"),BODY)
+	pic("laps",274,505,26,26)
+	label(310,526,"Lap  "+(stamp(r.menu_lap) if r.menu_lap else "—"),BODY)
+	if r.row==1:
+		var spec=r.vehicles[r.index]
+		label(84,557,spec.get("description",""),SMALL,MUTED)
+		if spec.has("stats"):
+			var top=roundi(spec.stats.top_speed*(.62137 if r.prefs[3] else 1.))
+			label(84,581,"Top speed    %d %s"%[top,r.OPTIONS[3][r.prefs[3]]],SMALL)
 	elif r.row==5 and Weather.mode==&"rain":
-		panel(Rect2(1040,632,192,56))
-		pic("rain_lamps",1056,644,32,32)
-		label(1096,668,"Lamps on")
+		pic("rain_lamps",84,550,26,26)
+		label(120,572,"Lamps on",SMALL)
+	rise(2)
+	vehicle_card()
+	rise(3)
+	strip()
+	rise(4)
+	for i in [6,7]:
+		draw_rect(MENU[i],DARK.lerp(Color("694427"),focus_weights[i]))
+		if r.row==i: box(MENU[i].position.x,87,MENU[i].size.x,3,SUN)
+	pic("settings",1163,45,34,34)
+	pic("keyboard",980,46,32,32)
+	label(1020,69,"Controls   K",19)
+	reset_draw()
+
+func controls():
+	heading("CONTROLS",116)
+	for i in MENU_KEYS.size():
+		rise(1+i/3)
+		var key=MENU_KEYS[i]
+		var y=163+i*36
+		cap(key[0],key[1],72,y-16,122)
+		right(488,y,key[2],SMALL,MUTED)
+	reset_draw()
+	item(0,"Back","","back")
 
 func stage_background(window):
 	var photo=photos.get(Weather.MODES[r.weather])
@@ -327,8 +468,7 @@ func stage_background(window):
 	draw_texture_rect(wash,window,false)
 
 func stage_card():
-	var count=r.field.drivers.size() if r.preparing>0 else 0
-	var shaders=r.VIEWS.size()
+	rise(0)
 	var progress=r.stage_progress
 	var step=(road.size()-1)*progress
 	var end=mini(floori(step),road.size()-2)
@@ -350,29 +490,24 @@ func stage_card():
 	draw_circle(at,24,DARK,true,-1.,true)
 	draw_arc(at,23,0,TAU,32,SUN,3,true)
 	pic(car_icon(),at.x-17,at.y-17,34,34)
-	pic("start",72,168,32,32)
-	label(120,192,"SKARDU    /    5.00 km    /    "+("RACE" if r.rivals else "TIME TRIAL"))
-	var list=choices()
-	for i in list.size():
-		var y=216+i*52
-		box(LEFT,y,WIDTH,ROW_H,ROW)
-		pic(list[i][2],79,y+7,32,32)
-		label(128,y+31,list[i][0],ROW_TEXT)
-		right(472,y+31,list[i][1],ROW_TEXT)
-	var status="Preparing ground" if r.preparing in [2,3] else "Preparing grid"
-	if r.preparing>=4 and r.field.plan and count<r.rivals: status="Rival %d of %d"%[count+1,r.rivals]
-	elif r.preparing>=5 and r.warm_frames<shaders: status="Shaders   %d / %d"%[r.warm_frames,shaders]
-	elif r.preparing>=5 and not r.ready_ground: status="Preparing ground"
-	elif progress>=1.: status="Ready"
-	pic("checkpoint",72,492,32,32)
-	label(112,516,status)
-	right(488,516,"%d%%"%floori(progress*100),BODY,SUN)
-	gauge(72,536,WIDTH,progress)
-	label(72,584,"Ground",SMALL,MUTED)
-	right(488,584,"Ready" if r.ready_ground else "Preparing…",SMALL)
-	box(72,608,WIDTH,4,TRACK)
-	if not OS.has_feature("web"): box(72+164*(1.-cos(r.stage_time*2.)),608,88,4,SUN)
-	cap("ENTER","Skip camera move",72,640)
+	rise(1)
+	stripes(80,184)
+	strong(136,198,"SKARDU",BODY)
+	strong(72,302,"5.00",108)
+	strong(312,302,"KM",42,SUN)
+	rise(2)
+	box(76,336,414,1,TRACK)
+	pic(weather_icon(),76,360,32,32)
+	label(122,385,Weather.MODES[r.weather].capitalize(),24)
+	pic("rivals",284,360,32,32)
+	label(330,385,"%d %s"%[r.rivals,"rival" if r.rivals==1 else "rivals"],24)
+	rise(3)
+	label(76,482,"Ready" if progress>=1. else "Preparing stage",BODY)
+	right(490,482,"%d%%"%floori(progress*100),32,SUN)
+	gauge(76,500,414,progress)
+	if not OS.has_feature("web"): box(76+20*(1.-cos(r.stage_time*2.)),530,12,12,SUN)
+	reset_draw()
+	cap("ENTER","Skipping" if r.skip_dolly else "Skip intro",76,628)
 
 func gap_color(t):
 	var hundredths=roundi(t*100)
@@ -385,13 +520,13 @@ func result_actions():
 	item(0,"Restart","","retry")
 	if r.can_replay(): item(1,"Watch replay","","replay")
 	item(rows("result")-1,"Menu","","home")
-	var y=row_rect("result",rows("result")-1).end.y+16
+	var y=target("result",rows("result")-1).end.y+16
 	cap("ARROWS","Select",72,y,80)
 	cap("ENTER","Confirm",288,y,80)
 
 func classification():
 	var bottom=row_rect("result",0).position.y-8
-	panel(Rect2(512,32,368,bottom-32))
+
 	var best=false
 	var penalties=false
 	var estimates=false
@@ -403,16 +538,16 @@ func classification():
 	pic("record" if r.record else "podium",72,56,32,32)
 	label(120,80,"NEW RECORD" if r.record else "RACE COMPLETE",BODY,SUN)
 	pic(medal,72,104,40,40)
-	label(120,136,"%d / %d"%[r.rank,r.standings.size()],TITLE)
+	strong(120,136,"%d / %d"%[r.rank,r.standings.size()],TITLE)
 	pic("stopwatch",264,104,40,40)
-	label(320,136,stamp(r.elapsed),TITLE)
+	strong(300,136,stamp(r.elapsed),TITLE)
 	pic("laps",528,56,32,32)
 	label(568,80,"%d %s"%[r.laps,"lap" if r.laps==1 else "laps"])
 	pic(difficulty_icon(),680,56,32,32)
 	label(720,80,Settings.DIFFICULTY[r.difficulty].title)
 	pic(weather_icon(),528,104,32,32)
 	label(568,128,Weather.MODES[r.weather].capitalize())
-	box(64,168,800,32,ROW)
+	box(64,161,800,1,TRACK)
 	var extra=(int(not best)+int(not penalties))*48
 	var car_x=344+extra
 	var best_x=592 if penalties else 672
@@ -439,11 +574,11 @@ func classification():
 	if estimates: notes.append("~ Estimated finish")
 	if penalties: notes.append("Totals include penalties")
 	label(72,bottom-12,"     /     ".join(notes),SMALL,MUTED)
+	reset_draw()
 	result_actions()
 
 func result():
-	var bottom=row_rect("result",rows("result")-1).end.y+48
-	panel(Rect2(48,32,464,bottom-32))
+	rise(0)
 	if r.rivals or r.laps>1:
 		classification()
 		return
@@ -451,7 +586,7 @@ func result():
 	pic("record" if r.record else "podium",72,56,32,32)
 	label(120,80,"NEW RECORD" if r.record else "STAGE COMPLETE",BODY,SUN)
 	pic("stopwatch",72,104,32,32)
-	label(120,132,stamp(r.elapsed),TITLE)
+	strong(120,132,stamp(r.elapsed),TITLE)
 	if best:
 		var delta=r.elapsed-r.pb.best
 		right(488,104,"VS BEST",SMALL,MUTED)
@@ -464,14 +599,14 @@ func result():
 	label(248,172,Weather.MODES[r.weather].capitalize(),SMALL)
 	pic("penalty",336,152,24,24)
 	label(368,172,"Penalty +%d s"%r.penalty,SMALL,SUN if r.penalty else MUTED)
-	box(64,192,432,32,ROW)
+	box(64,187,432,1,TRACK)
 	label(72,216,"SPLIT",SMALL,MUTED)
 	right(248,216,"TIME",SMALL,MUTED)
 	right(368,216,"PREV BEST" if r.record else "BEST",SMALL,MUTED)
 	right(488,216,"GAP (s)",SMALL,MUTED)
 	var count=r.run.splits.size()
 	for i in count:
-		var y=248+24*i
+		var y=248+23*i
 		var finish=i==count-1
 		var t=r.run.splits[i]
 		var has_split=best and i<r.pb.splits.size()
@@ -483,33 +618,30 @@ func result():
 			var delta=t-r.pb.splits[i]
 			right(488,y,gap(delta),SMALL,gap_color(delta))
 		else: right(488,y,"—",SMALL,MUTED)
+	reset_draw()
 	result_actions()
 
-func replay():
+func replay(window):
 	var show=r.show
 	var speed=roundi(show.car.speed_kmh()*(.62137 if r.prefs[3] else 1.0))
-	panel(Rect2(48,552,568,136))
-	pic("replay",64,568,24,24)
-	label(96,588,"REPLAY",BODY,SUN)
+	lower_edge(window,470)
+	rise(0)
+	pic("replay",72,588,30,30)
+	strong(114,612,"REPLAY",BODY,SUN)
+	label(224,612,r.vehicles[r.index].name+"    /    "+Weather.MODES[r.weather].capitalize(),BODY)
 	if hint_left>0:
-		pic(SHOT_ICONS.get(show.shot,"camera"),256,568,24,24)
-		label(288,588,show.NAMES[show.shot])
-	pic(car_icon(),64,608,24,24)
-	label(96,628,r.vehicles[r.index].name)
-	pic(weather_icon(),64,640,24,24)
-	label(96,660,Weather.MODES[r.weather].capitalize(),SMALL,MUTED)
-	pic("stopwatch",256,608,24,24)
-	label(288,628,"TIME",SMALL,MUTED)
-	label(256,664,stamp(show.clock),TITLE)
-	pic("speedometer",456,608,24,24)
-	label(488,628,r.OPTIONS[3][r.prefs[3]],SMALL,MUTED)
-	label(456,664,"%03d"%speed,TITLE)
-	gauge(48,682,568,show.clock/maxf(.01,show.length))
-	if help_left>0:
-		panel(Rect2(672,632,560,56))
-		cap("C","Camera",688,648)
-		cap("LEFT / RIGHT","Skip 10 s",848,648)
-		cap("ESC","Back",1088,648)
+		pic(SHOT_ICONS.get(show.shot,"camera"),484,588,30,30)
+		label(526,612,show.NAMES[show.shot])
+	strong(72,665,stamp(show.clock),40)
+	strong(286,665,"%03d"%speed,40)
+	label(372,665,r.OPTIONS[3][r.prefs[3]],BODY,MUTED)
+	gauge(72,689,1136,show.clock/maxf(.01,show.length))
+	reset_draw()
+	for i in 4:
+		var rect=replay_rect(i)
+		draw_rect(rect,ROW)
+		centre(rect.position.x,634,rect.size.x,["Camera","-10 s","+10 s","Back"][i],BODY)
+		if help_left>0: centre(rect.position.x,662,rect.size.x,["C","LEFT","RIGHT","ESC"][i],SMALL,SUN)
 
 func warning_bar(icon,text,y=32):
 	panel(Rect2(944,y,304,56))
@@ -534,8 +666,10 @@ func warnings():
 		label(1016,y+24,"R  /  X     +%d s"%Settings.RECOVER_PENALTY,BODY)
 
 func wreck():
+	rise(0)
 	pic("wreck",72,192,48,48)
-	label(136,232,"WRECKED",TITLE,SUN)
+	strong(136,232,"WRECKED",TITLE,SUN)
+	reset_draw()
 	var first=rows("wreck")-2
 	if first:
 		label(72,272,"Repair to %d health    +%d s"%[Settings.REPAIR_HEALTH,Settings.REPAIR_PENALTY],BODY,MUTED)
@@ -548,15 +682,18 @@ func notices(page):
 		panel(Rect2(536,632,208,56))
 		pic(VIEW_ICONS[last_mode],552,644,32,32)
 		label(600,668,VIEWS[last_mode])
+	elif page=="drive" and guide_left>0.:
+		panel(Rect2(358,630,564,58))
+		centre(358,666,564,"ARROWS   Drive      SPACE   Handbrake      K   Controls",BODY)
 	if r.false_start and r.field.clock<Settings.START_WARNING:
 		panel(Rect2(456,248,368,56))
 		pic("false_start",472,260,32,32)
 		label(520,284,"FALSE START     +%d seconds"%Settings.START_PENALTY,BODY,SUN)
 	elif page=="count" and not r.auto:
 		var pulled="staged_hand" in r.car and r.car.staged_hand
-		box(408,248,464,48)
+		panel(Rect2(408,248,464,48))
 		pic("handbrake" if pulled else "start",424,256,32,32)
-		label(464,280,"Release the handbrake at GO" if pulled else "Hold throttle to rev   /   Wait for GO to launch")
+		label(464,280,"Release the handbrake at GO" if pulled else "Hold throttle to rev   /   Launch at GO")
 
 func _draw():
 	var page="drive" if r.screen=="finish" else r.screen
@@ -564,53 +701,50 @@ func _draw():
 	if r.opening and r.warm_menu==1:
 		for icon in textures: pic(icon,72,64,32,32)
 		for texture in photos.values(): draw_texture_rect(texture,Rect2(72,64,32,32),false)
-		for texture in [plate,wash,shade]: draw_texture_rect(texture,Rect2(72,64,32,32),false)
-		for pt in [34,36,48,52,100]:
-			draw_string(bold,Vector2(72,120),"123GO" if pt==100 else "0123456789:.AMRN",HORIZONTAL_ALIGNMENT_LEFT,-1,pt,PAPER)
+		for texture in [plate,wash,edge,foot,corner,title_mark,start_mark]: draw_texture_rect(texture,Rect2(72,64,32,32),false)
+		for pt in [24,32,36,40,46,56,108]:
+			strong(72,120,"01235.GO" if pt==108 else "0123456789:.AMRN",pt)
 	if r.opening and not OS.has_feature("web"):
-		draw_rect(window,DARK)
-		panel()
+		stage_background(window)
 		masthead()
 		return
-	if page=="loading": stage_background(window)
-	elif not r.live() and page not in ["drive","count","slow"]: draw_texture_rect(shade,window,false)
-	if page in ["drive","count","slow"]:
-		if page=="drive": warnings()
-		notices(page)
-	elif page=="replay": replay()
-	elif page!="sweep":
-		if page!="result":
-			panel()
-			masthead()
-		match page:
-			"menu": menu()
-			"loading": stage_card()
-			"settings":
-				for i in 8:
-					item(i,["Quality","Resolution","Volume","Speed","Camera shake","Ghost","FPS","Voices"][i],r.OPTIONS[i][r.prefs[i]],SETTING_ICONS[i])
-				item(8,"Back","","back")
-			"pause":
-				pic("start",72,184,40,40)
-				label(128,216,"STAGE PAUSED",TITLE)
-				for i in 4: item(i,["Resume","Restart","Settings","Main menu"][i],"",["resume","retry","settings","home"][i])
-				cap("BACKSPACE","Restart",72,488)
-				if r.back=="drive": cap("R","Recover  +%d s"%Settings.RECOVER_PENALTY,288,488)
-			"wreck": wreck()
-			"result": result()
-		if page not in ["menu","loading","result"]:
-			cap("ARROWS","Select",72,648,80)
-			cap("ENTER","Confirm",288,648,80)
+	if page in ["settings","pause","wreck","result","controls"]:
+		var wide=page=="result" and (r.rivals or r.laps>1)
+		var end=1200 if wide else 760
+		draw_texture_rect(edge,Rect2(window.position,Vector2(end-window.position.x,window.size.y)),false)
+	match page:
+		"menu": menu(window)
+		"loading":
+			stage_background(window)
+			stage_card()
+		"drive","count","slow":
+			if page=="drive": warnings()
+			notices(page)
+		"replay": replay(window)
+		"settings":
+			rise(0)
+			heading("SETTINGS",116)
+			reset_draw()
+			for i in 8:
+				item(i,["Quality","Resolution","Volume","Speed","Camera shake","Ghost","FPS","Voices"][i],r.OPTIONS[i][r.prefs[i]],SETTING_ICONS[i])
+			item(8,"Back","","back")
+		"controls": controls()
+		"pause":
+			rise(0)
+			heading("STAGE PAUSED",210)
+			reset_draw()
+			for i in 4: item(i,["Resume","Restart","Settings","Main menu"][i],"",["resume","retry","settings","home"][i])
+			cap("BACKSPACE","Restart",72,488)
+			if r.back=="drive": cap("R","Recover  +%d s"%Settings.RECOVER_PENALTY,288,488)
+			cap("K","Controls",72,530)
+		"wreck": wreck()
+		"result": result()
+	if page in ["settings","pause","wreck"]:
+		cap("ARROWS","Select",72,660,80)
+		cap("ENTER","Confirm",288,660,80)
 	if r.prefs[6] and page!="loading":
-		var y=160 if page=="drive" and r.route.uncounted else 96
+		var y=160 if page=="drive" and r.route.uncounted else (122 if page=="menu" else 96)
 		box(1096,y,152,40)
 		pic("fps",1104,y+4,32,32)
 		label(1144,y+28,"%d FPS"%Engine.get_frames_per_second())
-	if r.dip>0.:
-		var tint=Color(DARK,smoothstep(0.,1.,r.dip))
-		# The masthead stays in place as the menu closes into the grid card.
-		if r.keep_title:
-			box(window.position.x,window.position.y,window.size.x,32-window.position.y,tint)
-			box(window.position.x,32,48-window.position.x,120,tint)
-			box(512,32,window.end.x-512,120,tint)
-			box(window.position.x,152,window.size.x,window.end.y-152,tint)
-		else: draw_rect(window,tint)
+	if r.dip>0.: draw_rect(window,Color(DARK,smoothstep(0.,1.,r.dip)))

@@ -23,6 +23,8 @@ func shot(tag, size=BASE):
 	if root.size != size:
 		root.size = size
 		await frames(2)
+	if race.screen in race.hud.LAYOUT or race.screen=="replay":
+		await frames(ceili(30*(Settings.PAGE_STEP*5+Settings.PAGE_RISE)))
 	await frames(5)
 	var img = root.get_texture().get_image()
 	check(img.get_size()==size, "Expected %s, got %s"%[size,img.get_size()])
@@ -72,6 +74,9 @@ func run():
 			race.handle(KEY_RIGHT)
 			await shot("menu_rain")
 			race.handle(KEY_LEFT)
+	race.handle(KEY_K)
+	await shot("controls")
+	race.handle(KEY_ESCAPE)
 	race.switch("settings")
 	await shot("settings")
 	await shot("settings",Vector2i(1000,800))
@@ -106,6 +111,12 @@ func run():
 	race.route.missed = false
 	race.route.uncounted = false
 	await stats("drive")
+	race.hud.driving._report("DRIFT   27°    34 pts")
+	await shot("drift")
+	race.hud.driving._report("AIR    0.56 s")
+	await shot("air")
+	race.hud.driving.hold=0.
+	race.hud.driving.reading.hide()
 	race.camera.next_mode()
 	await shot("hint")
 	await stats("hint")
@@ -113,8 +124,8 @@ func run():
 		for mode in [2,3,4,0]:
 			race.camera.next_mode()
 			race.hud._process(.01)
-			check(race.hud.last_mode==mode and race.hud.hint_left==1.5, "View timer")
-			race.hud._process(1.51)
+			check(race.hud.last_mode==mode and race.hud.hint_left==Settings.CAMERA_HINT, "View timer")
+			race.hud._process(Settings.CAMERA_HINT+.01)
 			check(race.hud.hint_left==0., "View timer did not expire")
 		race.camera.next_mode()
 	race.back = "drive"
@@ -171,9 +182,9 @@ func run():
 	race.show.set_process(false)
 	if "hint_left" in race.hud:
 		check(race.hud.hint_left>0. and race.hud.help_left>0., "Missing replay cue")
-		race.hud._process(2.)
+		race.hud._process(Settings.SHOT_HINT)
 		check(race.hud.hint_left==0. and race.hud.help_left>0., "Replay cue expiry")
-	race.hud._process(6.1)
+	race.hud._process(Settings.REPLAY_GUIDE+.1)
 	race.show.skip(6.1)
 	race.show._process(.033)
 	if "help_left" in race.hud: check(race.hud.help_left==0., "Replay keys expiry")

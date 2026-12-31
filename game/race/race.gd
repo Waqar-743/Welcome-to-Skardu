@@ -30,7 +30,6 @@ var steady := 0
 var steady_time := 0.
 var hold_pose := 0.
 var dip := 0.
-var keep_title := false
 var pending := Callable()
 var preparing := 0
 var stage_time := 0.
@@ -255,7 +254,7 @@ func switch(page):
 	# the destination so Resume cannot return to an abandoned finish.
 	if page=="pause":
 		_resolve()
-		if screen not in ["pause","settings"]: back=screen
+		if screen not in ["pause","settings","controls"]: back=screen
 	else:
 		pending=Callable()
 	if show and page not in ["pause","settings","replay"]: watch(false)
@@ -279,7 +278,7 @@ func switch(page):
 		car.process_mode=Node.PROCESS_MODE_DISABLED
 		if ghost: ghost.hide()
 	row=0
-	get_tree().paused=screen in ["pause","wreck"] or (screen=="settings" and back!="menu")
+	get_tree().paused=screen in ["pause","wreck"] or (screen in ["settings","controls"] and back!="menu")
 
 func _exit_tree():
 	Engine.time_scale=1.
@@ -307,12 +306,10 @@ func _fade(dt: float):
 			_resolve()
 	else:
 		dip=maxf(0.,dip-step)
-		if dip==0.: keep_title=false
 
 func start():
 	if testing or auto: _stage()
 	else:
-		keep_title=Settings.SCREEN_DIP>0.
 		transition(_stage)
 
 func _stage():
@@ -788,7 +785,7 @@ func _auto_recover(dt: float):
 		auto_idle=0.
 
 func live():
-	return preview!=null and (screen=="menu" or (screen=="settings" and back=="menu"))
+	return preview!=null and (screen=="menu" or (screen in ["settings","controls"] and back=="menu"))
 
 func _reveal():
 	hold_pose=Settings.COVER_FADE
@@ -888,6 +885,18 @@ func _notification(what):
 func _input(e):
 	if not hud or opening or pending.is_valid(): return
 	var tap=e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.device!=InputEvent.DEVICE_ID_EMULATION)
+	if tap and e.pressed and screen in ["loading","sweep","replay","pause"]:
+		var point=hud.get_global_transform_with_canvas().affine_inverse()*e.position
+		if screen=="sweep" or (screen=="loading" and Rect2(64,600,248,76).has_point(point)):
+			handle(KEY_ENTER)
+			return
+		if screen=="pause" and Rect2(64,518,208,48).has_point(point):
+			handle(KEY_K)
+			return
+		if screen=="replay":
+			for i in hud.REPLAY_KEYS.size():
+				if hud.replay_rect(i).has_point(point): handle(hud.REPLAY_KEYS[i])
+			return
 	if screen=="drive" and tap and e.pressed and hud.show_recover():
 		var p=hud.get_global_transform_with_canvas().affine_inverse()*e.position
 		if hud.recover_rect().has_point(p):
@@ -913,15 +922,27 @@ func _input(e):
 				elif slot>=0: handle(KEY_UP if button==MOUSE_BUTTON_WHEEL_UP else KEY_DOWN)
 			elif slot>=0 and button==MOUSE_BUTTON_LEFT:
 				row=slot
-				handle(KEY_LEFT if edit and hud.previous(pos) else KEY_ENTER)
+				if screen=="menu" and slot==5:
+					var choice=hud.weather_at(pos)
+					if choice!=weather: handle(KEY_RIGHT if choice==(weather+1)%3 else KEY_LEFT)
+				else: handle(KEY_LEFT if edit and hud.previous(pos) else KEY_ENTER)
 	elif e is InputEventJoypadButton and e.pressed:
 		var buttons={JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_BACK:KEY_BACKSPACE,JOY_BUTTON_X:KEY_R,JOY_BUTTON_Y:KEY_C}
-		if e.button_index in buttons: handle(buttons[e.button_index])
+		if e.button_index==JOY_BUTTON_Y and screen in ["menu","pause","controls"]: handle(KEY_K)
+		elif e.button_index in buttons: handle(buttons[e.button_index])
 	elif e is InputEventKey and e.pressed and not e.echo:
 		handle(e.keycode)
 
 func handle(k):
 	if pending.is_valid() or screen=="finish": return
+	if k==KEY_K and screen in ["menu","pause","count","drive"]:
+		hud.help_from=screen
+		if screen!="pause": back=screen
+		switch("controls")
+		return
+	if screen=="controls":
+		if k in [KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE,KEY_K,KEY_SPACE]: switch(hud.help_from)
+		return
 	if screen=="sweep" and k in [KEY_ENTER,KEY_KP_ENTER]:
 		transition(_count)
 		return
@@ -980,7 +1001,10 @@ func handle(k):
 					for m in preview.models: m.paint.set_shader_parameter("sweep",0.0)
 				read_best()
 				remember()
-			elif ok and row==0: start()
+			elif ok and row==0:
+				audio.play("beep")
+				start()
+			elif ok and row==7: handle(KEY_K)
 			elif ok:
 				back="menu"
 				switch("settings")

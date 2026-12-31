@@ -13,7 +13,6 @@ var settle := 0.
 var travel := PackedFloat32Array([0.,0.,0.,0.])
 var locked := false
 var selected := -1
-var stand := MeshInstance3D.new()   ## the player beside the car
 
 func speed_kmh():
 	return 0.0
@@ -37,9 +36,6 @@ func prepare(catalog):
 		model.driver.hide()
 		model.hide()
 		models.append(model)
-	stand.mesh=load("res://vehicles/pilot_stand.res")
-	stand.rotation.y=-.62
-	add_child(stand)
 	select(0)
 	frame(0)
 
@@ -58,10 +54,6 @@ func select(i):
 	selected=i
 	models[i].show()
 	half=Vector2(models[i].width+.16,models[i].axle+1)
-	# At the front corner of the driver's door, with both boots on the ground.
-	stand.position=Vector3(models[i].width+.83,0,-.62)
-	var at:=stand.global_position
-	stand.global_position.y=World.height_at(at.x,at.z)
 
 func frame(dt):
 	if locked: dt=0.
@@ -76,19 +68,14 @@ func frame(dt):
 	# Keep the same lens and eye when the wheelbase changes.
 	var size_px:=get_viewport().get_visible_rect().size
 	var aspect:=size_px.x/maxf(size_px.y,1.)
-	# Centred cover of a 7:3 negative: projected height is max(H,3W/7),
-	# so tan(vertical FOV/2) scales by H/max(H,3W/7). Yaw is invariant.
+	# Match the safe canvas width and leave the lower strip below the wheels.
 	var lens:=tan(deg_to_rad(Settings.MENU_FOV*.5))
 	reveal=minf(1.,reveal+dt/maxf(.001,Settings.MENU_PULLBACK))
-	var fit:=minf(1.,(7./3.)/aspect)
-	# Only after the photograph is gone, give the pickup room on tall windows.
-	fit*=lerpf(1.,maxf(1.,(16./9.)/aspect),smoothstep(0.,1.,reveal))
+	var fit:=maxf(1.,(16./9.)/aspect)
 	eye.fov=rad_to_deg(2.*atan(lens*fit))
-	var offset=Vector3(sin(angle),0,cos(angle))*Settings.MENU_DISTANCE
-	offset.y=1.34
-	eye.position=offset
-	eye.look_at(global_position+Vector3.UP*.155)
-	# Move the optical centre into the space to the right of the stage card.
+	var distance:=Settings.MENU_DISTANCE*(1.-Settings.MENU_LEAD*(1.-smoothstep(0.,1.,reveal)))
+	eye.position=Vector3(sin(angle)*distance,Settings.MENU_HEIGHT,cos(angle)*distance)
+	eye.look_at(global_position+Vector3.UP*Settings.MENU_AIM)
 	eye.rotate_object_local(Vector3.UP,atan(Settings.MENU_FRAME*2.*lens*16./9.))
 
 func opening(i: int):
