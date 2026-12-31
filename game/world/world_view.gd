@@ -37,6 +37,13 @@ var _trees_at := Vector2.INF
 # receiver batch with much lower opacity than the chassis.
 class GroundContacts extends "res://world/contact.gd":
 	func _put(slot: int, at: Vector3, yaw: float, size: Vector2, plant := false) -> void:
+		if plant and size.x<1.6 and Weather.wetness+Weather.snow<=0. and World.sun_at(at.x,at.z)>.5:
+			# The low sun draws a long shadow behind every shrub.
+			var away := -GameSky.sun_flat(Settings.DAY)
+			at += Vector3(away.x,0.,away.y)*size.x*2.7
+			at.y = World.height_at(at.x,at.z)
+			yaw = atan2(away.x,away.y)
+			size = Vector2(1.35,3.9)*size.x
 		super._put(slot,at,yaw,size,plant)
 		if plant:
 			multimesh.set_instance_custom_data(slot,Color(.013,Settings.PLANT_CONTACT,0.))
@@ -590,6 +597,7 @@ uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 varying float height;
 varying float brightness;
 varying float coverage;
+varying float loose;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
@@ -599,26 +607,29 @@ void vertex() {
 	vec3 up = mix(vec3(0.,1.,0.),INV_VIEW_MATRIX[1].xyz,smoothstep(.72,.99,eye.y/dist));
 	height = 1.-UV.y;
 	float seed = INSTANCE_CUSTOM.g;
-	float tile = INSTANCE_CUSTOM.r;
+	float tile = floor(INSTANCE_CUSTOM.r+.01);
+	float shaded = (INSTANCE_CUSTOM.r-tile)*1.25*(1.-clamp(wetness+snow_cover,0.,1.));
 	float h = length(MODEL_MATRIX[1].xyz);
 	vec3 offset = right*VERTEX.x*length(MODEL_MATRIX[0].xyz);
 	vec3 p = root+offset+up*(height*h);
 	p.y += dot(offset.xz,INSTANCE_CUSTOM.ba*2.-1.)*(1.-height);
 	p.x += h*height*(.016+.008*sin(TIME*2.+seed*12.+root.z));
 	UV = .5*(vec2(mod(tile,2.),floor(tile*.5))+vec2(seed>.5 ? 1.-UV.x : UV.x,UV.y));
-	brightness = .54+.29*seed;
-	// The upper blades on tile 2 average only 12% coverage at 16 pixels.
-	float fade = smoothstep(6.,34.,dist);
-	coverage = tile==2. ? mix(.12,.10,fade) : mix(.32,.17,fade);
+	brightness = (.40+.24*seed)*(1.-.52*shaded);
+	loose = smoothstep(7.,24.,dist);
+	coverage = tile==0. ? .42 : .30;
 	POSITION = PROJECTION_MATRIX*VIEW_MATRIX*vec4(p,1.);
 }
 
 void fragment() {
 	vec4 leaf = texture(atlas,UV);
 	ALPHA = leaf.a;
-	ALPHA_SCISSOR_THRESHOLD = coverage;
+	// Far away the gaps between twigs are smaller than a pixel. A fixed limit grows a solid ball,
+	// so let the share of drawn pixels follow the average coverage instead.
+	float grain = fract(52.9829*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))));
+	ALPHA_SCISSOR_THRESHOLD = mix(coverage,.14+.62*grain,loose);
 	NORMAL = VIEW_MATRIX[1].xyz;
-	vec3 dry = leaf.rgb*brightness*(.49+.64*height);
+	vec3 dry = leaf.rgb*brightness;
 	ALBEDO = mix(dry*(1.-wetness*.28),vec3(.78,.80,.82),snow_cover*smoothstep(.41,.98,height)*.57);
 }
 """
@@ -627,7 +638,8 @@ void fragment() {
 func _sprig(tile: int, seed: float, p: Vector3) -> Color:
 	var n := World.normal_at(p.x,p.z)
 	var slope := -.5/maxf(n.y,.5)
-	return Color(float(tile),seed,.5+n.x*slope,.5+n.z*slope)
+	# The fraction of the tile number carries how much a dune shades this plant.
+	return Color(float(tile)+.8*(1.-World.sun_at(p.x,p.z)),seed,.5+n.x*slope,.5+n.z*slope)
 
 
 func _scatter() -> void:
@@ -653,19 +665,20 @@ func _scatter() -> void:
 			instances.append(Transform3D(Basis.from_scale(Vector3(tree.z*.82,tree.z,tree.z*.82)),base))
 			cards.append(_sprig(3,rng.randf(),base))
 			_contact.add_plant(base,tree.z*.13)
-		for group in 54:
+		for group in 70:
 			var s := start + rng.randf()*100.
 			if rng.randf() < .69 * Track.sand_at(s):
 				continue
 			var side := -1. if rng.randf()<.5 else 1.
 			var t := Track.pose_at(s, (9. + 55.*pow(rng.randf(),1.55)) * side)
-			for j in rng.randi_range(2,6):
+			for j in rng.randi_range(2,7):
 				var p := t.origin + Vector3(rng.randfn()*2.5,0,rng.randfn()*2.5)
 				if absf(Track.lateral_at(p.x,p.z)) < 8. or World.is_water(p.x,p.z):
 					continue
 				p.y = World.height_at(p.x,p.z)
 				var tile := mini(2,rng.randi_range(0,4))
-				var h := rng.randf_range(.40,.78) if tile == 2 else rng.randf_range(.45,1.13)
+				# Many small ones and a few large ones, as on the real plain.
+				var h := lerpf(.24,.82,pow(rng.randf(),1.6)) if tile == 2 else lerpf(.26,1.2,pow(rng.randf(),2.))
 				h *= Settings.SCRUB_HEIGHT
 				var w := h*rng.randf_range(.85,1.28)
 				instances.append(Transform3D(Basis.from_scale(Vector3(w,h,w)),p-Vector3.UP*(h*.035)))
