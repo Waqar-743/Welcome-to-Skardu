@@ -1,38 +1,74 @@
 # Sarfaranga Rally
 
-A small browser racing game: one 5 km desert loop on the real map of the Sarfaranga cold desert near Skardu. Race 1 to 5 rivals on Easy, Medium or Hard over 1 to 5 laps, or drive a time trial (0 rivals) against your own ghost. Clear, rain or snow; four 4x4s.
+Race a 4×4 around a 5 km loop based on a real map of the Sarfaranga cold desert near Skardu.
 
-## Play
-Double-click **`Play Sarfaranga Rally.bat`**. It starts a small local server and opens http://127.0.0.1:8070 in your browser. Use Chrome or Edge. The first start takes about 20 to 30 seconds.
+## [Play in your browser](https://waqar-743.github.io/Welcome-to-Skardu/)
+
+![A race on the Sarfaranga desert track](docs/images/night-race.jpg)
+
+Use Chrome or Edge on a laptop or PC with a keyboard. Only Chrome on Windows has been tested. The first start takes about 20 to 30 seconds and downloads about 145 MB.
+
+Running slowly? Shrink the window and close other programs. This helps more than changing Quality. Use High on faster computers.
+
+## Controls
+
+Use the arrows and Enter or the mouse in menus. The game pauses when the window loses focus.
 
 | Key | Action |
 |---|---|
-| W A S D or arrows | Drive, brake, reverse, steer |
-| S + A or D at speed | Drift: the back slides out |
-| W + A or D held from low speed | Full 360 spin |
+| W / S or ↑ / ↓ | Accelerate / brake and reverse |
+| A / D or ← / → | Steer |
+| S + A or D at speed | Drift |
+| Hold W + A or D from low speed | Spin 360° |
 | Space | Handbrake |
-| C | Camera: chase, far, driver's seat, bonnet, over the driver's shoulder |
+| C | Switch between chase, far, driver's seat, bonnet and over the shoulder |
 | X | Look back |
-| M, then Q / E | Automatic or manual gears, shift down / up |
+| M, then Q / E | Toggle automatic or manual gears, shift down / up |
 | H | Horn |
-| R | Back to the road (+3 s) |
-| Backspace | Restart the run |
+| R | Return to the road (+3 seconds) |
+| Backspace | Restart |
 | Esc | Pause |
 
-Menus also work with the mouse. The game pauses when its window loses focus. If it runs slowly, make the browser window smaller and close other programs; that helps far more than the Quality setting. Quality High is meant for stronger computers. Best times are stored in the browser for each car, weather, number of laps and difficulty, separately for races and time trials.
+## Race rules
 
-- Pass every pair of flags. After "Missed checkpoint" go back through it, otherwise the lap does not count.
+Choose from four 4×4s and clear, rainy or snowy weather. Race 1 to 5 rivals over 1 to 5 laps on Easy, Medium or Hard. Set rivals to zero for a time trial against your ghost.
+
 - Moving before GO costs 5 seconds.
-- Hard hits cost health and engine power. At zero the car is wrecked: restart, or on Easy return to the last checkpoint (+10 s).
-- You may drive anywhere; sand is about 10% slower and looser.
+- Pass between every pair of flags. If you miss a checkpoint, go back through it or the lap won't count.
+- You can drive anywhere. Sand has less grip and slows you down by about 10%.
+- Hard hits reduce health and engine power. At zero health, restart or, on Easy, return to the last checkpoint (+10 seconds).
 
-## Work on it
-- **All numbers to tune are in `game/settings.gd`**, each with a comment. Make a new browser build after a change. Only the dune height is in `tools/track/bake_track.py` and needs a new bake.
-- Whole race in the browser by itself: `node tools/web/play.mjs OUT --race=5,Hard,1`.
-- Godot 4.8 (GL Compatibility), project in `game/`. Contracts and folder ownership: `docs/ARCHITECTURE.md`. Decisions: `docs/decisions/`. Sources and licences: `docs/CREDITS.md`.
-- Tests: `bash tools/godot.sh 600 --headless --fixed-fps 60 --quit-after 40000 -s res://tests/test_race.gd` (also `test_cars.gd`, `test_terrain.gd`, `test_damage.gd`, `test_rivals.gd`).
-- Browser build: `tools/colab/web.sh` on a Colab machine (see `tools/colab/rig.py`), or export the preset `Web` and copy `game/web/loading.jpg` and `icon.png` beside `index.html`.
-- Real-browser test: `AUTOPILOT=1 SECS=60 node tools/web/play.mjs` (`ARGS="&a=weather=rain"`, `PROFILE=1`, `TRACE=1`).
+The browser saves best times by car, weather, laps and difficulty, separately for races and time trials.
 
-## Replay
-After the finish choose **Watch replay**. A director cuts between trackside, low front, side, wheel, rear, drone and onboard cameras. `C` holds one camera, Left and Right jump 10 seconds, `Esc` goes back.
+After finishing, choose **Watch replay**. The director switches between trackside, low front, side, wheel, rear, drone and onboard views. Press C to hold a view, ← or → to jump 10 seconds and Esc to go back.
+
+## Tuning
+
+Edit the commented values in [game/settings.gd](game/settings.gd), then rebuild. Dune height is in [tools/track/bake_track.py](tools/track/bake_track.py). If you change it or `DAY`, run that script and then `tools/track/pack_levels.gd` in Godot before exporting.
+
+## Building
+
+1. Open `game/` in Godot 4.8 (GL Compatibility) with export templates installed. Export **Web** to `build/web/index.html`.
+2. Copy `loading.jpg` and `icon.png` from `game/web/` to `build/web/`. Run `python3 tools/web/credits.py build/web`.
+3. On Windows, double-click **Play Sarfaranga Rally.bat**. It starts a Python server and opens http://127.0.0.1:8070/. Elsewhere, run `python3 -m http.server 8070 --bind 127.0.0.1 --directory build/web` and open that address.
+
+On [Colab](tools/colab/rig.py), `bash tools/colab/web.sh` builds and zips the game. See [architecture and folder ownership](docs/ARCHITECTURE.md) and [design decisions](docs/decisions/).
+
+<details>
+<summary>Developer tests</summary>
+
+Run `bash tools/godot.sh 600 --headless --path game --fixed-fps 60 --quit-after 40000 -s res://tests/test_race.gd`. Other [tests](game/tests/) cover cars, terrain, damage and rivals.
+
+With the local server running, use `node tools/web/play.mjs OUT --race=5,Hard,1` for a full race or `AUTOPILOT=1 SECS=60 node tools/web/play.mjs` for a driving test. Options include `ARGS="&a=weather=rain"`, `PROFILE=1` and `TRACE=1`.
+
+</details>
+
+## Publishing
+
+With Git, Python 3 and Node.js installed, run `bash tools/web/publish.sh`. It splits a temporary copy of the build if needed and prepares one parentless `gh-pages` commit.
+
+Add `--push origin` to replace only the remote `gh-pages` branch using `--force-with-lease`. Set GitHub Pages to serve the root of that branch. To test split downloads locally, run `node tools/web/split.mjs build/web`.
+
+## Credits
+
+See the [map, material and font credits](docs/CREDITS.md) and [rally assets](docs/credits/). The loading screen also links to the full credits.

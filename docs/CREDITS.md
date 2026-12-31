@@ -3,7 +3,7 @@
 Inherited from the Baltistan project; new assets are listed in docs/credits/.
 
 ## References (not shipped)
-Photos from Wikimedia Commons; list in data/ref.
+Wikimedia Commons photos were used for reference only. The photos and reference list are not included in the public project.
 
 ## Lead: ground, city and sky materials
 
