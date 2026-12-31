@@ -9,70 +9,95 @@ $GODOT_HEAD_INCLUDE
 /* split.mjs embeds the two game fonts for the published build. */
 @font-face{font-family:Plex;src:local("IBM Plex Sans");font-display:swap}
 @font-face{font-family:Naskh;src:local("Noto Naskh Arabic");font-display:swap}
-html,body{margin:0;height:100%;background:#10232c;overflow:hidden}
+html,body{margin:0;height:100%;overflow:hidden;background:#131a20;color:#fff5dd}
 #canvas,#load,#photo,#panel{position:absolute;inset:0;width:100%;height:100%;outline:none}
-#load{--preview:url(data:image/webp;base64,UklGRkoBAABXRUJQVlA4ID4BAAAwCQCdASo4ABgAPtFapEwoJSOiMBgMAQAaCUAYH63RP9TGHMOIFxA2owAE5i23EZ/f6bfqaqHY4Yz1ZbmiV/sdN2nz1LkJLb+ZdPgcOFUJ0kQAAP7Pg9rpVH9G5ubs1oU9A7KRZ8KvAidJfXOZrEnSX6uQjldqm3Y1hX1aY8t+mTjJ4W202InCBCPqu7/YKbOQQ3WKfpuuY5tqprLZOB7cI+exZV24ekP7Krln42mCVwn2F1y6IV3qqrjVac9rbUnjtLsm43dshfcvsmzlCKrTKBZnJzoZnAkRJBawvljBoTwHMccp5wAsAZdaqhkimbXJNkiW2hJUvVQiGFhOE6p5LIcHL+jSJo1lU9p90Dluf6lhz4GNzXkQnxj9kZG/zAiSPSSHzGJUJxTp+vO7shOKFULDu+pZuXWJx2QAAAA=);background:#ac9783 var(--preview) center/cover;transition:opacity var(--fade,.22s) ease .12s}
-#load{overflow:hidden}
-#photo{left:50%;right:auto;transform:translateX(-50%);height:100%;width:auto;min-width:100%;object-fit:cover;object-position:center;opacity:0;transition:opacity .52s}
+#load{--preview:url(data:image/webp;base64,UklGRsgBAABXRUJQVlA4ILwBAABwDACdASo4ABgAPtVco02oJSMiLBqrMQAaiWQAnTK3fjlxsSNtdqW0VrPjffTq4bMbjQo/h5WDMPGSmTto3r2fP67jcz2vEpNzzb3rvvYlS6QVLsCKRIuHQpWYwP03+TSxvKUIlHY3b+YQN0AA/btdTN+G+1ukfCi9NuXOGWHSkuOgbC0rDY4/BqMiuvg3T+LR9hPj/7+RDlyVnkZj9xc2eKZcnyAEa3UQQj8j767Ih/Had4n0NJP1qDfri0TLVrDTSR+nAAPMR1yj4zcpQ4rJd+3S5UF3p42KEbc6GuQipih7BQvxHKormJk5bN3wwds/ah9xRQKFpkYGoN+3VV+ryRkLBabDIW7IRFFup8Y2hkahQ22JSU29Qc3/NHjUDMBK0PfhX4jqbs4BkRaY4azQg+EbvU80llMS+pfbMCKn3oFbcz2JccOrBHN4AlSxHNhKHvYVK9SYhMOafRXhYAwiMijObmQ6+tRQg4939uyjgF4EvziZ/yXVqwplXXcnOZnTHQFNK+bMslTwkQM23dLC9y6iKyPREo0St9iTlN0LbhfW1ref4oSdgVpyhL/goGK/iIiEQWboYfiCQAA=);background:#655648 var(--preview) center/cover;transition:opacity var(--fade,.22s) ease .12s}
+#photo{object-fit:cover;object-position:62% 50%;opacity:0}
 #photo.sharp{opacity:1}
-#load.off,#load.off #data{opacity:0;pointer-events:none}
-#data{transition:opacity .12s}
-#panel{font:16px Plex,"Segoe UI",sans-serif;fill:#aac2c4}
-#msg{font:20px/1.35 Plex,"Segoe UI",sans-serif;color:#fff2d9;overflow-wrap:anywhere}
-#msg.bad{font-size:16px;color:#ffb9a0;overflow:auto;height:100%}
-#fill{stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .18s linear}
-.motion{position:absolute;inset:0;margin:auto;pointer-events:none;font-size:min(.078125vw,.13888889vh);width:1280em;height:720em}
-.pulse{position:absolute;left:72em;top:552em;width:88em;height:4em;background:#ff9b49;display:none;animation:scan 6s steps(8,jump-none) infinite alternate}
-#panel.busy+.motion .pulse,body>.motion .pulse{display:block}
-@keyframes scan{from{transform:translateX(0)}to{transform:translateX(328em)}}
-#load.off .motion{opacity:0;transition:opacity .12s}
-#panel a{fill:#fff2d9;text-decoration:underline}
+#load.off,#load.off #panel{opacity:0;pointer-events:none}
+#panel{transition:opacity .12s ease}
+#panel{background:linear-gradient(0deg,#0d151bf7,transparent 42%),linear-gradient(90deg,#101921db,#10192199 42%,transparent 78%);font:clamp(13px,min(1.45vw,2.55vh),32px)/1.3 Plex,sans-serif}
+header,footer{position:absolute;left:6%;right:6%}
+header{top:22%;width:min(55vw,90vh)}
+header svg{display:block;width:100%;aspect-ratio:420/135}
+.place{display:flex;align-items:center;gap:1em;letter-spacing:.18em;font-weight:bold;margin-bottom:1.5em}
+.place:before{content:"";width:2em;height:.82em;background:repeating-linear-gradient(90deg,#ffa54e 0 24%,transparent 24% 38%);transform:skew(-18deg)}
+[lang=ur]{position:absolute;left:56%;bottom:1%;font: min(4vw,6.64vh)/1.35 Naskh,serif;white-space:nowrap}
+footer{bottom:6%}
+#status,#data{display:flex;align-items:baseline;gap:1em}
+#amount{margin-left:auto;color:#e4ded2;font-variant-numeric:tabular-nums}
+#percent{color:#ffa54e;text-align:right;width:3em;font-weight:bold}
+#msg{font-weight:bold}
+#msg.bad{background:#101921d9;padding:.5em;color:#ffcfaa;overflow-wrap:anywhere;overflow:auto;max-height:20vh}
+#panel.failed #amount,#panel.failed #percent,#panel.failed #tip{display:none}
+#profile{display:block;width:100%;height:9vh;margin:.25em 0 .8em;overflow:visible}
+#fill{stroke-dasharray:100;stroke-dashoffset:100}
+#tip{color:#f3e8d5}
+#tip:before{content:"//";color:#ffa54e;font-weight:bold;margin-right:.8em}
+a{color:#ded9ce;margin-left:auto}
+.busy #msg:after{content:"";display:inline-block;width:.5em;height:.5em;background:#ffa54e;margin-left:.8em;animation:scan 2s steps(3,jump-none) infinite alternate}
+@keyframes scan{to{transform:translateX(1.6em) skew(-20deg)}}
+.motion{display:none;position:absolute;inset:0;margin:auto;pointer-events:none;font-size:min(.078125vw,.13888889vh);width:1280em;height:720em}
+body>.motion{display:block}
+.pulse{position:absolute;left:76em;top:530em;width:12em;height:12em;background:#ffa54e;animation:hop 2s steps(3,jump-none) infinite alternate}
+@keyframes hop{to{transform:translateX(40em)}}
+@media(max-width:640px){header{width:86vw;top:16%}[lang=ur]{font-size:6vw}.place{letter-spacing:.05em}#amount{display:none}#percent{margin-left:auto}}
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="0">This game needs a browser with canvas support.</canvas>
 <div id="load">
 <img id="photo" src="loading.jpg" alt="" decoding="async" fetchpriority="high">
-<svg id="panel" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <!-- rally.json, every tenth point in race order, north up. -->
-    <path id="road" pathLength="100" d="M297.4,451 294.1,451.1 290.8,451.2 287.5,451.4 284.2,451.8 281,452.5 277.9,453.4 274.8,454.6 272,456.2 269.2,458 266.6,460 264,462 261.4,464.1 258.9,466.2 256.3,468.2 253.6,470.1 250.9,471.9 248,473.5 245,474.8 241.8,475.7 238.6,476 235.3,475.7 232.1,474.9 229.1,473.7 226.1,472.2 223.3,470.5 220.6,468.7 218,466.7 215.4,464.7 212.9,462.5 210.5,460.2 208.3,457.8 206.2,455.3 204.4,452.5 203,449.6 202.1,446.4 201.7,443.2 202.1,439.9 202.9,436.7 204.2,433.7 205.8,430.9 207.7,428.2 209.8,425.6 212,423.2 214.3,420.9 216.8,418.7 219.3,416.6 222,414.6 224.6,412.7 227.3,410.7 229.8,408.7 232.3,406.5 234.6,404.2 236.4,401.4 237.4,398.3 237.2,395 236.4,391.9 235.1,388.8 233.7,385.9 232.1,383 230.6,380.1 229.1,377.1 227.8,374.1 226.7,371 225.8,367.9 225.2,364.6 225,361.3 225.3,358.1 226.1,354.9 227.6,352 229.6,349.4 232.1,347.2 234.6,345.2 237.3,343.2 239.9,341.3 242.5,339.2 244.8,336.9 246.7,334.2 247.7,331.1 247.7,327.8 247.3,324.5 246.6,321.3 245.8,318.1 245.1,314.9 244.7,311.7 244.9,308.4 246,305.3 247.9,302.6 250.1,300.2 252.6,298.1 255.2,296 257.8,294 260.3,291.8 262.6,289.6 264.7,287 266.6,284.3 268.1,281.4 269.6,278.5 271,275.5 272.5,272.6 274.2,269.8 276.2,267.1 278.5,264.9 281.2,263 284,261.3 286.9,259.7 289.8,258.1 292.6,256.4 295.2,254.4 297.4,251.9 299.1,249.2 300.5,246.2 301.7,243.1 302.7,240 303.7,236.9 304.8,233.8 306.1,230.7 307.5,227.8 309.2,224.9 311.1,222.3 313.2,219.8 315.6,217.5 318.2,215.6 321.1,214 324.2,212.9 327.4,212.2 330.7,212 333.9,212.3 337.1,213.1 340.1,214.5 342.8,216.4 345.1,218.8 346.9,221.5 348.1,224.5 348.1,227.8 346.2,230.4 343.6,232.4 340.9,234.3 338.5,236.5 336.7,239.2 336,242.4 336.3,245.7 337.5,248.7 339.7,251.2 342.4,253 345.4,254.4 348.4,255.8 351.4,257.2 354.1,258.9 356.3,261.3 357.7,264.3 358.2,267.6 358.1,270.8 357.5,274.1 356.2,277.1 354.4,279.8 352,282.1 349.3,283.9 346.3,285.4 343.3,286.7 340.2,287.8 337.2,289 334.1,290.2 331.1,291.4 328.1,292.8 325.2,294.4 322.4,296.2 319.9,298.2 317.6,300.6 315.7,303.3 314,306.1 312.6,309.1 311.3,312.1 310,315.1 308.7,318.1 307.2,321 305.5,323.9 303.5,326.4 301.1,328.7 298.6,330.8 295.8,332.6 293,334.3 290.1,335.8 287.2,337.3 284.2,338.7 281.2,340.1 278.3,341.6 275.4,343.2 272.6,345 269.9,346.8 267.4,348.9 265,351.1 262.9,353.7 261.2,356.4 259.9,359.5 259.2,362.7 259,365.9 259.3,369.2 259.9,372.4 260.9,375.6 262.3,378.5 264,381.3 266.1,383.9 268.7,385.9 271.6,387.4 274.8,388 278.1,388 281.4,387.7 284.7,387.5 288,387.4 291.2,387.8 294.4,388.8 297.2,390.4 299.7,392.5 301.6,395.2 302.4,398.3 301.6,401.5 300.1,404.4 298.5,407.3 297.4,410.4 298.1,413.5 300.2,416 302.9,417.8 305.9,419.2 309.1,420.1 312.3,420.6 315.6,420.7 318.9,420.6 322.1,420.5 325.4,420.7 328.6,421.5 331.4,423.2 333.8,425.5 335.6,428.2 336.9,431.2 337.4,434.4 337.2,437.7 336.2,440.8 334.5,443.7 332.4,446.2 329.8,448.1 326.8,449.5 323.6,450.3 320.4,450.8 317.1,451 313.8,451 310.5,451.1 307.2,451.1 303.9,451 300.6,451Z"/>
-    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M32 0H0V32" fill="none" stroke="#aac2c4" opacity=".13"/>
-    </pattern>
-  </defs>
-  <rect x="48" y="32" width="464" height="656" fill="#092331" fill-opacity=".96"/>
-  <rect x="48" y="32" width="464" height="4" fill="#ff9b49"/>
-  <image x="72" y="56" width="64" height="64" href="icon.png"/>
-  <text x="152" y="88" font-size="32" fill="#fff2d9">SARFARANGA RALLY</text>
-  <text x="152" y="120" font-family="Naskh,serif" font-size="20" fill="#ff9b49" lang="ur" direction="rtl" text-anchor="end">سرفرنگا ریلی</text>
-  <path d="M72 144H488" stroke="#385562"/>
-  <g id="data">
-    <text x="72" y="176">Sarfaranga cold desert   /   Skardu   /   2,236 m</text>
-    <rect x="72" y="192" width="416" height="304" fill="#102f3e"/>
-    <rect x="72" y="192" width="416" height="304" fill="url(#grid)"/>
-    <g fill="none" stroke-linejoin="round" stroke-linecap="round">
-      <use href="#road" stroke="#557580" stroke-width="5"/>
-      <use id="fill" href="#road" stroke="#ff9b49" stroke-width="5"/>
-    </g>
-    <g fill="#fff2d9"><circle cx="223.3" cy="470.5" r="3"/><circle cx="229.8" cy="408.7" r="3"/><circle cx="242.5" cy="339.2" r="3"/><circle cx="274.2" cy="269.8" r="3"/><circle cx="327.4" cy="212.2" r="3"/><circle cx="357.7" cy="264.3" r="3"/><circle cx="307.2" cy="321" r="3"/><circle cx="262.3" cy="378.5" r="3"/><circle cx="312.3" cy="420.6" r="3"/></g>
-    <circle cx="297.4" cy="451" r="6" stroke="#fff2d9" stroke-width="2" fill="#ff9b49"/>
-    <text x="88" y="472" fill="#fff2d9">5.00 km</text>
-    <text x="472" y="224" text-anchor="end">N ↑</text>
-    <text x="72" y="528" id="amount">Game data</text>
-    <text x="488" y="528" id="percent" text-anchor="end" fill="#ff9b49" font-size="32">0%</text>
-    <rect x="72" y="552" width="416" height="4" fill="#385562"/>
-    <foreignObject x="72" y="576" width="416" height="72">
-      <div xmlns="http://www.w3.org/1999/xhtml" id="msg" role="status">Loading Sarfaranga…</div>
-    </foreignObject>
-    <a href="credits.html" target="_blank" rel="noopener"><text x="488" y="664" text-anchor="end">Credits</text></a>
-  </g>
+<div id="panel">
+<header>
+<div class="place">SKARDU &nbsp; / &nbsp; 5.00 KM</div>
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sarfaranga Rally" viewBox="0 0 420 135">
+<g transform="translate(12 0) skewX(-10)" fill="#fff5dd" fill-rule="evenodd">
+<path transform="translate(0 0)" d="M7 0H34V11H13V21L34 32V57L27 64H0V53H21V41L0 30V7Z"/>
+<path transform="translate(39 0)" d="M9 0H29L38 64H25L24 52H14L13 64H0ZM15 41H23L19 9Z"/>
+<path transform="translate(82 0)" d="M0 0H28L35 7V33L29 39L36 64H22L16 41H13V64H0ZM13 11V30H22V11Z"/>
+<path transform="translate(123 0)" d="M0 0H33V12H13V27H29V38H13V64H0Z"/>
+<path transform="translate(161 0)" d="M9 0H29L38 64H25L24 52H14L13 64H0ZM15 41H23L19 9Z"/>
+<path transform="translate(204 0)" d="M0 0H28L35 7V33L29 39L36 64H22L16 41H13V64H0ZM13 11V30H22V11Z"/>
+<path transform="translate(245 0)" d="M9 0H29L38 64H25L24 52H14L13 64H0ZM15 41H23L19 9Z"/>
+<path transform="translate(288 0)" d="M0 0H13L25 34V0H37V64H24L12 31V64H0Z"/>
+<path transform="translate(330 0)" d="M7 0H35V12H13V53H23V37H18V26H35V64H7L0 57V7Z"/>
+<path transform="translate(370 0)" d="M9 0H29L38 64H25L24 52H14L13 64H0ZM15 41H23L19 9Z"/>
+</g>
+<g transform="translate(12 71) skewX(-10)" fill="#ffa54e" fill-rule="evenodd">
+<path transform="translate(0 0)" d="M0 0H28L35 7V33L29 39L36 64H22L16 41H13V64H0ZM13 11V30H22V11Z"/>
+<path transform="translate(41 0)" d="M9 0H29L38 64H25L24 52H14L13 64H0ZM15 41H23L19 9Z"/>
+<path transform="translate(84 0)" d="M0 0H13V52H31V64H0Z"/>
+<path transform="translate(120 0)" d="M0 0H13V52H31V64H0Z"/>
+<path transform="translate(149 0)" d="M0 0H14L20 25L26 0H39L26 40V64H13V40Z"/>
+</g>
 </svg>
+<div lang="ur" dir="rtl">سرفرنگا ریلی</div>
+</header>
+<footer>
+<div id="status"><div id="msg" role="status">Loading Sarfaranga…</div><span id="amount">Game data</span><span id="percent">0%</span></div>
+<svg id="profile" viewBox="0 0 500 68" preserveAspectRatio="none" fill="none" stroke-linejoin="round">
+  <!-- Elevation every 20 metres, starting at the timing line. -->
+  <defs><path id="road" pathLength="100" d="M0,39.4 2,39.4 4,39.4 6,39.4 8,39.4 10,39.3 12,39.0 14,37.7 16,35.2 18,31.7 20,28.3 22,25.8 24,25.4 26,26.9 28,29.2 30,31.3 32,32.3 34,31.6 36,29.5 38,27.0 40,24.6 42,22.8 44,22.5 46,23.8 48,26.0 50,28.3 52,30.3 54,31.6 56,32.0 58,29.8 60,25.3 62,28.0 64,31.2 66,30.7 68,28.3 70,25.1 72,22.4 74,21.8 76,24.4 78,28.8 80,33.8 82,38.1 84,40.5 86,38.4 88,34.1 90,37.6 92,42.7 94,45.1 96,46.4 98,48.0 100,49.6 102,51.3 104,51.8 106,51.3 108,49.3 110,46.6 112,44.1 114,42.6 116,43.6 118,46.9 120,51.0 122,54.3 124,54.5 126,51.0 128,53.4 130,57.1 132,56.9 134,55.0 136,52.3 138,49.3 140,46.6 142,44.9 144,45.2 146,47.7 148,51.1 150,54.8 152,58.1 154,60.2 156,59.9 158,57.8 160,55.3 162,53.9 164,54.5 166,56.5 168,58.8 170,61.0 172,62.3 174,61.5 176,57.2 178,55.7 180,59.0 182,57.8 184,52.3 186,45.2 188,37.5 190,30.2 192,24.9 194,23.7 196,26.3 198,29.1 200,28.6 202,24.7 204,20.0 206,17.3 208,18.1 210,21.0 212,24.6 214,27.9 216,30.0 218,30.5 220,29.7 222,28.7 224,27.8 226,24.6 228,19.6 230,20.5 232,24.9 234,25.5 236,22.7 238,18.8 240,15.0 242,12.3 244,12.2 246,14.7 248,18.4 250,22.4 252,26.4 254,29.9 256,31.9 258,31.9 260,30.5 262,28.6 264,26.7 266,25.2 268,24.9 270,26.4 272,29.0 274,31.9 276,33.8 278,33.5 280,31.1 282,27.7 284,24.6 286,23.0 288,23.6 290,25.6 292,27.8 294,28.9 296,27.4 298,23.3 300,18.0 302,12.5 304,7.6 306,4.8 308,4.8 310,6.9 312,9.6 314,12.2 316,14.1 318,14.2 320,10.6 322,6.3 324,10.9 326,16.0 328,19.9 330,24.9 332,30.9 334,37.0 336,43.1 338,48.8 340,52.7 342,52.9 344,49.3 346,44.0 348,38.7 350,34.8 352,31.5 354,26.7 356,26.6 358,30.9 360,32.8 362,34.0 364,35.9 366,38.2 368,40.6 370,42.7 372,44.0 374,43.5 376,41.3 378,38.5 380,36.6 382,36.3 384,37.1 386,38.3 388,39.3 390,40.7 392,41.7 394,42.4 396,41.8 398,39.3 400,35.6 402,31.7 404,28.8 406,28.2 408,29.9 410,32.7 412,35.6 414,38.2 416,39.6 418,39.2 420,37.7 422,35.8 424,33.9 426,32.2 428,31.4 430,32.0 432,33.3 434,35.0 436,36.5 438,37.2 440,36.3 442,33.6 444,30.2 446,27.1 448,25.7 450,26.7 452,29.4 454,32.6 456,35.3 458,36.3 460,34.9 462,31.9 464,28.3 466,24.7 468,21.2 470,18.8 472,18.5 474,20.2 476,22.9 478,25.8 480,28.7 482,31.4 484,34.0 486,36.4 488,38.2 490,39.1 492,39.4 494,39.4 496,39.4 498,39.4 500,39.4"/></defs>
+  <path stroke="#fff5dd" opacity=".4" d="M0 60v8H500v-8M50 64v4M100 60v8M150 64v4M200 60v8M250 64v4M300 60v8M350 64v4M400 60v8M450 64v4"/>
+  <use href="#road" stroke="#fff5dd" opacity=".6" stroke-width="1.4"/>
+  <use href="#road" id="fill" stroke="#ffa54e" stroke-width="2.5"/>
+</svg>
+<div id="data"><span id="tip">Tap the left or right arrow for small steering corrections at speed.</span><a href="credits.html" target="_blank" rel="noopener">Credits</a></div>
+</footer>
+</div>
 <div class="motion"><div class="pulse"></div></div>
 </div>
 <script>
 const photo = document.getElementById('photo');
-photo.decode().then(() => photo.classList.add('sharp'), () => {});
+// The old 2100 × 900 showroom still contains a standing pilot.
+photo.decode().then(() => {
+  if (photo.naturalWidth !== 2100 || photo.naturalHeight !== 900) photo.classList.add('sharp');
+}, () => {});
+const tip = document.getElementById('tip');
+const notes = [tip.textContent, 'Tap the brake and steer to start a drift. More throttle makes it wider.', 'Tap Space to pull the handbrake into a tight turn.'];
+let note = 0;
+const tips = setInterval(() => { tip.textContent = notes[++note % notes.length]; }, 6500);
 </script>
 <script src="$GODOT_URL"></script>
 <script>
@@ -114,18 +139,20 @@ const cfg = $GODOT_CONFIG, dev = new URLSearchParams(location.search).getAll('a'
 const manifest = ''; // Filled by split.mjs
 // This mark hops in steps on purpose. A smooth one repaints the page all the time and doubled the loading time.
 const stageMotion = document.querySelector('.motion').cloneNode(true);
-stageMotion.firstElementChild.style.top = '608em';
 window.rallyStage = on => on ? document.body.append(stageMotion) : stageMotion.remove();
 let safety;
 window.rallyReady = (seconds = .36) => {
   const cover = el('load');
   if (!cover || cover.classList.contains('off') || el('msg').className === 'bad') return;
   clearTimeout(safety);
+  clearInterval(tips);
   cover.style.setProperty('--fade', Math.max(0, Math.min(.4, seconds) - .12) + 's');
   cover.classList.add('off');
   setTimeout(() => cover.remove(), 450);
 };
 const fail = t => {
+  clearInterval(tips);
+  el('panel').classList.add('failed');
   el('panel').classList.remove('busy');
   el('msg').textContent = t;
   el('msg').className = 'bad';
@@ -138,7 +165,7 @@ function progress(now, all) {
   el('amount').textContent = mb(now) + ' / ' + mb(all) + ' MB';
   el('percent').textContent = Math.floor(percent) + '%';
   el('panel').classList.toggle('busy', now >= all);
-  el('msg').textContent = now < all ? 'Loading Sarfaranga…' : 'Preparing the start line…';
+  el('msg').textContent = now < all ? 'Loading Sarfaranga…' : 'Preparing the stage';
 }
 async function loadPack(engine, size, update) {
   const response = await fetch(manifest);
