@@ -2,14 +2,14 @@
 // For an automatic full race use node tools/web/play.mjs [outdir] --race=5,Medium,2
 // Env: ARGS="&a=weather=rain"  SECS=40 (seconds of driving)  AUTOPILOT=1 (full lap)  CPU=1  HEADLESS=1
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(f => fs.existsSync(f));
+const exe = process.env.CHROME || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(f => fs.existsSync(f));
 const args = new URLSearchParams(process.env.ARGS || '');
 const raceFlag = process.argv.slice(2).find(x => x.startsWith('--race='));
 if (raceFlag) args.append('a', raceFlag.slice(2));
 const race = args.getAll('a').find(x => x.startsWith('race='));
 const out = process.argv.slice(2).find(x => !x.startsWith('--')) || 'build/webplay'; fs.mkdirSync(out, { recursive: true });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sar-')), port = 9344, wait = ms => new Promise(r => setTimeout(r, ms));
-const p = spawn(exe, [`--user-data-dir=${dir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', '--window-size=1366,768', '--window-position=0,0', ...(process.env.HEADLESS ? ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : []), 'about:blank'], { stdio: 'ignore' });
+const p = spawn(exe, [`--user-data-dir=${dir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', '--window-size=1366,768', '--window-position=0,0', ...(process.env.HEADLESS ? ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : []), ...(process.env.CHROME_ARGS || '').split(' ').filter(Boolean), 'about:blank'], { stdio: 'ignore' });
 try {
   let tab; for (let i = 0; i < 40 && !tab; i++) { await wait(500); try { tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page'); } catch {} }
   const ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); let id = 0; const on = {}, log = [];
@@ -56,4 +56,4 @@ try {
   }
   if (process.env.TRACE) { console.log('getParameter', await js('JSON.stringify(Object.entries(PQ).sort((a,b)=>b[1][1]-a[1][1]).slice(0,8))')); console.log('links', await js('LK.length')); console.log(await js("LK.slice(-14).map(x=>x.join(' | ')).join('\\n')")); }
   console.log(log.filter(l => l.startsWith('PERF')).slice(-2).join('\n')); console.log('errors:', [...new Set(log.filter(l => /error/i.test(l)))].slice(0, 12).join('\n') || 'none');
-} finally { spawn('taskkill', ['/F', '/T', '/PID', p.pid]); await wait(1500); try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} process.exit(process.exitCode || 0); }
+} finally { process.platform === 'win32' ? spawn('taskkill', ['/F', '/T', '/PID', p.pid]) : p.kill('SIGKILL'); await wait(1500); try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} process.exit(process.exitCode || 0); }
