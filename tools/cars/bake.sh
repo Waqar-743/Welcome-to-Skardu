@@ -26,6 +26,11 @@ case "$1" in
     fi
     if [ "$1" = after ]; then
       capture 640x360 motion photos.gd -- --motion
+      capture 1280x720 driver photos.gd -- --driver
+      capture 1280x720 pilot pilot_shots.gd
+      python3 tools/cars/pilot.py --sheet
+      mkdir -p "$out/pilot"
+      cp /content/pilot/*.jpg "$out/pilot/"
     fi
     mv /content/review/*.jpg "$out"
     cd "$out"
@@ -54,8 +59,13 @@ PY
     exit 0
     ;;
 esac
+python3 -B tools/cars/check.py
 /content/blender/blender -b --python-exit-code 1 -P tools/cars/build.py
-/content/godot --headless --path game -s ../tools/cars/pack.gd
+python3 tools/cars/pilot.py
 /content/godot --headless --path game --import > /content/import.log 2>&1
+for script in pack pilot_pack; do
+  /content/godot --headless --path game -s "../tools/cars/$script.gd"
+done
 cd game/vehicles
-zip -q /content/baked.zip {jeep,compact,pickup,wagon,tyre}{,_lod}.res cabin*.res wear.jpg
+test $(( $(stat -c%s wear.jpg) + $(stat -c%s pilot.webp) )) -le 2260792
+zip -q /content/baked.zip {jeep,compact,pickup,wagon,tyre}{,_lod}.res cabin*.res wear.jpg pilot{,_stand}.res pilot.webp

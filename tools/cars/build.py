@@ -28,30 +28,51 @@ tags=[]
 primitive,primitive_box=part,box
 def part(c,v,f):
     primitive(c,v,f)
+    if material.get(c)==PAINT:
+        # The depth of the basecoat should not jump at each tessellation.
+        for color in colors[-len(v):]:
+            color[:3]=[min(.7,(k/255)**2.2) for k in bytes.fromhex(c)]
     tags.extend([material.get(c,0)]*len(v))
 
 # A fixed bevel width keeps long, thin pressed parts seated on the skin.
 def box(c,x,y,z,w,h,l,b=0,rot=0):
     u,t,v=w/2,h/2,l/2
     b=min(b,u*.75,v*.75,t*.75,.012 if material.get(c)==PAINT else .036)
-    if not b:
-        primitive_box(c,x,y,z,w,h,l,b,rot)
+    if b<.005 or (b<=.009 and material.get(c)!=PAINT and max(w,h,l)<.12):
+        primitive_box(c,x,y,z,w,h,l,0,rot)
         return
     mat=Matrix.Rotation(rot,3,"X")
-    rings=[]
-    for dy,d in [(-t,b*.68),(-t+b,0),(t-b,0),(t,b*.68)]:
-        a,k=u-d,v-d
-        bevel=b-d*.78
-        pts=[(-a+bevel,-k),(-a,-k+bevel),(-a,k-bevel),(-a+bevel,k),
-             (a-bevel,k),(a,k-bevel),(a,-k+bevel),(a-bevel,-k)]
-        rings.append([V((x,y,z))+mat@V((i,dy,j)) for i,j in pts])
-    loft(c,rings)
+    pts=[(-u+b,-v),(-u,-v+b),(-u,v-b),(-u+b,v),
+         (u-b,v),(u,v-b),(u,-v+b),(u-b,-v)]
+    rings=[[V((x,y,z))+mat@V((i,dy,j)) for i,j in pts] for dy in [-t+b,t-b]]
+    # Four corners on each flat end and eight around the rolled shoulder.
+    # Avoid tiny faces where adjacent bevels meet.
+    ends=[[V((x,y,z))+mat@V((i,dy,j)) for i,j in
+           [(-u+b,-v+b),(-u+b,v-b),(u-b,v-b),(u-b,-v+b)]] for dy in [-t,t]]
+    quads=[(i,(i+1)%8,8+(i+1)%8,8+i) for i in range(8)]
+    for offset,cap in [(0,16),(8,20)]:
+        quads.append(tuple(range(cap,cap+4)))
+        for i in range(4):
+            k=offset+2*i
+            quads.extend([(cap+i,k,k+1),(cap+i,k+1,offset+(2*i+2)%8,cap+(i+1)%4)])
+    part(c,rings[0]+rings[1]+ends[0]+ends[1],quads)
 # Decals occupy the upper half. The lower half is an isotropic dirt tile.
 rng=np.random.default_rng(17)
 grain=np.full((1024,1024),211.)
 for n,a in [(12,9),(60,15),(256,17),(1024,10)]:
     grain+=np.asarray(Image.fromarray(rng.normal(0,a,(n,n)).astype("f")).resize((1024,1024)))
 im=Image.fromarray(grain.clip(0,255).astype("uint8")).convert("RGB")
+# Below the crew plate, R holds soil, G is chipped enamel, B is fine lacquer.
+# A neutral guard around each chip survives JPEG and trilinear filtering.
+tile=np.array(im)
+tile[756:,:,1]=218
+tile[756:,:,2]=rng.normal(178,18,(268,1024)).clip(0,255)
+for x,y in rng.integers((4,765),(1018,1006),size=(950,2)):
+    width=int(rng.integers(1,5))
+    tile[y-1:y+2,x-1:x+width+1,1]=147
+    tile[y,x:x+width,1]=26
+    tile[y+1,x:x+max(1,width-2),1]=58
+im=Image.fromarray(tile)
 dr=ImageDraw.Draw(im)
 def text(x,y,tx,sz,fill="white"):
     dr.text((x,y),tx,font=ImageFont.truetype("DejaVuSans-Bold.ttf",sz),fill=fill,anchor="mm")
@@ -160,16 +181,20 @@ def save(name,lod=2600):
             print(name,level,len(m.loop_triangles))
             if name in ("jeep","wagon","compact","pickup"):
                 assert len(m.loop_triangles)<=(2800 if level else 20000)
-            if name=="tyre": assert len(m.loop_triangles)<=1400
+            if name=="tyre": assert len(m.loop_triangles)<=(550 if level else 2100)
             if name.startswith("cabin_"):
-                assert len(m.loop_triangles)<=16000
+                assert len(m.loop_triangles)<=(2860 if level else 9000)
             for glass in [False,True]:
                 data=bytearray()
                 for tri in m.loop_triangles:
                     if (tri.material_index==2)!=glass:continue
-
+                    # Simplifying the mesh can collapse a face to a line.
+                    if tri.area<1e-9:continue
                     for l in reversed(tri.loops):
-                        nx,nz,ny=m.corner_normals[l].vector
+                        n=m.corner_normals[l].vector
+                        if n.length_squared<.5:n=tri.normal
+                        nx,nz,ny=n
+                        assert .98<nx*nx+ny*ny+nz*nz<1.02,(name,level,l)
                         i=m.loops[l].vertex_index
                         x,z,y=m.vertices[i].co
                         c=m.color_attributes["tint"].data[i].color

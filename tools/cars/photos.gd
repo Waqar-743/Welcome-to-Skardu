@@ -159,8 +159,8 @@ func driver_photos(id, camera, stage):
 
 func detail_photos(camera, stage):
 	var weather = root.get_node("Weather")
-	for id in ["jeep","wagon","pickup","compact","tyre","driver","cabin","cabin_lod"]:
-		for suffix in (["","_lod"] if id not in ["driver","cabin","cabin_lod"] else [""]):
+	for id in ["jeep","wagon","pickup","compact","tyre","pilot","cabin","cabin_lod"]:
+		for suffix in (["","_lod"] if id not in ["pilot","cabin","cabin_lod"] else [""]):
 			var mesh = load("res://vehicles/"+id+suffix+".res")
 			var triangles := 0
 			for s in mesh.get_surface_count():

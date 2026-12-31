@@ -6,8 +6,10 @@ uniform sampler2D grain : source_color, filter_linear_mipmap;
 global uniform float wetness;
 global uniform float snow_cover;
 uniform float grime;
+uniform vec3 finish_scale = vec3(1.);
 uniform float brakes;
 uniform bool rubber;
+uniform bool empty_seat;
 varying vec3 local;
 uniform float axle = 1.18;
 uniform float rake = .135;
@@ -97,18 +99,19 @@ void vertex(){
 			a=0.;
 		}
 		if(tag==8.) a=0.;
-		if(tag==6. || tag==7.){pivot=vec2(tag==6.?-.526:.144,1.24); a=sweep;}
+		if(tag==6. || tag==7.){pivot=vec2(tag==6.?-.563:.132,1.242); a=sweep;}
 		VERTEX.xy=pivot+turn(a)*(VERTEX.xy-pivot);
 		NORMAL.xy=turn(a)*NORMAL.xy;
-		if(tag==6. || tag==7.) VERTEX.z=(sloped?-.879:-.674)+(VERTEX.y-1.203)*rake;
+		if(tag==6. || tag==7.) VERTEX.z+=(sloped?-.269:-.064)+(VERTEX.y-1.203)*rake;
+		if(empty_seat && tag==2. && UV.y>1.1) VERTEX=vec3(.39,1.08,-.112);
 		UV.x=.5;
 	}
 }
 // Lower 24% of wear.jpg, below the labels. Explicit gradients avoid mip seams.
-float grain_at(vec2 p){
+vec3 grain_at(vec2 p){
 	vec2 uv=p*vec2(.8,3.33);
 	return textureGrad(grain,vec2(0.,.745)+fract(uv)*vec2(1.,.24),
-		dFdx(uv)*vec2(1.,.24),dFdy(uv)*vec2(1.,.24)).r;
+		dFdx(uv)*vec2(1.,.24),dFdy(uv)*vec2(1.,.24)).rgb;
 }
 vec3 rain_drops(vec2 coord){
 	vec2 cell=floor(coord);
@@ -141,8 +144,9 @@ void fragment(){
 	vec2 plane=upward>.63?local.xz:local.zy+vec2(.54,.53)*local.x;
 	if(abs(facing.z)>.63) plane=local.xy;
 	if(rubber) plane=local.zy+vec2(.54,.53)*local.x;
-	float grit=grain_at(plane);
-	float scratches=grain_at(plane*vec2(.34,2.65)+vec2(.23,.17));
+	vec3 grain_sample=grain_at(plane);
+	float grit=grain_sample.r;
+	float scratches=grain_at(plane*vec2(.34,2.65)+vec2(.23,.17)).r;
 	float film=clamp((.94-grit)*2.9,0.,1.);
 	float width=max(.0015,fwidth(plane.x)+fwidth(plane.y));
 	float near_detail=1.-smoothstep(.004,.014,width);
@@ -181,7 +185,14 @@ void fragment(){
 		if(!crew && side>.5) tint*=.82+.13*grit-.12*film;
 		if(inside) dirt=0.;
 	}
+	float chips=0.;
 	if(paint){
+		// Occluded returns retain dust even when the exposed panels wash clean.
+		float seam=1.-smoothstep(.48,.94,ao);
+		float lip=1.-smoothstep(.008,.049,abs(arch-.525));
+		dirt=clamp(finish_scale.z*(dirt+(.15+.36*grime)*(seam+.6*lip*side+.38*fan)),0.,.95);
+		float exposed=max(smoothstep(axle+.32,axle+.65,-z),side*max(lip,low));
+		chips=clamp(finish_scale.y*exposed*near_detail*(1.-smoothstep(.08,.53,grain_sample.g)),0.,1.);
 		float w=fwidth(z)+fwidth(y)+.001;
 		vec3 dressed=tint;
 		if(name_cell.x>.4 && facing.x*sign(local.x)>.55 && y>.4 && x>.70){
@@ -201,9 +212,12 @@ void fragment(){
 			dressed=mix(dressed,second,smoothstep(.222-e,.222+e,x)*(1.-smoothstep(.243-e,.243+e,x)));
 		}
 		tint=mix(dressed,tint,smoothstep(.31,.52,.88-grit)*.65);
-		tint*=.8+.14*grit;
+		float fade=upward*smoothstep(.87,1.26,y);
+		tint=mix(tint,vec3(.48,.451,.385),.045+.09*fade)*(.79+.16*grit);
+		tint=mix(tint,mix(vec3(.062,.053,.048),vec3(.44,.409,.35),smoothstep(.72,.99,chips)),chips);
 		// Subtle shallow pressings break up the reflection on broad panels.
 		vec2 wave=sin(plane*vec2(17.,23.)+plane.yx*5.)*.011+(.8-grit)*vec2(.021,.027);
+		wave+=vec2(grain_sample.b-.55,grit-.72)*.067*near_detail;
 		if(bonnet>.01){
 			float rib=(x-.27)/.045;
 			wave.x+=sign(local.x)*rib*exp(-rib*rib)*.36*bonnet;
@@ -217,7 +231,7 @@ void fragment(){
 	if(!inside && !label){
 		if(wetness>.01){
 			if(paint || steel || lens){
-				float runs=grain_at(plane.yx*vec2(.41,6.));
+				float runs=grain_at(plane.yx*vec2(.41,6.)).r;
 				vec3 drop=rain_drops(plane*57.)*near_detail;
 				beads=drop.z;
 				NORMAL=normalize(NORMAL+vec3(drop.xy*.64+vec2((runs-.8)*.072,0.),0.));
@@ -234,21 +248,24 @@ void fragment(){
 			snow=smoothstep(.51,.88,settle+film*.45-.085);
 		}
 	}
-	float rough=paint?.32:(steel?.4:(tyre?.84:.69));
-	float coat=paint?.24:(steel?.23:.024);
+	float rough=paint?.265+.085*film+.21*chips:(steel?.4:(tyre?.89:.69));
+	float coat=paint?.31*finish_scale.x*(1.-chips):(steel?.18:.024);
 	float metal=0.;
 	if(steel){
 		metal=kind==4.?.85:.52;
-		if(kind==4.) {rough=.19;coat=.57;}
+		if(kind==4.) {rough=.285+.09*film;coat=.415;}
 		if(kind==3.) {rough=.46;coat=.21;}
 		if(kind==12.) {rough=.38;coat=.27;metal=.3;tint*=1.39;}
 		tint*=.63+.34*grit;
 	}
 	if(kind==7.) {rough=.92;coat=.004;}
 	if(tyre){
-		coat=.037;
-		tint+=vec3(.053,.049,.044)*grit;
-		if(rubber && kind==11.) tint+=vec3(.04,.034,.029)*film;
+		coat=.018;
+		tint+=vec3(.034,.032,.029)*grit;
+		if(kind==11.){
+			float shoulder=rubber?abs(local.x):abs(local.z-(axle<1.12?1.858:2.04));
+			tint+=vec3(.108,.079,.051)*(.32+film)*smoothstep(.075,.136,shoulder);
+		}
 		if(kind==5.){
 			vec2 wheel= rubber ? local.yz : local.xy-vec2(.139,1.062);
 			float radius=length(wheel);
@@ -269,6 +286,11 @@ void fragment(){
 		float flute=.88+.12*cos(local.x*508.)*near_detail;
 		float prism=.91+.09*sin(y*410.)*near_detail;
 		tint*=flute*prism;
+		if(kind==8.){
+			float glint=abs(dot(NORMAL,VIEW));
+			tint*=.44+.76*smoothstep(.62,.98,glint)+.27*flute;
+			coat=.51;
+		}
 		if(z>1.){
 			// The stepped lens refracts a small circular reflector set behind it.
 			float compact=1.-step(1.12,axle);
@@ -310,12 +332,13 @@ void fragment(){
 	METALLIC=metal*(1.-cover);
 	vec3 r=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
 	float fresnel=pow(1.-clamp(dot(VIEW,NORMAL),0.,1.),3.);
-	vec3 sky=panorama(r,paint?.052+.48*cover:ROUGHNESS*.77);
-	EMISSION=sky*coat*(.48+2.65*fresnel)*(1.-cover)*ao*ao;
+	vec3 sky=panorama(r,paint?.105+.47*cover:ROUGHNESS*.77);
+	float reflection=paint?.31+2.55*fresnel:.48+2.65*fresnel;
+	EMISSION=sky*coat*reflection*(1.-cover)*ao*ao;
 	// Warm bounce off the desert keeps the shaded sidewalls and steel dish
 	// distinct, without filling the dark stamped returns between the spokes.
-	float bounce=tyre?.66:(kind==12.?.52:(steel?.29:(paint?.155:.145)));
-	EMISSION+=mix(tint,soil,dirt)*ao*(.48*moving+(label?(crew?.62:.23):bounce))*(1.-snow);
+	float bounce=tyre?.66:(kind==12.?.52:(steel?.34:(paint?.27:.23)));
+	EMISSION+=mix(tint,soil,dirt)*vec3(1.08,1.,.88)*ao*(.48*moving+(label?(crew?.62:.23):bounce))*(1.-snow);
 	EMISSION+=vec3(.19,.21,.23)*beads*(1.-cover);
 	if(rubber && kind==3.) EMISSION+=vec3(.085,.078,.068)*ao;
 	if(lens){

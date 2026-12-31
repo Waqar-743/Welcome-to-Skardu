@@ -22,8 +22,10 @@ PROFILE = [
     (-55, 66, -89, 64, 1), (-49, 68, -87, 69, 6),
     (-44, 69, -86, 73, 20), (-38, 70, -86, 77, 24),
     (-31, 72, -85, 82, 23), (-17, 75, -84, 89, 16),
-    (-9, 76, -83, 93, 11), (-2, 76, -82, 94, 8),
-    (5, 76, -83, 95, 6), (14, 75, -88, 96, 3),
+    (-9, 76, -83, 93, 11), (-6, 76, -82, 94, 10),
+    (-4, 76, -82, 94, 9), (-2, 76, -82, 94, 8),
+    (2, 76, -82, 95, 7), (5, 76, -83, 95, 6),
+    (8, 76, -84, 95, 5), (14, 75, -88, 96, 3),
     (24, 75, -87, 96, 0), (42, 74, -83, 93, 0),
     (62, 72, -78, 86, 0), (84, 61, -61, 69, 0),
     (99, 44, -41, 53, 0), (109, 12, -10, 24, 0)
@@ -61,18 +63,18 @@ def atlas():
     t = (x - 31) / 15.6
     arch = np.maximum(0, 1 - t*t)**.8
     mid = -2 + 1.1 * t
-    top, bottom = mid + 5.1 * arch, mid - 3.9 * arch
+    top, bottom = mid + 4.1 * arch, mid - 3.45 * arch
     reach = edge(1 - abs(t), .06)
     aperture = reach * edge(top - y) * edge(y - bottom)
     mix([98, 51, 40], reach * .63 * np.exp(-((y - top - 3.2) / .9)**2))
     mix([255, 186, 134], reach * .45 * np.exp(-((y - bottom + 1) / 1.2)**2))
-    mix([230, 211, 187], aperture)
+    mix([179, 151, 131], aperture * (.69 + .29*arch))
     r = np.hypot(x - 30, y + 1.7)
     mix([39, 23, 20], aperture * edge(6.1 - r))
     mix([107, 64, 42], aperture * edge(5 - r) * edge(-1 - y, 5))
     mix([14, 11, 15], aperture * edge(3.6 - r))
     mix([50, 26, 24], reach * .66 * np.exp(-((top - y) / 1.9)**2))
-    mix([255, 250, 231], aperture * spot(30 + np.sign(u - 360) * 2, .2, 1.25, 1.3))
+    mix([231, 211, 183], aperture * spot(30 + np.sign(u - 360) * 2, .1, .94, .97))
     mix([42, 24, 23], reach * np.exp(-((top - y) / 1.12)**2))
     noise = rng.normal(size=x.shape)
     brow = 15.9 + .055 * (x - 24) - .029 * np.maximum(x - 37, 0)**2
@@ -97,12 +99,20 @@ def atlas():
     mix([32, 23, 22], edge(4.1 - abs(y - moustache) + noise, 3) * edge(27 - x, 5)
         * (.65 + .34*edge(x - 3, 3) + .12*noise))
     mix([39, 29, 26], .62 * spot(0, -82, 8, 4) * (1 + grain))
-    canvas.paste(Image.fromarray(np.clip(rgb + noise[..., None]*2, 0, 255).astype("uint8")))
+    # Feather the front locks onto the forehead, with shorter hairs at the temples.
+    roots = 61 - 22*a*a + 2.1*np.sin(u*.063) + 1.4*np.cos(u*.13)
+    clumps = np.random.default_rng(53).normal(0,1,750)
+    roots += 2.8*np.sin(u*.032) + .95*np.cos(u*.21)
+    tufts = 1.65*clumps[(u + 9 + 4*np.sin(y*.105+u*.04)).astype(int)] + .88*np.cos(u*1.34+y*.35)
+    mix([43, 31, 30], edge(y - roots + tufts + noise, 13)*edge(a + .28, .45))
+    mix([178, 85, 68], .18*spot(12,-37,11,8) + .14*spot(43,-26,18,10))
+    canvas.paste(Image.fromarray(np.clip(rgb + noise[..., None]*3, 0, 255).astype("uint8")))
     # Strands follow the longitudinal UV of each clump.
     v, u = np.mgrid[:720, :296]
     shift = u + 2.4*np.sin(v*.025 + u*.043) + 1.4*np.cos(v*.052 + u*.04)
     fibres = rng.normal(0, 6, 320)[(shift + 6).astype(int)] + 4*np.cos(shift*.31) + 2*np.sin(shift*.79)
-    hair = np.clip(np.array([31, 30, 36]) + fibres[..., None]*1.23, 9, 65).astype("uint8")
+    fibres += 5*np.sin(shift*1.37) + 10*np.maximum(0, np.cos(shift*.146 + v*.015))**8
+    hair = np.clip(np.array([34, 30, 32]) + fibres[..., None]*1.31, 9, 79).astype("uint8")
     canvas.paste(Image.fromarray(hair), (728, 0))
     v, u = np.mgrid[:152, :1024]
     twill = 231 + 9*np.sin((u + v)*2.2) + 6*np.sin((u - v)*1.56) + rng.normal(0, 4, u.shape)
@@ -177,9 +187,20 @@ def face():
             z = front + (back-front)*.5*(1 - c)
             if c > 0:
                 z -= 14*c*(1 - c*c)  # cheek plane
-                z += 6*exp(-((abs(x)-31)/19)**2 - ((y-1)/10)**2)
-                z -= nose*exp(-(x/(9 if y > -31 else 11))**2)
-                z -= 7*exp(-((abs(x)-13)/5)**2 - ((y+42)/5)**2)
+                # Lid roll over the recessed socket, tear trough and cheek pad.
+                u = abs(x)
+                t = (u-31)/15.6
+                arch = max(0,1-t*t)**.8
+                mid = -2 + 1.1*t
+                z += 8*exp(-((u-31)/20)**2 - ((y-1)/12)**2)
+                z -= 4*exp(-t*t - ((y-mid)/5)**2)
+                z -= arch*(2.6*exp(-((y-mid-4*arch)/2.6)**2)
+                           + 1.7*exp(-((y-mid+4*arch)/2.1)**2))
+                z -= 3.5*exp(-((u-42)/16)**2 - ((y+21)/13)**2)
+                z -= nose*exp(-(x/(10.5+2*exp(-((y+39)/12)**2)))**2)
+                z -= 6*exp(-((u-13)/6)**2 - ((y+42)/6)**2)
+                z -= 2*exp(-(x/19)**2 - ((y+72)/3.6)**2)
+                z += 2.4*exp(-(x/23)**2 - ((y+68)/2.4)**2)
             # Keep the scalp within the swept locks.
             scalp = min(1, max(0, (y-35)/45))
             points.append((x*(1-.12*scalp), 1600+y, 250+z*(1-.09*scalp)))
@@ -220,14 +241,14 @@ def hair():
     rows, uv, shades = [], [], []
     for j, (z, y, rx, ry, arc) in enumerate(sweep):
         points, coords, tones = [], [], []
-        for i in range(49):
-            f = (i - 24)/24
+        for i in range(45):
+            f = (i - 22)/22
             a = arc*f + .062*sin(i*.23 + j*.56)*sin(pi*f)
             crest = (.5 - .5*cos(i*pi/2)) * (.63 + .26*sin(i*1.56 + j*.73))
             ridge = (5.1*crest - .8) * min(1, rx/40)
             points.append(((rx + ridge)*sin(a), 1600+y+(ry+ridge)*cos(a),
                            250+z + 13*f*f*max(0, 1-j/4)))
-            coords.append((740+i*5.65, 12+j*57))
+            coords.append((740+i*6.14, 12+j*57))
             tones.append(.72 + .28*crest)
         rows.append(points)
         uv.append(coords)
@@ -238,11 +259,15 @@ def hair():
     for j, (y, w, d, z) in enumerate([(1484, 42, 18, 329), (1496, 52, 31, 314),
                                       (1517, 58, 36, 307), (1550, 68, 47, 300),
                                       (1588, 79, 66, 283), (1630, 68, 50, 288)]):
-        rows.append([((w + 2*sin(8*t))*sin(t), y + (5 if j==0 else 2)*cos(7*t+.7),
-                      z + (d + 3*cos(9*t))*cos(t)) for t in np.linspace(-1.95, 1.95, 23)])
+        rows.append([((w + 1.4*sin(8*t))*sin(t), y + (3 if j==0 else 2)*cos(7*t+.7),
+                      z + (d + 1.6*cos(9*t))*cos(t)) for t in np.linspace(-1.95, 1.95, 23)])
     grid(rows, "e3e1e1", LOCK, np.stack(np.meshgrid(np.linspace(734, 1015, 23),
                                                       np.linspace(706, 12, 6)), axis=-1))
     for s in [-1, 1]:
+        for i in range(4):
+            x = s*(19+10*i)
+            cord([(x,1682-5*i,183+4*i,1.6), (x+s*4,1668-5*i,176+5*i,1.4),
+                  (x+s*7,1656-5*i,177+6*i,.32)], WHITE, 4, LOCK)
         # Fine wisps break the silhouette at the temple and beneath the tie.
         cord([(s*68,1653,202,2), (s*77,1631,214,2.1), (s*78,1615,221,1.6),
               (s*76,1606,220,.35)], WHITE, 4, LOCK)
@@ -269,7 +294,7 @@ def hair():
               (x-5, 1580-d, 389-d, 6), (x*.8-2, 1567-d, 371-d, 3),
               (x*.5+3, 1559-d, 353-d, .6)], WHITE, 6, LOCK)
     cord([(0, 1621, 358, 16), (0, 1621, 365, 14.8), (0, 1621, 369, 13),
-          (0, 1621, 369, 3)], INK, 10)
+          (0, 1621, 370, 3)], INK, 10)
     cord([(0, 1621, 365, 15), (0, 1621, 366, 15)], "976041", 10)
 
 
@@ -282,14 +307,15 @@ def label(fn, short=False):
 def jacket(standing):
     rings([(0, y, z, w, d) for y, w, d, z in [
         (822, 154, 108, 304), (925, 167, 115, 300), (995, 155, 108, 300),
-        (1010, 173, 115, 298), (1150, 186, 122, 298), (1240, 213, 132, 298),
+        (1010, 173, 115, 298), (1029, 174, 120, 296), (1042, 163, 105, 299),
+        (1061, 178, 118, 301), (1150, 186, 122, 298), (1240, 213, 132, 298),
         (1325, 226, 134, 307), (1380, 203, 93, 304)]], SLATE, 20)
     rings([(0, 1308, 303, 218, 136), (0, 1350, 310, 226, 130),
            (0, 1389, 303, 190, 109), (0, 1411, 301, 106, 90),
            (0, 1412, 291, 57, 60)], ORANGE, 20)
     rings([(0, 1306, 303, 219, 137), (0, 1312, 304, 221, 138)], CREAM, 20)
-    rings([(0, 1380, 299, 79, 78), (0, 1442, 285, 58, 65),
-           (0, 1513, 270, 54, 61), (0, 1576, 259, 58, 65)], "bc805a", 16, SKIN,
+    rings([(0, 1380, 299, 92, 83), (0, 1442, 285, 69, 74),
+           (0, 1513, 270, 61, 69), (0, 1576, 259, 60, 66)], "bc805a", 16, SKIN,
           [[q]*17 for q in [.63, .84, .83, .54]])
     # Open stand collar and welt.
     def collar(h, a):
@@ -315,7 +341,9 @@ def jacket(standing):
             lift = 44 if s < 0 else -35
             low = [(196, 1027+lift, 143, 16), (199, 1055+lift, 145, 61),
                    (203, 1110+lift, 159, 72), (209, 1150+lift, 186, 74)]
-        sleeve(low + [(210, 1227, 273, 78), (194, 1319, 302, 83), (176, 1360, 303, 68)], SLATE)
+        x, y, z, radius = low[-1]
+        sleeve(low + [(x-2,y+13,z+7,radius-9), (x+2,y+26,z+12,radius+3),
+                      (210, 1227, 273, 78), (194, 1319, 302, 83), (176, 1360, 303, 68)], SLATE)
         sleeve([(201, 1277, 284, 82), (191, 1340, 304, 85),
                 (168, 1380, 305, 74), (151, 1394, 307, 43), (143, 1397, 307, 4)], ORANGE)
         cord([(s*x, y, z, 5) for x, y, z in [(290, 1225, 270), (282, 1279, 284),
@@ -352,6 +380,7 @@ def trousers():
                    (x, 102, 304+lead, 66, 74), (x, 133, 304+lead, 61, 72),
                    (141*s, 249, 311+lead, 70, 81), (133*s, 326, 301+lead, 75, 89),
                    (133*s, 352, 287+lead, 70, 84), (129*s, 380, 280+lead, 77, 88),
+                   (129*s, 394, 272+lead, 72, 85), (129*s, 405, 274+lead, 79, 90),
                    (127*s, 418, 273+lead, 73, 87), (121*s, 445, 278+lead, 76, 86),
                    (109*s, 559, 283+lead*.8, 84, 101), (91*s, 748, 296, 97, 114),
                    (83*s, 812, 304, 94, 111), (74*s, 870, 302, 84, 109)]
@@ -396,27 +425,61 @@ def folded_arms():
         arm([(-156, 125, 29, 15), (-168, 149, 38, 13), (-193, 161, 56, 7)], "46403c", 8)
 
 
-def bake(standing):
+def geometry(standing):
     mesh.clear()
     face()
     hair()
     # Rest the chin slightly closer to the raised collar.
     for piece in mesh:
-        piece[:, :, 1] -= 12
+        piece[:, :, 1] -= 19
     count = sum(map(len, mesh))
     print("head triangles", count)
-    assert count <= 4000
+    assert count <= 4500
     jacket(standing)
     if standing:
         folded_arms()
         trousers()
     data = np.concatenate(mesh)
+    # Offset the standing hips towards the planted boot. Warp the side stripe,
+    # trouser folds and jacket together so trim follows the cloth.
+    pos = data[:,:,:3]
+    x,y,z = pos.transpose(2,0,1)
+    waves = [(1025,92,12,.013,.019),(1106,77,7,.024,-.014)]
+    if standing:
+        waves.append((395,103,15,.016,-.021))
+    dx,dy,dz = np.zeros_like(pos).transpose(2,0,1)
+    rise = np.zeros_like(y)
+    for centre,width,height,k,m in waves:
+        phase = k*x + m*z
+        fold = height*np.exp(-((y-centre)/width)**2)
+        dx += k*np.cos(phase)*fold
+        dy -= 2*(y-centre)/width**2*np.sin(phase)*fold
+        dz += m*np.cos(phase)*fold
+        rise += fold*np.sin(phase)
+    y += np.where(y>0,rise,0)
+    # Apply the shear to strand directions and its inverse transpose to normals.
+    n,t = data[:,:,3:6],data[:,:,12:15]
+    t[:,:,1] += t[:,:,0]*dx+t[:,:,1]*dy+t[:,:,2]*dz
+    n[:,:,1] /= 1+dy
+    n[:,:,0] -= dx*n[:,:,1]
+    n[:,:,2] -= dz*n[:,:,1]
+    if standing:
+        shift = 24*np.exp(-((y-862)/410)**2)
+        slope = -2*(y-862)*shift/410**2
+        x += shift
+        t[:,:,0] += slope*t[:,:,1]
+        n[:,:,1] -= slope*n[:,:,0]
+    n[:],t[:] = unit(n),unit(t)
     data[:, :, :3] += (0, 95, -300) if standing else (390, 0, 0)
     data[:, :, :3] *= .001
     name = "pilot_stand" if standing else "pilot"
     print(name, len(data), "triangles", data[:, :, :3].min((0, 1)), data[:, :, :3].max((0, 1)))
     assert len(data) <= (9000 if standing else 6500)
-    data.astype("<f4").tofile(OUT / (name + ".dat"))
+    return data.astype("<f4")
+
+
+def bake(standing):
+    geometry(standing).tofile(OUT / ("pilot_stand.dat" if standing else "pilot.dat"))
 
 
 def sheet():

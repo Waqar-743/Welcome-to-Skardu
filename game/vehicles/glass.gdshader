@@ -6,6 +6,7 @@ global uniform float wetness;
 varying vec3 local;
 uniform float phase;
 uniform float grime;
+uniform float tint_strength = .32;
 uniform float soak;             // water just thrown over the screen, wiped off within two seconds
 uniform float banner = 9.;      // top edge of the windscreen, which carries the event name
 uniform vec3 ink;
@@ -73,20 +74,24 @@ void fragment(){
 	bool lamp=local.y<1.16;
 	vec2 p=local.xy-vec2(local.x<.06?-.563:.132,1.242);
 	float arc=length(p);
-	float edge=smoothstep(.42,.53,arc)+1.-smoothstep(.03,.14,arc);
-	float across=abs(local.x)>.64 && local.z>-.45 ? local.z : local.x;
+	bool screen=front>.5 && local.z<-.2 && !lamp;
+	float th=atan(p.y,p.x)-.12;
+	float swept=smoothstep(.09,.115,arc)*(1.-smoothstep(.495,.52,arc))
+		*smoothstep(-.03,.03,th)*(1.-smoothstep(1.57,1.64,th));
+	float sill=1.-smoothstep(1.208,1.31,local.y);
+	float edge=screen?1.-.92*swept:.31+.69*sill;
+	float across=front>.5?local.x:local.z;
 	float noise=texture(grain,vec2(fract(across*.76),.75+.23*fract(local.y*2.1))).r;
-	float dirt=min(1.,edge)*smoothstep(.12,.59,1.-noise)*(.21+.79*grime);
+	float dirt=edge*(.29+.71*smoothstep(.12,.59,1.-noise))*(.28+.72*grime);
 	vec3 r=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
 	float inside=1.-smoothstep(1.38,1.8,length(VERTEX));
-	float grazing=1.-abs(dot(VIEW,NORMAL));
-	ALBEDO=mix(vec3(.06,.083,.1),vec3(.55,.44,.33),dirt);
-	ROUGHNESS=.18+.35*dirt;
-	EMISSION=(.34+.32*grazing)*panorama(r,.15)+dirt*.134;
+	float grazing=clamp(1.-abs(dot(VIEW,NORMAL)),0.,1.);
+	float fresnel=grazing*grazing*(.52+.48*grazing);
+	ALBEDO=mix(vec3(.044,.084,.088),vec3(.55,.44,.33),dirt);
+	ROUGHNESS=.16+.35*dirt;
+	EMISSION=(.52+.46*fresnel)*panorama(r,.057+.21*dirt)*vec3(.82,.96,1.)+dirt*.12;
 	float alpha_drop=0.;
-	if(max(wetness,soak)>.01 && inside>.4 && local.z<-.2 && front>.5 && !lamp){
-		float th=atan(p.y,p.x)-.12;
-		float swept=smoothstep(.09,.115,arc)*(1.-smoothstep(.495,.52,arc))*step(0.,th)*step(th,1.62);
+	if(max(wetness,soak)>.01 && inside>.4 && screen){
 		float at=acos(clamp(1.-th/.81,-1.,1.));
 		float since=min(mod(phase-at,TAU),mod(phase+at,TAU))/5.7;
 		float age=mix(9.,since,swept*(1.-soak));
@@ -99,10 +104,12 @@ void fragment(){
 		EMISSION=mix(EMISSION,wet,bead.z);
 		alpha_drop=bead.z*.82*max(wetness,soak);
 	}
-	ALPHA=mix(.51+.18*grazing,.063,inside)+dirt*(.21+wetness*.21);
+	ALPHA=min(.94,mix(tint_strength+.52*fresnel,.06,inside)+dirt*(.37+wetness*.13));
 	ALPHA=max(ALPHA,alpha_drop);
 	if(lamp){
 		float flutes=sin(local.x*571.)*(1.-smoothstep(.002,.008,fwidth(local.x)));
+		float facets=sin(local.y*326.)*(1.-smoothstep(.003,.013,fwidth(local.y)));
+		r=normalize(r+mat3(INV_VIEW_MATRIX)*vec3(.088*flutes,.042*facets,0.));
 		ALBEDO=vec3(.16,.197,.204)*(.88+.12*flutes);
 		ROUGHNESS=.105;
 		EMISSION=panorama(r,.032)*(.67+.3*flutes);

@@ -126,7 +126,7 @@ def cabin(kind):
     mark(first,5)
     tube(D,(.39,1.024,-.325),(.39,1.08,-.137),.047,14)
     first=len(verts)
-    section=[(.021*cos(i*tau/10),.022*sin(i*tau/10)) for i in range(11)]
+    section=[(.021*cos(i*tau/10),.022*sin(i*tau/10)) for i in range(10)]
     dash_ring(.39,1.08,-.112,.18,section,52)
     for i in range(64):
         def stitch(t):return (.39+.163*cos(t),1.08+.163*sin(t),-.098)
@@ -141,17 +141,21 @@ def cabin(kind):
         x,y=.39+.05*cos(i*tau/6),1.08+.05*sin(i*tau/6)
         tube(S,(x,y,-.068),(x,y,-.062),.004,6)
     box("e7b856",.39,1.26,-.111,.017,.045,.046,.006)
+    mark(first,2)
+    first=len(verts)
     for d in [-1,1]:
         x=.39+d*.177
         leather="403d39"
         # Short palm behind the knuckle line. Each finger follows the rim curvature.
-        ball(leather,x+d*.004,1.103,-.068,.035,.043,.025,12)
+        ball(leather,x+d*.004,1.11,-.068,.04,.052,.029,12)
+        ball("554f47",x+d*.011,1.112,-.049,.029,.038,.013,8)
         for i in range(4):
-            angle=.024+i*.126
+            angle=.024+i*.128
+            reach=[3.22,3.5,3.63,3.46][i]
             # Roll each cross-section from the back of the hand around the outside.
             rings=[]
             for t,rr in [(-.85,.012),(-.36,.012),(0,.011),(.52,.011),(1.09,.011),
-                        (1.61,.011),(2.17,.010),(2.82,.010),(3.4,.009),(3.57,.005)]:
+                        (1.61,.011),(2.17,.010),(2.82,.010),(reach-.14,.009),(reach,.005)]:
                 rings.append([(.39+d*((.18+(.034+rr*cos(u))*sin(t))*cos(angle)-rr*sin(u)*sin(angle)),
                     1.08+(.18+(.034+rr*cos(u))*sin(t))*sin(angle)+rr*sin(u)*cos(angle),
                     -.112+(.038+rr*cos(u))*cos(t)) for u in [k*tau/8 for k in range(8)]])
@@ -161,17 +165,18 @@ def cabin(kind):
         ball(leather,x-d*.042,1.146,-.111,.012,.012,.012,8)
         tube(leather,(x,1.096,-.066),(x+d*.026,1.057,-.01),.032,12,.039)
         tube("292827",(x+d*.013,1.076,-.039),(x+d*.026,1.056,-.011),.041,12,.044)
-        mark(first,2)
+        tube("c45832",(x+d*.022,1.063,-.021),(x+d*.026,1.056,-.011),.044,12,.045)
         # The glove end rotates about the wheel hub. Hold the elbow ring in
         # place inside the upper sleeve, so even crossed hands stay connected.
-        first=len(verts)
         loft("48515a",[[(.39+d*dx+rr*cos(i*tau/12),y+rr*sin(i*tau/12),z) for i in range(12)]
             for z,dx,y,rr in [(-.017,.201,1.061,.042),(.008,.204,1.052,.055),
                                (.021,.206,1.048,.052),(.033,.208,1.045,.058),
-                               (.065,.212,1.037,.062),(.096,.217,1.025,.063),
+                               (.065,.212,1.037,.062),(.083,.214,1.03,.067),
+                               (.092,.216,1.024,.057),(.104,.218,1.021,.066),
                                (.127,.22,1.016,.069),(.158,.223,1.012,.071),
                                (.19,.225,1.009,.072),(.206,.223,1.008,.07)]])
-        for i in range(first,first+8*12):uv[i]=(2,.82)
+        # Still steering group 2. V distinguishes hands from the empty showroom wheel.
+        for i in range(first,len(verts)):uv[i]=(2,1.23)
         first=len(verts)
     box(D,0,1.705,-.396,.279,.091,.043,.018)
     box(S,0,1.705,-.37,.26,.076,.012,.005)
@@ -184,6 +189,9 @@ def cabin(kind):
         tube(K,(x,1.242,-.613),(x+.064,1.257,-.613),.011,6,.007)
         tube(D,(x+.064,1.257,-.613),(x+.302,1.281,-.613),.006,6)
         box(K,x+.307,1.28,-.608,.041,.021,.019)
+        tube(W,(x,1.242,-.631),(x,1.242,-.608),.014,6)
+        for d in [-1,1]:
+            tube(K,(x+.307,1.28,-.616),(x+.307+d*.129,1.281,-.609),.005,5)
         panel("292827",[[(x+u,y,-.609) for u,y in
                          [(.107,1.286+d),(.307,1.27+d),(.514,1.286+d)]]
                          for d in [-.006,.006]])

@@ -5,6 +5,7 @@ func _initialize() -> void:
 	var suit := ShaderMaterial.new()
 	suit.shader = load("res://vehicles/pilot.gdshader")
 	suit.set_shader_parameter("fabric", load("res://vehicles/pilot.webp"))
+	suit.set_shader_parameter("breath", Vector2(Settings.PILOT_BREATH, Settings.PILOT_RATE))
 	for id in ["pilot", "pilot_stand"]:
 		var file := FileAccess.open("/content/%s.dat" % id, FileAccess.READ)
 		var data := file.get_buffer(file.get_length()).to_float32_array()

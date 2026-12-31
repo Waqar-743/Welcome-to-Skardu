@@ -12,12 +12,15 @@ class SeatedPilot:
 		multimesh=MultiMesh.new()
 		multimesh.transform_format=MultiMesh.TRANSFORM_3D
 		multimesh.use_colors=true
+		multimesh.use_custom_data=true
 		multimesh.instance_count=1
 		multimesh.set_instance_transform(0,Transform3D.IDENTITY)
 		multimesh.set_instance_color(0,Color.WHITE)
+		multimesh.set_instance_custom_data(0,Color(.5,.5,.5,.5))
 
 static var numbers: Texture2D
 static var helmeted: ArrayMesh
+static var lamp_bars: Dictionary = {}
 const CREWS := preload("res://event/crews.png")
 const PLAYER_ROW := 6
 var crew_row := PLAYER_ROW
@@ -37,6 +40,9 @@ var grime := 0.
 var previous_spin := 0.
 var grime_step := -1
 var driver: SeatedPilot
+var last_velocity := Vector3.ZERO
+var head_angles := Vector3.ZERO
+var look_angle := 0.
 var sun_wait := 0.
 var sun_target := 1.
 var sun_level := 1.
@@ -101,10 +107,13 @@ func build(id: StringName, ghost := false) -> void:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:
 		paint = finish(preload("res://vehicles/finish.gdshader"))
+		paint.set_shader_parameter("finish_scale",Vector3(Settings.CAR_COAT,Settings.CAR_CHIPS,Settings.CAR_DUST))
 		paint.set_shader_parameter("crews",CREWS)
 		paint.set_shader_parameter("crew_row",float(crew_row))
+		paint.set_shader_parameter("empty_seat",get_parent()!=null and "stand" in get_parent())
 		shell.set_surface_override_material(0,paint)
 		glass = finish(preload("res://vehicles/glass.gdshader"))
+		glass.set_shader_parameter("tint_strength",Settings.CAR_TINT)
 		shell.set_surface_override_material(1,glass)
 		dress(id)
 		driver = SeatedPilot.new()
@@ -132,8 +141,29 @@ func build(id: StringName, ghost := false) -> void:
 		tyres.material_override = tyre_finish
 	animate(0,0,PackedFloat32Array([0,0,0,0]))
 
+# Use measured acceleration during a race and the recorded heading and
+# speed during replay. Ignore jumps on recovery and cuts across the lap.
+func _pose(dt: float) -> void:
+	var car := get_parent()
+	if not car or dt<=0.: return
+	var velocity := Vector3.ZERO
+	if car is RigidBody3D:
+		velocity=car.linear_velocity
+	elif "speed" in car:
+		velocity=-global_basis.z*float(car.get("speed"))
+	var delta_v := velocity-last_velocity
+	last_velocity=velocity
+	var load_g := global_basis.transposed()*delta_v/(9.81*dt)
+	if delta_v.length_squared()>16.: load_g=Vector3.ZERO
+	var goal := Vector3(clampf(look_angle*2.6,-1.,1.)*Settings.PILOT_LOOK,
+		clampf(load_g.x,-1.,1.)*Settings.PILOT_LEAN,
+		-clampf(load_g.z,-1.,1.)*Settings.PILOT_LEAN)
+	head_angles=head_angles.lerp(goal,1.-exp(-dt/maxf(.001,Settings.PILOT_DELAY)))
+	driver.multimesh.set_instance_custom_data(0,Color(.5+head_angles.x,.5+head_angles.y,.5+head_angles.z,.5))
+
 func _process(dt: float) -> void:
 	if not is_visible_in_tree(): return
+	if driver and driver.visible and crew_row==PLAYER_ROW: _pose(dt)
 	sun_wait-=dt
 	if sun_wait<=0.:
 		sun_wait=1./Settings.CAR_SUN_RATE
@@ -165,7 +195,13 @@ func dress(id: StringName) -> void:
 	var dark := Color(look[1]).srgb_to_linear()
 	glass.set_shader_parameter("ink",Vector3(dark.r,dark.g,dark.b)*.8)
 	lamps=look[3]+look[4]
-	if not look[4].is_empty(): add_child(pods(look[4]))
+	if not look[4].is_empty():
+		if not lamp_bars.has(id): lamp_bars[id]=pods(look[4])
+		var bar := MeshInstance3D.new()
+		bar.mesh=lamp_bars[id]
+		bar.position.y=-.64
+		bar.material_override=paint
+		add_child(bar)
 	glow = MultiMeshInstance3D.new()
 	glow.position.y = -.64
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -184,7 +220,7 @@ func dress(id: StringName) -> void:
 	Weather.changed.connect(func(mode: StringName) -> void: glow.visible = mode!=&"clear")
 
 ## Round rally lamps on a bar, built here because the baked bodies do not have them.
-func pods(at: Array) -> MeshInstance3D:
+func pods(at: Array) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_uv(Vector2(.5,.82))
@@ -197,7 +233,10 @@ func pods(at: Array) -> MeshInstance3D:
 			var q := [Vector3(cos(u)*r0,sin(u)*r0,z0),Vector3(cos(v)*r0,sin(v)*r0,z0),Vector3(cos(v)*r1,sin(v)*r1,z1),Vector3(cos(u)*r1,sin(u)*r1,z1)]
 			for k: int in [0,1,2,0,2,3]:
 				var w: Vector3 = q[k]
-				st.set_normal(n if n!=Vector3.ZERO else Vector3(w.x,w.y,0.).normalized())
+				var normal := n if n!=Vector3.ZERO else Vector3(w.x,w.y,0.).normalized()
+				if tint.r>.5:
+					normal=(n-Vector3(w.x,w.y,0.)*6.).normalized()
+				st.set_normal(normal)
 				st.add_vertex(c+w)
 	for p: Vector4 in at:
 		for x: float in [-p.x,p.x]:
@@ -205,7 +244,7 @@ func pods(at: Array) -> MeshInstance3D:
 			ring.call(c,p.w*.45,.13,p.w*1.08,.035,Color(.018,.018,.02),Vector3.ZERO)
 			ring.call(c,p.w*1.08,.035,p.w*1.08,-.012,Color(.33,.33,.31),Vector3.ZERO)
 			ring.call(c,p.w*1.08,-.012,p.w*.93,-.012,Color(.33,.33,.31),Vector3.FORWARD)
-			ring.call(c,p.w*.93,-.004,p.w*.42,.012,Color(.55,.52,.44),Vector3.FORWARD)
+			ring.call(c,p.w*.93,-.012,p.w*.42,.012,Color(.55,.52,.44),Vector3.FORWARD)
 			ring.call(c,p.w*.42,.012,.001,.004,Color(.66,.62,.50),Vector3.FORWARD)
 	# Mounting bar behind the lamps.
 	var wide: float = at[-1].x+.12
@@ -219,11 +258,8 @@ func pods(at: Array) -> MeshInstance3D:
 			var out := Vector3(0,cos(k[1]),sin(k[1]))
 			st.set_normal(out)
 			st.add_vertex(bar+Vector3(k[0],0,0)+out*.02)
-	var node := MeshInstance3D.new()
-	node.mesh = st.commit()
-	node.position.y = -.64
-	node.material_override = paint
-	return node
+	st.index()
+	return st.commit()
 
 # pilot.py gives cloth alpha zero. Keep the jacket and harness below the
 # hair tie, dropping whole disconnected pieces including all three patches.
@@ -415,6 +451,7 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array,turns := Packed
 			set_grime(grime+metres/5000.)
 		paint.set_shader_parameter("brakes",1.7 if car.brake_amount>.1 else 0.)
 		if detail>0: return
+		look_angle=angle
 		paint.set_shader_parameter("instruments",Vector4(angle*4.2,car.rpm/8000.,car.speed_kmh()/160.,car.gear))
 		glass.set_shader_parameter("soak",car.splash.soak if "splash" in car else 0.)
 		glass.set_shader_parameter("phase",fposmod(Time.get_ticks_msec()*.0057,TAU))

@@ -63,4 +63,4 @@ for i,name in enumerate(["KESAR","SHIGAR","BRALDU","KACHO"]):
 text((512,512,1024,576),"SARFARANGA  RALLY",130)
 text((512,576,1024,640),"COLD  DESERT  STAGE",130)
 im.paste(strip,(0,640))
-im.save(F,quality=97,subsampling=0)
+im.save(F,quality=92,subsampling=0)

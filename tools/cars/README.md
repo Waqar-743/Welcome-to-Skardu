@@ -1,5 +1,26 @@
 # Rally vehicle bakes and verification
 
+## Current car and pilot bake
+
+Use a synced Linux cloud checkout with Godot 4.8 at /content/godot and the Blender 4.5 environment from prepare.sh. Run from the repository root. The Python geometry check needs NumPy and Pillow. There are no photo inputs.
+
+```sh
+set -e
+bash tools/cars/bake.sh
+for test in cars damage names; do
+  /content/godot --headless --path game --fixed-fps 60 --quit-after 4000 -s "res://tests/test_${test}.gd"
+done
+/content/godot --headless --path game -s ../tools/cars/photos.gd -- --wear-check
+bash tools/cars/bake.sh after real-cars
+DISPLAY=:9 /content/godot --path game --audio-driver Dummy --resolution 800x450 --fixed-fps 60 -s res://tests/test_names.gd
+```
+
+Return /content/baked.zip for extraction into game/vehicles and /content/real-cars.zip for review. The former contains the four shells, tyre, four cabins and default cabin with their LOD versions, wear.jpg, pilot.res, pilot_stand.res and pilot.webp. Use the full set from the same run. Check /content/import.log for errors. The graphical names run also exercises the helmet replacement, which headless skips.
+
+Review dress_sheet, names_sheet, clear_sheet, finish_sheet, the wheel and chase motion sheets, and the pilot subdirectory. The pilot comparison pairs show the static mesh and its MultiMesh instance from this bake. Check steer_left and steer_right for grip, head direction and shoulder clearance. Compare the opening grid and showroom to the supplied pictures. On the existing web export run `node tools/web/play.mjs OUT --race=5,Hard,1` after rebuilding with these resources. Compare loading, frame spikes and Medium FPS on the same laptop.
+
+## Historical round 2 captures
+
 Run from the repository root with the project Colab environment and `RIG=sar-cars`. The round 2 captures used Blender 4.5.3, Godot 4.8, Xvfb display 9 and the T4 through VirtualGL. Keep the Blender jobs on the synced rig so that the tests and images use the same assets. Stop the rig even on failure.
 
 ```sh

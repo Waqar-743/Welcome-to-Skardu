@@ -4,6 +4,10 @@ func _initialize() -> void:
 	for id in ["jeep","wagon","compact","pickup","tyre",
 			"cabin_jeep","cabin_wagon","cabin_pickup","cabin_compact"]:
 		var f := FileAccess.open("/content/"+id+".dat",FileAccess.READ)
+		if not f:
+			push_error("Missing geometry for "+id)
+			quit(1)
+			return
 		for level in 2:
 			var mesh := ArrayMesh.new()
 			for glass in 2:
@@ -22,7 +26,16 @@ func _initialize() -> void:
 			var path: String = id + suffix
 			if id.begins_with("cabin_"):
 				path = "cabin" + suffix + id.trim_prefix("cabin")
-			ResourceSaver.save(mesh,"res://vehicles/"+path+".res",ResourceSaver.FLAG_COMPRESS)
-			if id=="cabin_jeep":
-				ResourceSaver.save(mesh,"res://vehicles/cabin"+suffix+".res",ResourceSaver.FLAG_COMPRESS)
+			var surfaces := 1 if id=="tyre" or id.begins_with("cabin_") else 2
+			if mesh.get_surface_count()!=surfaces:
+				push_error("Unexpected surface count for "+path)
+				quit(1)
+				return
+			var names: Array[String]=[path]
+			if id=="cabin_jeep": names.append("cabin"+suffix)
+			for output in names:
+				if ResourceSaver.save(mesh,"res://vehicles/"+output+".res",ResourceSaver.FLAG_COMPRESS)!=OK:
+					push_error("Failed to save "+output)
+					quit(1)
+					return
 	quit()

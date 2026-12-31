@@ -508,3 +508,13 @@ const STAGE_ZOOM := .04 # Enlarge the course photograph more during preparation.
 const STAGE_DRIFT := 8. # Take more seconds to reach full enlargement.
 const GRID_EASE := .16 # Ease the preparation meter over more seconds.
 const MENU_PULLBACK := 2.4 # Allow more time to widen the live view on tall displays.
+# CARS
+const CAR_COAT := 1.0 # Reflect more sky in the paint.
+const CAR_CHIPS := 1.0 # Expose more primer on the leading edges and sills.
+const CAR_DUST := 1.0 # Leave more sand in the panel gaps and wheel spray.
+const CAR_TINT := .32 # Darken the windows when viewed from outside.
+const PILOT_LOOK := .34 # Turn the head farther into a bend in radians.
+const PILOT_LEAN := .095 # Tilt the head farther under acceleration in radians.
+const PILOT_DELAY := .16 # Take more seconds to follow a change of load.
+const PILOT_BREATH := .003 # Lift the chest farther with each breath in metres.
+const PILOT_RATE := .23 # Take more breaths per second.

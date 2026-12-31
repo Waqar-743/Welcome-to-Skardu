@@ -32,6 +32,7 @@ func portraits(car, prefix: String) -> void:
 		car.set_physics_process(false)
 		for lock in [-.56, .56]:
 			car.model.animate(lock, 0., PackedFloat32Array([0,0,0,0]))
+			for frame in 16: await process_frame
 			aim(car.model.driver.global_transform, Vector3(.39, 1.23, .15), Vector3.LEFT, 1.5, 43.)
 			await shot("steer_left" if lock < 0 else "steer_right")
 		car.model.animate(0., 0., PackedFloat32Array([0,0,0,0]))
@@ -146,11 +147,13 @@ func run() -> void:
 			" surfaces ", car.model.driver.mesh.get_surface_count())
 		clearance(id, car, pilot)
 		if not quick:
+			pilot.show()
 			await onboard(car, pilot, "before_" + id)
 			if id == "jeep":
 				await portraits(car, "before_")
 				await exterior(car, "before_")
-		pilot.show()
+		# Use the real MultiMesh so portraits, steering and motion exercise INSTANCE_CUSTOM.
+		pilot.hide()
 		await onboard(car, pilot, "onboard_" + id)
 		if id == "jeep":
 			await portraits(car, "head_")
@@ -158,7 +161,7 @@ func run() -> void:
 			var stand := MeshInstance3D.new()
 			stand.mesh = load("res://vehicles/pilot_stand.res")
 			root.add_child(stand)
-			pilot.hide()
+			car.model.driver.hide()
 			stand.transform = stage.translated_local(Vector3(-1.52, 0., -.44))
 			stand.position.y = world.height_at(stand.position.x, stand.position.z)
 			for key in ["front", "back", "side"]:
@@ -166,7 +169,7 @@ func run() -> void:
 				aim(stand.transform, Vector3.UP*.91, dir, 3.15, 35.)
 				await shot("standing_" + key)
 			stand.free()
-			pilot.show()
+			car.model.driver.show()
 			if not quick:
 				weather.set_mode(&"rain")
 				for i in 12: await process_frame
@@ -187,7 +190,6 @@ func run() -> void:
 				for mode in [0, 3]:
 					camera.mode = mode
 					camera._process(.033)
-					car.model.driver.hide()
 					await shot("driving_mode_%d" % mode)
 				await television(lap, car, pilot)
 		camera.target = null

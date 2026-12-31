@@ -33,7 +33,8 @@ def flank(side):
     stations=[-l+.115,-l+.175,-l+.228]
     for z in [-a,a]:
         stations.extend(z+.505*sin(t*pi/16) for t in range(-8,9))
-    stations.extend([-.62,-.5,-.395,.16,.29,.48,.59,l-.20,l-.108,l-.069])
+    stations.extend([-.62,.48,l-.20,l-.108,l-.069])
+    if jeep:stations.extend([-.542,-.511,.263,.29,.53])
     if pick:stations.extend([.871,.908,.962,.99])
     gaps=[-.5,.43] if jeep or small else [-.76,.295,.863 if pick else 1.147]
     for gap in gaps:
@@ -79,7 +80,10 @@ def flank(side):
             y=.876 if jeep else 1.087
             u=x-side*(.031 if jeep else .025)
             box(D,u,y,z-.121,.042,.063,.166,.009)
-            box(S if not small else K,u+side*.027,y+.009,z-.121,.018,.019,.149,.007)
+            # Pulled bridge on two posts above a dark finger recess.
+            line(S if not small else K,[(u+side*dx,y+.01,z-.121+t) for dx,t in
+                 [(.012,-.071),(.046,-.06),(.052,.05),(.015,.073)]],.011,6)
+            tube(W,(u,y-.044,z-.076),(u+side*.029,y-.044,z-.076),.014,8)
         if z<0 and (jeep or small):
             for y in [.629,.895]:
                 u=x-side*(.023 if jeep and y>.8 else .013)
@@ -141,7 +145,8 @@ def light(x,y,z,r):
     rings(K,[(.97,-.195),(.915,-.12)])
     rings(HEAD_COLOR,[(.915,-.12),(.712,.035),(.34,.153),(.02,.18)])
     tube(HEAD_COLOR,(x,y,z+r*.19),(x,y,z-r*.099),r*.182,10,r*.125)
-    rings(G,[(.923,-.181),(.65,-.269),(.03,-.314)])
+    rings(G,[(.977,-.193),(.66,-.269),(.19,-.311)])
+    plate(G,[(x+r*.19*cos(i*tau/20),y+r*.19*sin(i*tau/20),z-.311*r) for i in range(20)])
 
 def scoop():
     # Arched lip tapering into the bonnet. The mouth returns inside the lip.
@@ -208,9 +213,12 @@ def nose():
             box(K,x,.977,z-.011,.439,.227,.112,.044)
             box("c2bdb3",x,.977,z-.07,.39,.175,.033,.014)
             for d in [-1,1]:
-                tube("ece5d3",(x+d*.073,.98,z-.071),(x+d*.073,.98,z-.095),.068,12,.043)
-            for k in range(10):box(L,x+(k-5)*.03,.98,z-.094,.006,.145,.008)
-            box(HEAD_COLOR,x,.976,z-.098,.376,.16,.009)
+                u=x+d*.073
+                loft(HEAD_COLOR,[[(u+r*cos(i*tau/14),.98+r*sin(i*tau/14),z-depth)
+                     for i in range(14)] for r,depth in [(.074,.117),(.04,.097),(.01,.09)]],False)
+                tube(L,(u,.98,z-.092),(u,.98,z-.115),.012,8)
+            panel(G,[[(x+side*u,.978+h,z-.131+.01*(u/.18)**2+.006*(h/.08)**2)
+                       for h in (-.08,0,.08)] for u in (-.184,-.092,0,.092,.136)])
             box(O,side*.833,.974,z-.087,.067,.147,.035,.012)
             box(D,x,.804,z-.055,.277,.069,.056,.022)
             tube(K,(side*.452,.49,z-.18),(side*.499,1.,z-.20),.038)
@@ -229,9 +237,20 @@ def nose():
             if not jeep:
                 box(K,side*(w+.024),.553,zb-d*.158,.225,.201,.44,.053)
                 box("433e38",side*.481,.552,zb+d*.11,.273,.068,.022,.008)
-            if jeep:
+            if jeep or d<0:
                 x=side*.56
-                line("b54529",[(x-.039,.535,zb+d*.1),(x-.027,.461,zb+d*.143),(x+.027,.461,zb+d*.143),(x+.039,.535,zb+d*.1)],.017,8)
+                line("9c4227",[(x-.039,.535,zb+d*.1),(x-.027,.43,zb+d*.143),(x+.027,.43,zb+d*.143),(x+.039,.535,zb+d*.1)],.017,7)
+                tube(W,(x-.053,.526,zb+d*.11),(x+.053,.526,zb+d*.11),.012,6)
+    # Fairlead above the registration plate. The free end clips to the right shackle.
+    z=-l-.049
+    box(D,0,.643,z+.022,.36,.089,.092,.012)
+    for y in [.619,.669]:
+        tube(W,(-.152,y,z-.031),(.152,y,z-.031),.012,8)
+    for s in [-1,1]:
+        cyl(K,s*.141,.644,z-.042,.067,.014,7)
+    line("8a7c68",[(.058,.644,z-.022),(.106,.64,z-.069),(.295,.561,z-.081),
+                   (.512,.493,z-.076),(.544,.456,z-.06)],.009,6)
+    tube(W,(.46,.509,z-.075),(.512,.493,z-.076),.016,7)
 
 
 def greenhouse():
@@ -255,6 +274,11 @@ def greenhouse():
         box("929fa4",x*1.25,1.382,front+.126,.158,.119,.012,.005)
         box(D,side*.391,1.195,.557,.478,.601,.183,.061,.148)
         box("484440",side*.391,1.201,.452,.324,.445,.06,.018,.148)
+        for edge in [-1,1]:
+            xpad=side*.391+edge*.192
+            box("373536",xpad,1.189,.422,.079,.471,.135,.028,.148)
+            tube("786452",(xpad,1.014,.318),(xpad,1.39,.375),.006,5)
+            tube(W,(side*.391+edge*.076,1.45,.596),(side*.391+edge*.076,1.518,.606),.012,6)
         box(K,side*.391,1.584,.615,.28,.211,.149,.055)
         if side==1:
             crew_name((.391,1.384,.681),(.411,0,0),.059,.149)
@@ -286,7 +310,12 @@ def greenhouse():
                 for sign,lo,hi in [(1,b,t),(-1,bottom,upper)]:
                     tube(D,(x,low+.059,lo+.038*sign),(x,low+.007,lo+.095*sign),.019)
                     tube(D,(tx,high-.059,hi+.038*sign),(tx,high-.007,hi+.095*sign),.019)
-            tube(K,(tx+side*.068,high+.053,top),(tx+side*.068,high+.053,end-.079),.012)
+            gutter=tx+side*.068
+            loft(K,[[(gutter+side*dx,height+dy,z) for dx,dy in
+                    [(-.021,-.008),(.012,-.013),(.014,.009),(.009,.009),(.006,-.006),(-.021,-.002)]]
+                    for z in [top,end-.079]])
+            # Padded hoop behind the seats, clear of the onboard camera.
+            tube("423833",(side*.604,1.11,.553),(side*.563,high-.044,.553),.034,7)
             if pick:
                 tube(S,(x,1.209,1.063),(x,1.806,1.063),.043)
                 tube(S,(x,1.778,1.063),(x,1.255,1.694),.043)
@@ -305,6 +334,16 @@ def greenhouse():
         box(K,-.848,1.946,-.807,.143,.109,.19,.032)
         for i in range(3):box(D,-.848,1.92+i*.023,-.902,.111,.009,.016)
     else:
+        tube("423833",(-.57,high-.044,.553),(.57,high-.044,.553),.034,7)
+        if j==1:
+            for z in [.071,1.865]:
+                tube(D,(-tw,height+.14,z),(tw,height+.14,z),.023,7)
+            for x in [-.37,.37]:
+                # Webbing drawn over both crossbars, folding under the front bar.
+                panel("856448",[[(x+u,height+y,z) for u in [-.021,.021]] for y,z in
+                      [(.092,.151),(.122,.046),(.166,.061),(.148,1.),(.166,1.88),(.12,1.89),(.094,1.78)]])
+                box(W,x,height+.162,.24,.061,.014,.069)
+                box(K,x,height+.171,.24,.039,.006,.039)
         back=end-(.043 if pick else .103)
         pts=[(-bw,low,end),(bw,low,end),(tw,high,back),(-tw,high,back)]
         plate(G,pts)
@@ -343,7 +382,10 @@ def rear():
         else:
             box(D,x,.916,z+.024,.191,.385,.091,.035)
             for i,c in enumerate(["f60907",L,"f60907",O]):
-                box(c,x,.784+i*.087,z+.066,.166,.081,.057,.017)
+                # Rounded prismatic lens with a shallow crown proud of the cage.
+                loft(c,[[(x+u*rx,.784+i*.087+v*ry,z+depth) for u,v in
+                        [(-.82,-1),(.82,-1),(1,-.58),(1,.58),(.82,1),(-.82,1),(-1,.58),(-1,-.58)]]
+                        for rx,ry,depth in [(.084,.04,.058),(.081,.038,.092),(.064,.029,.102)]])
             for d in [-1,1]:
                 box(K,x+d*.082,.91,z+.096,.008,.345,.009)
                 tube(W,(x+d*.082,.914,z+.095),(x+d*.082,.914,z+.104),.006,6)
@@ -356,12 +398,26 @@ def rear():
         crew_name((0,.812,l+.307),(.81,0,0),.109)
         box(D,.114,.956,z+.08,.257,.261,.204,.031)
         mount_spare(.139,1.062,l+.127)
+        # Two retaining tapes run from the hub plate over the tyre shoulders.
+        for d in [-1,1]:
+            def tape(r,depth,u):
+                return (.139+d*.81*r+.586*u,1.062+.586*r-d*.81*u,l+.127+depth)
+            panel("655039",[[tape(r,h,u) for u in [-.023,.023]] for r,h in
+                   [(.028,.13),(.205,.143),(.283,.154),(.352,.148),(.4,.1),(.407,-.1),(.346,-.16)]])
+            tube(W,tape(.252,.157,-.034),tape(.252,.157,.034),.008,5)
+        tube(K,(.139,1.062,l+.247),(.139,1.062,l+.27),.066,10)
+        tube(W,(.139,1.062,l+.265),(.139,1.062,l+.286),.026,6)
         if jeep:
             box("676a4a",-.458,1.102,l+.029,.306,.482,.161,.032)
             for d in [-1,1]:
                 tube("363828",(-.458+d*.11,1.274,l+.114),(-.458-d*.11,.927,l+.114),.016)
                 box(K,-.458+d*.103,1.102,l+.127,.024,.506,.021)
-            box("50543c",-.458,1.367,l+.022,.23,.049,.082,.013)
+            line("50543c",[(-.458+dx,y,l+.022) for dx,y in
+                 [(-.084,1.322),(-.069,1.394),(.058,1.394),(.084,1.322)]],.017,6)
+            cyl(K,-.561,1.352,l+.058,.033,.034,8)
+            box(W,-.561,1.377,l+.058,.067,.015,.018)
+            box("685132",-.458,1.162,l+.141,.319,.042,.018)
+            box(W,-.442,1.162,l+.155,.057,.053,.009)
     elif pick:
         box(P,0,.917,z+.035,1.273,.545,.057,.018)
         box(D,0,1.065,z+.074,.292,.091,.029,.012)
