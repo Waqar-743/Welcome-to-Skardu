@@ -30,12 +30,13 @@ func _ready() -> void:
 	# Stretch its shoulder without scaling the road and shaded midtones.
 	env.tonemap_exposure = 1.49
 	env.adjustment_enabled = true
-	env.adjustment_saturation = .84
+	env.adjustment_saturation = Settings.COLOUR
 	var curve := Gradient.new()
 	curve.offsets = PackedFloat32Array([0., .23, .46, .62, .73, .81, 1.])
 	curve.colors = PackedColorArray([
-		Color.BLACK, Color(.206,.206,.206), Color(.452,.452,.452), Color(.650,.650,.650),
-		Color(.836,.836,.836), Color(.965,.965,.965), Color.WHITE
+		# Slightly cool shadows and warm highlights, as in evening photographs.
+		Color.BLACK, Color(.176,.180,.190), Color(.436,.432,.426), Color(.656,.648,.632),
+		Color(.850,.838,.812), Color(.975,.966,.945), Color.WHITE
 	])
 	var correction := GradientTexture1D.new()
 	correction.gradient = curve
@@ -58,6 +59,12 @@ func _quality(q: int) -> void:
 	sun.shadow_enabled = q > 0 or web
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if web else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = [28.0, 70.0, 130.0][q] if web else [50.0, 110.0, 220.0][q]
+
+
+## Direction towards the sun on the map, for shaders that shade slopes themselves.
+static func sun_flat(hour: float) -> Vector2:
+	var ha := (hour - 12.0) * PI / 12.0
+	return Vector2(-cos(DECL) * sin(ha), sin(LAT) * cos(DECL) * cos(ha) - cos(LAT) * sin(DECL)).normalized()
 
 
 func _process(dt: float) -> void:

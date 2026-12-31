@@ -25,6 +25,10 @@ uniform float snow_press;
 uniform float sand_contrast;
 uniform float tyre_strength;
 uniform float paint_strength;
+uniform float dune_waves;      // height of the long wind waves on the dunes
+uniform float sand_glow;       // light passing over the sand when looking towards the sun
+uniform vec3 bounce = vec3(0.); // warm light thrown back by sunlit sand
+uniform vec2 sun_flat = vec2(1.,0.);
 varying float sun_visibility;
 varying vec2 wuv;
 varying vec3 wpos;
@@ -240,7 +244,7 @@ void fragment() {
 		float close_up = 1.-smoothstep(19.,73.,vdist);
 		float grit = (1.-s.g)*smoothstep(.04,.57,dust.r*.74+.37*d1.g);
 		float downwind = dot(n.xz,WIND);
-		vec3 sand = mix(vec3(.398,.362,.288),vec3(.529,.483,.414),wetness);
+		vec3 sand = mix(vec3(.430,.370,.281),vec3(.529,.483,.414),wetness);
 		float face = clamp(-downwind + .36*(visibility-1.),-.83,.36);
 		sand *= (.798+.18*d1.r+.118*dust.g+.064*shade)*(1.+sand_contrast*face*(1.-wetness));
 		sand *= mix(vec3(1.),vec3(.47,.49,.54),grit);
@@ -253,6 +257,18 @@ void fragment() {
 			soaked = rally*(1.-smoothstep(.32,1.62,shore));
 			float bank = rally*(1.-smoothstep(1.7,5.,shore));
 			c = mix(c,sand*(1.-.56*soaked),bank);
+		}
+		// Wind waves of about 7 and 30 m. They carry the shape of a dune where the fine ripples are smaller than a pixel.
+		// The warp uses noise that is already here, and each scale fades out before it can shimmer.
+		if (side > 5.) {
+			float open_sand = (1.-grit)*smoothstep(5.,11.,side)*(1.-soaked)*fade*dune_waves*(1.-.55*snow_cover);
+			float short_wave = dot(uv,WIND)*.87+3.4*dust.r+15.*d1.r;
+			float long_wave = dot(uv,vec2(.95,.31))*.205+7.*d1.r;
+			float near_wave = (1.-smoothstep(.7,2.1,fwidth(short_wave)))*smoothstep(.28,.72,dust.r+.35*(d1.r-.5));
+			float far_wave = 1.-smoothstep(.7,2.1,fwidth(long_wave));
+			nd.xz += WIND*(cos(short_wave)+.4*cos(2.*short_wave+.6))*.082*near_wave*open_sand;
+			nd.xz += vec2(.95,.31)*(cos(long_wave)+.35*cos(2.*long_wave+.5))*.088*far_wave*open_sand;
+			c *= 1.+open_sand*(.045*sin(short_wave+.7)*near_wave+.05*sin(long_wave+.7)*far_wave);
 		}
 		vec3 grains = vec3(.5,1.,.5);
 		vec2 grit_map = vec2(.5);
@@ -318,7 +334,7 @@ void fragment() {
 						*smoothstep(.49,.69,d1.g);
 				float hole = length(vec2(lateral+2.9,station-18.7))+.43*wobble;
 				float pit = (1.-smoothstep(.12,.20+min(.24,along_aa),hole))*smoothstep(.66,.84,dust.g);
-				float damage = .4*cracks*(1.-repair)+(.31-.27*d1.r)*repair+.5*pit;
+				float damage = .27*cracks*(1.-repair)+(.31-.27*d1.r)*repair+.5*pit;
 				float dash = stripe(abs(station-12.5)-6.25,1.82,along_aa);
 				float paint = stripe(lateral,.074,aa)*dash + stripe(side-4.34,.061,aa)*.64;
 				paint *= smoothstep(.34,.72,dust.g+.55*(grit_map.g-.5)+.36*grain);
@@ -419,6 +435,9 @@ void fragment() {
 		c *= 1.-bank;
 		reflected += vec3(.396,.442,.498)*bank;
 	}
+	// Sunlit sand lights the shaded side of the next dune. Without it a shadow looks like a hole in the picture.
+	float shut = 1.-visibility*max(0.,dot(n.xz,sun_flat)*.7+.5);
+	reflected += c*bounce*shut*(1.-clamp(wetness+snow_cover,0.,1.))*(1.-.6*pool);
 	EMISSION = reflected;
 	ALBEDO = c * mix(0.58, 1.04, data.b);
 	n = normalize(n + nd);
@@ -430,5 +449,9 @@ void fragment() {
 // Terrain patches never cast real-time shadows. Only reduce direct light,
 // using the darker visibility where a rock or car also covers the ground.
 void light() {
-	DIFFUSE_LIGHT += LIGHT_COLOR * (max(dot(NORMAL,LIGHT),0.) * min(ATTENUATION,sun_visibility) / PI);
+	float seen = min(ATTENUATION,sun_visibility);
+	float into_sun = max(-dot(VIEW,LIGHT),0.);
+	float low = 1.-clamp(dot(NORMAL,VIEW),0.,1.);
+	float glow = sand_glow*into_sun*into_sun*into_sun*into_sun*low*low*low;
+	DIFFUSE_LIGHT += LIGHT_COLOR * ((max(dot(NORMAL,LIGHT),0.)+glow) * seen / PI);
 }

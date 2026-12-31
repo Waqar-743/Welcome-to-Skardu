@@ -49,7 +49,8 @@ func _ready() -> void:
 	var detail: Texture2D = load("res://world_data/detail.png")
 	_terrain_mat = _mat("terrain", {
 		asphalt_lightness = Settings.ASPHALT_LIGHTNESS, road_dust = Settings.ROAD_DUST, sand_drifts = Settings.SAND_DRIFTS,
-		snow_press = Settings.SNOW_PRESS, sand_contrast = Settings.SAND_CONTRAST,
+		snow_press = Settings.SNOW_PRESS, sand_contrast = Settings.SAND_CONTRAST, dune_waves = Settings.DUNE_WAVES, sand_glow = Settings.SAND_GLOW,
+		bounce = Vector3(.30,.205,.105)*Settings.SAND_BOUNCE, sun_flat = GameSky.sun_flat(Settings.DAY),
 		ripple_strength = Settings.RIPPLE_STRENGTH, tyre_strength = Settings.TYRE_STRENGTH, paint_strength = Settings.PAINT_STRENGTH,
 		gravel = load("res://world_data/gravel.png"),
 		drift = load("res://world_data/drift.png"), height_tex = World.height_texture(), color_tex = load("res://world_data/ground_color.webp"),

@@ -9,15 +9,19 @@ const SUN_ENERGY := 2.52 # Higher values brighten sunlit faces.
 const SKY_FILL := 1.09 # Higher values brighten clear weather shadows.
 const ROCK_GROUPS := 18 # More groups per 256 m square give denser boulders.
 const ROADSIDE_SPACING := 14 # Larger gaps give fewer stone groups along the road.
-const ASPHALT_LIGHTNESS := 1.72 # Higher values lighten the worn asphalt.
-const SAND_DRIFTS := .78 # More sand blows over the road.
+const ASPHALT_LIGHTNESS := 1.5 # Higher values lighten the worn asphalt.
+const SAND_DRIFTS := 1.05 # More sand blows over the road.
 const RIPPLE_STRENGTH := 1.38 # Higher values deepen the wind ripples.
 const TYRE_STRENGTH := .17 # Higher values darken the rubber on bends.
 const PAINT_STRENGTH := .43 # Higher values make the remaining paint brighter.
 const SNOW_PRESS := .14 # Larger values darken the pressed snow under tyres.
+const DUNE_WAVES := 1.45 # Higher values raise the long wind waves on the dunes.
+const SAND_GLOW := .55 # Higher values make sand glow more when looking towards the sun.
+const SAND_BOUNCE := .7 # Higher values fill dune shadows with more warm light.
+const COLOUR := .98 # Higher values give stronger colours in the whole picture.
 const SAND_CONTRAST := .22 # Larger values deepen shade on dune faces.
 const SCRUB_HEIGHT := 1.0 # Higher values grow taller shrubs and tufts.
-const PLANT_CONTACT := .15 # Higher values darken the ground under plants and stones.
+const PLANT_CONTACT := .42 # Higher values darken the ground under plants and stones.
 const ROAD_DUST := .14 # Higher values leave more fine sand on the asphalt.
 
 # DRIVING
