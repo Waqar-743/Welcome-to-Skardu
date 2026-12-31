@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://world/panorama.gdshaderinc"
+#include "res://event/crews.gdshaderinc"
 uniform sampler2D grain : source_color, filter_linear_mipmap;
 global uniform float wetness;
 global uniform float snow_cover;
@@ -166,7 +167,13 @@ void fragment(){
 	}
 	if(inside) dirt*=.08;
 	if(label){
-		tint=texture(grain,UV).rgb;
+		if(crew){
+			// Flank winding differs between models. Leave the inside blank.
+			bool inward=abs(facing.x)>.5 ? facing.x*local.x<0. : facing.z<0.;
+			tint=crew_strip(UV,inward==FRONT_FACING ? 0. : crew_row);
+		}else{
+			tint=texture(grain,UV).rgb;
+		}
 		// A two-sided transfer is flush with the body. Its back face sees
 		// almost no sky, so never use that visibility to black out the ink.
 		ao=max(ao,crew?.97:.84);

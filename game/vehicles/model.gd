@@ -17,6 +17,10 @@ class SeatedPilot:
 		multimesh.set_instance_color(0,Color.WHITE)
 
 static var numbers: Texture2D
+static var helmeted: ArrayMesh
+const CREWS := preload("res://event/crews.png")
+const PLAYER_ROW := 6
+var crew_row := PLAYER_ROW
 var close_shell: Mesh
 var distant_shell: Mesh
 var close_tyre: Mesh
@@ -77,12 +81,15 @@ func build(id: StringName, ghost := false) -> void:
 	wheels.instance_count = 4
 	tyres.multimesh = wheels
 	if ghost:
-		var mat := ShaderMaterial.new()
-		mat.shader = preload("res://vehicles/ghost.gdshader")
 		for node: GeometryInstance3D in [shell,tyres]:
+			var mat := ShaderMaterial.new()
 			if node==tyres:
-				mat=mat.duplicate()
+				mat.shader=preload("res://vehicles/ghost.gdshader")
 				mat.set_shader_parameter("tyre",true)
+			else:
+				mat.shader=preload("res://event/crew_ghost.gdshader")
+				mat.set_shader_parameter("crews",CREWS)
+				mat.set_shader_parameter("crew_row",float(crew_row))
 			ghost_materials.append(mat)
 			mat.render_priority = 13
 			var mask := ShaderMaterial.new()
@@ -94,6 +101,8 @@ func build(id: StringName, ghost := false) -> void:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:
 		paint = finish(preload("res://vehicles/finish.gdshader"))
+		paint.set_shader_parameter("crews",CREWS)
+		paint.set_shader_parameter("crew_row",float(crew_row))
 		shell.set_surface_override_material(0,paint)
 		glass = finish(preload("res://vehicles/glass.gdshader"))
 		shell.set_surface_override_material(1,glass)
@@ -106,6 +115,9 @@ func build(id: StringName, ghost := false) -> void:
 		cabin.material_override = paint
 		# The mesh holds coarser versions for distant views.
 		driver.mesh = load("res://vehicles/pilot.res")
+		if crew_row!=PLAYER_ROW and DisplayServer.get_name()!="headless":
+			if not helmeted: helmeted=_helmeted(driver.mesh)
+			driver.mesh=helmeted
 		driver.lod_bias = .6
 		var own := "_"+String(id) if ResourceLoader.exists("res://vehicles/cabin_"+String(id)+".res") else ""
 		interior = load("res://vehicles/cabin"+own+".res")
@@ -212,6 +224,85 @@ func pods(at: Array) -> MeshInstance3D:
 	node.position.y = -.64
 	node.material_override = paint
 	return node
+
+# pilot.py gives cloth alpha zero. Keep the jacket and harness below the
+# hair tie, dropping whole disconnected pieces including all three patches.
+static func _helmeted(source: Mesh) -> ArrayMesh:
+	var src := source.surface_get_arrays(0)
+	var points: PackedVector3Array=src[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array=src[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray=src[Mesh.ARRAY_COLOR]
+	var uv: PackedVector2Array=src[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array=src[Mesh.ARRAY_INDEX]
+	var jacket_index := PackedInt32Array()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(source.surface_get_material(0))
+	var count := 0
+	for i in points.size():
+		if colors[i].a>.1 or points[i].y>1.46:
+			jacket_index.append(-1)
+			continue
+		jacket_index.append(count)
+		count+=1
+		var tint := colors[i]
+		if tint.r8==72: tint=Color("32474600") # slate
+		elif tint.r8==196: tint=Color("a69e8000") # orange yoke
+		st.set_color(tint)
+		st.set_normal(normals[i])
+		st.set_uv(uv[i])
+		st.add_vertex(points[i])
+	for i in range(0,indices.size(),3):
+		var a := jacket_index[indices[i]]
+		var b := jacket_index[indices[i+1]]
+		var c := jacket_index[indices[i+2]]
+		if a<0 or b<0 or c<0: continue
+		st.add_index(a)
+		st.add_index(b)
+		st.add_index(c)
+	# Collar, chin guard, recessed visor, brow and crown. All use the
+	# unmarked twill below the patch cells of the same pilot material.
+	var seal := Color("24262800")
+	var ivory := Color("dbd2b800")
+	var stripe := Color("40565500")
+	var visor := Color("21313c00")
+	var profile := [
+		[1.39,.063,.071,.296,seal],[1.45,.077,.085,.282,seal],
+		[1.451,.124,.147,.244,seal],[1.466,.133,.160,.241,seal],
+		[1.470,.135,.164,.239,ivory],[1.51,.144,.184,.231,ivory],
+		[1.542,.148,.174,.242,ivory],[1.546,.149,.175,.242,stripe,seal],
+		[1.554,.152,.177,.245,stripe,visor],[1.602,.155,.18,.249,stripe,visor],
+		[1.628,.153,.175,.25,stripe,Color("53636a00")],
+		[1.632,.154,.181,.245,stripe,seal],[1.641,.154,.182,.245,ivory],
+		[1.681,.139,.154,.253,ivory],[1.72,.102,.112,.257,ivory],
+		[1.744,.055,.058,.258,ivory],[1.751,0.,0.,.258,ivory]]
+	var segments := 24
+	for j: int in profile.size():
+		var row: Array=profile[j]
+		var lo: Array=profile[maxi(0,j-1)]
+		var hi: Array=profile[mini(profile.size()-1,j+1)]
+		var rise: float=hi[0]-lo[0]
+		var slope: float=lo[1]-hi[1]
+		var crown := j==profile.size()-1
+		for k: int in segments+1:
+			var angle := TAU*k/segments
+			var x := sin(angle)
+			var z := -cos(angle)
+			st.set_normal(Vector3.UP if crown else Vector3(x*rise,slope,z*rise).normalized())
+			st.set_color(row[5] if row.size()>5 and z<-.2 else row[4])
+			st.set_uv(Vector2(.02+.96*k/segments,.87+.11*j/profile.size()))
+			st.add_vertex(Vector3(.39+x*row[1],row[0],row[3]+z*row[2]))
+			if j and k:
+				var v := count+j*(segments+1)+k
+				var u := v-segments-1
+				st.add_index(u-1)
+				st.add_index(u)
+				st.add_index(v-1)
+				if not crown:
+					st.add_index(u)
+					st.add_index(v)
+					st.add_index(v-1)
+	return st.commit()
 
 # The bake tags body paint with V=2. Keep vertex occlusion, glass, badges
 # and the crew strip intact. Never mutate a showroom or player resource.

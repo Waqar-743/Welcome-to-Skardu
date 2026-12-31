@@ -1,5 +1,45 @@
-"""Draws the livery lettering into the free corner of the vehicle atlas (x 512..1023, y 384..639). White on black, used as a mask."""
+"""Use --crews-only to rebuild just the event strips without re-encoding wear.jpg."""
+import json, sys
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
+
+def crew_strips(event):
+    # The standalone vehicle bake also runs without race or event sources.
+    player="WAQAR AHMED"
+    names=[player]
+    if event:
+        source=Path("game/race/rival.gd").read_text(encoding="utf-8")
+        rivals=json.loads(source.split("const NAMES :=",1)[1].splitlines()[0])
+        assert len(rivals)==len(set(rivals))==5
+        names=["",*rivals,player]
+    # Same horizontal scale for every driver. The player's Q has a descender,
+    # so keep the baseline and crop offsets as well as the cap height.
+    font=ImageFont.truetype("game/fonts/Plex.ttf",96)
+    def lettering(name):
+        mask=Image.new("L",(1200,140))
+        ImageDraw.Draw(mask).text((600,70),name,font=font,anchor="mm",fill=255,stroke_width=2)
+        return mask
+    box=lettering(player).getbbox()
+    # 16 px guards above and below every strip through mip 4.
+    atlas=Image.new("RGB",(768,128*len(names)),"#161e25")
+    for row,name in enumerate(names):
+        strip=Image.new("RGB",(768,96),"#161e25")
+        ImageDraw.Draw(strip).rounded_rectangle((3,3,764,92),radius=5,outline="#d0b477",width=3)
+        mask=lettering(name.upper())
+        if name:
+            l,t,r,b=mask.getbbox()
+            assert l>=box[0] and t>=box[1] and r<=box[2] and b<=box[3],name
+        letters=mask.crop(box).resize((718,69),Image.LANCZOS)
+        strip.paste("#fff4d6",(25,12,743,81),letters)
+        atlas.paste(strip,(0,row*128+16))
+    if event:
+        atlas.save("game/event/crews.png",optimize=True)
+    return strip
+
+strip=crew_strips("--crews-only" in sys.argv)
+if "--crews-only" in sys.argv:
+    sys.exit(0)
+
 F="game/vehicles/wear.jpg"
 im=Image.open(F).convert("RGB")
 dr=ImageDraw.Draw(im)
@@ -22,15 +62,5 @@ for i,name in enumerate(["KESAR","SHIGAR","BRALDU","KACHO"]):
     text((x,y,x+256,y+64),name,150)
 text((512,512,1024,576),"SARFARANGA  RALLY",130)
 text((512,576,1024,640),"COLD  DESERT  STAGE",130)
-# Two sizes share the same 8:1 art. The light rule keeps the edge legible on
-# dark green and blue, and a dark surround makes it readable against cream.
-strip=Image.new("RGB",(768,96),"#161e25")
-draw=ImageDraw.Draw(strip)
-draw.rounded_rectangle((3,3,764,92),radius=5,outline="#d0b477",width=3)
-font=ImageFont.truetype("game/fonts/Plex.ttf",96)
-mask=Image.new("L",(1200,140))
-ImageDraw.Draw(mask).text((600,70),"WAQAR AHMED",font=font,anchor="mm",fill=255,stroke_width=2)
-letters=mask.crop(mask.getbbox()).resize((718,69),Image.LANCZOS)
-strip.paste("#fff4d6",(25,12,743,81),letters)
 im.paste(strip,(0,640))
 im.save(F,quality=97,subsampling=0)

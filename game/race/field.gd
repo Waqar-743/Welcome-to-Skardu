@@ -38,6 +38,7 @@ func add_driver(r) -> void:
 	d.car=CAR.instantiate()
 	var c := d.car
 	c.setup(spec.id)
+	c.model.crew_row=i+1 # livery.py uses the result sheet's Rival.NAMES order
 	c.paint_index=(d.spec_index+(1 if i<4 else 2))%4
 	c.alternate_number=i<4
 	d.number=int(spec.name.get_slice(" ",1))

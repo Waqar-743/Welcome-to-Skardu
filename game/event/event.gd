@@ -97,6 +97,8 @@ func park():
 		var mat=ShaderMaterial.new()
 		mat.shader=load("res://vehicles/finish.gdshader")
 		mat.set_shader_parameter("grain",load("res://vehicles/wear.jpg"))
+		mat.set_shader_parameter("crews",preload("res://event/crews.png"))
+		mat.set_shader_parameter("crew_row",0.)
 		mat.set_shader_parameter("rubber",key=="tyre")
 		mat.set_shader_parameter("sloped",key=="pickup")
 		Weather.bind_panorama(mat)

@@ -1,5 +1,6 @@
 extends RefCounted
 ## One driver per grid slot. Shared plan at every second baked track point.
+# After changing names or order run python tools/cars/livery.py --crews-only and update test_names.gd.
 const NAMES := ["Tserin","Shafal","Rongzin","Nayal","Zarmin"]
 const INTERVAL := 6 # stagger one decision per 60 Hz tick
 
