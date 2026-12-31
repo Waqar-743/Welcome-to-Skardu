@@ -1,6 +1,12 @@
 #!/bin/bash
 # bash tools/sheet.sh a b c d : joins build/shots/<name>.png into build/shots/sheet.jpg
-cd "$(dirname "$0")/.."; /c/Users/778wa/tools/skardu-py/Scripts/python.exe - "$@" <<'P'
+cd "$(dirname "$0")/.."
+if [[ -z $PYTHON ]]; then
+  PYTHON=$HOME/tools/skardu-py/Scripts/python.exe
+  [[ -x $PYTHON ]] || PYTHON=$(command -v python3 || command -v python)
+fi
+[[ -n $PYTHON ]] || { echo "Set PYTHON to Python 3 with Pillow." >&2; exit 1; }
+"$PYTHON" - "$@" <<'P'
 import sys
 from PIL import Image
 n=sys.argv[1:]; o=Image.new('RGB',(1920,540*((len(n)+1)//2)))

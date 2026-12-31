@@ -9,9 +9,9 @@
 Set the environment variable RIG to give each agent its own runtime, e.g. RIG=sar-cars; its pictures go to build/shots/sar-cars.
   python tools/colab/rig.py stop                ALWAYS do this when finished
 """
-import hashlib, json, os, pathlib, subprocess, sys, zipfile
+import hashlib, json, os, pathlib, shutil, subprocess, sys, zipfile
 R = pathlib.Path(__file__).resolve().parents[2]; S = os.environ.get("RIG", "sar-lead"); B = R / "build" / S; B.mkdir(parents=True, exist_ok=True); SHOTS = R / "build/shots" / ("" if S == "sar-lead" else S); SHOTS.mkdir(parents=True, exist_ok=True); STATE = B / "state.json"
-COLAB = r"C:\Users\778wa\tools\colab-cli\Scripts\colab.exe"
+COLAB = os.getenv("COLAB_CLI") or shutil.which("colab") or pathlib.Path.home() / "tools/colab-cli/Scripts/colab.exe"
 env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", MSYS_NO_PATHCONV="1", COLUMNS="200")
 def colab(*c, quiet=False, limit=1500):
     # the CLI can hang after a dropped connection: transfers are safe to repeat, so give them short limits and retries

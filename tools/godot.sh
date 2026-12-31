@@ -8,4 +8,9 @@ until mkdir build/godot.busy 2>/dev/null; do
   sleep 2; n=$((n+2)); [ $n -gt 1500 ] && { echo "lock wait timed out"; exit 125; }
 done
 echo $(( $(date +%s) + T + 15 )) > build/godot.busy/until; trap 'rm -rf build/godot.busy' EXIT
-timeout -k 5 $T /c/Users/778wa/tools/godot48/Godot_v4.8-stable_win64_console.exe "$@"
+if [[ -z $GODOT ]]; then
+  GODOT=$HOME/tools/godot48/Godot_v4.8-stable_win64_console.exe
+  [[ -x $GODOT ]] || GODOT=$(command -v godot || command -v godot4)
+fi
+[[ -n $GODOT ]] || { echo "Set GODOT to the Godot 4.8 executable." >&2; exit 1; }
+timeout -k 5 "$T" "$GODOT" "$@"

@@ -5,11 +5,12 @@
 The script runs in /content/job with the inputs beside it (same relative names). Everything it writes to ./out comes back into DIR.
 With --blender the script runs inside `blender -b --python`, so `import bpy` works. The runtime is always stopped at the end.
 """
-import argparse, os, pathlib, subprocess, sys, zipfile
+import argparse, os, pathlib, shutil, subprocess, sys, zipfile
 A = argparse.ArgumentParser(); A.add_argument("name"); A.add_argument("script"); A.add_argument("--out", required=True)
 A.add_argument("--in", dest="inp", nargs="*", default=[]); A.add_argument("--blender", action="store_true"); A.add_argument("--gpu"); A.add_argument("--timeout", type=int, default=1500)
 a = A.parse_args(); ROOT = pathlib.Path(__file__).resolve().parents[2]; B = ROOT / "build/jobs" / a.name; B.mkdir(parents=True, exist_ok=True)
-COLAB = r"C:\Users\778wa\tools\colab-cli\Scripts\colab.exe"; S = "sar-" + a.name
+COLAB = os.getenv("COLAB_CLI") or shutil.which("colab") or pathlib.Path.home() / "tools/colab-cli/Scripts/colab.exe"
+S = "sar-" + a.name
 env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", MSYS_NO_PATHCONV="1", COLUMNS="200")
 def run(*c, check=True):
     p = subprocess.run([COLAB, *map(str, c)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace"); print(p.stdout[-12000:], flush=True)
