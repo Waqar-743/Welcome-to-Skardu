@@ -14,6 +14,7 @@ mkdir -p build/web
 /content/godot --headless --path game --export-release Web /content/p/build/web/index.html >build/export.log 2>&1 || { tail -50 build/export.log; exit 1; }
 grep -iE "error|warn" build/export.log | sort | uniq -c | head
 cp game/web/loading.jpg game/web/icon.png build/web/
+python3 tools/web/credits.py build/web
 if command -v node >/dev/null; then
   node tools/web/split.mjs build/web
 else
