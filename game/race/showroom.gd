@@ -7,7 +7,10 @@ var half := Vector2.ONE
 var models := []
 var panoramas := []
 var eye := Camera3D.new()
-var angle := 2.35
+var phase := 0.
+var settle := 0.
+var travel := PackedFloat32Array([0.,0.,0.,0.])
+var locked := false
 var selected := -1
 var stand := MeshInstance3D.new()   ## the player beside the car
 
@@ -19,7 +22,7 @@ func prepare(catalog):
 	transform=Track.pose_at(12).translated_local(Vector3.UP*.64)
 	add_to_group("vehicle")
 	eye.far=40000
-	eye.fov=42
+	eye.fov=Settings.MENU_FOV
 	add_child(eye)
 	if DisplayServer.get_name()!="headless":
 		for m in Weather.MODES:
@@ -39,9 +42,18 @@ func prepare(catalog):
 	select(0)
 	frame(0)
 
+# Counter the body travel at the axles so all four tyres stay planted.
+func suspension(rise: float):
+	models[selected].position.y=rise
+	travel.fill(-rise)
+	models[selected].animate(0.,0.,travel)
+
 func select(i):
 	if i==selected: return
-	if selected>=0: models[selected].hide()
+	if selected>=0:
+		suspension(0.)
+		models[selected].hide()
+		settle=Settings.MENU_SETTLE
 	selected=i
 	models[i].show()
 	half=Vector2(models[i].width+.16,models[i].axle+1)
@@ -51,12 +63,30 @@ func select(i):
 	stand.global_position.y=World.height_at(at.x,at.z)
 
 func frame(dt):
-	angle+=dt*.16
+	if locked: dt=0.
+	phase=fmod(phase+dt*Settings.MENU_DRIFT,TAU)
+	var angle:=Settings.MENU_ANGLE+Settings.MENU_ARC*sin(phase)
+	if settle>0.:
+		settle=maxf(0.,settle-dt)
+		var f:=settle/Settings.MENU_SETTLE
+		suspension(-Settings.MENU_COMPRESSION*f*f*cos((1.-f)*TAU))
 	if Weather.wetness>0:
 		models[selected].paint.set_shader_parameter("sweep",.81-.81*cos(Time.get_ticks_msec()*.0057))
-	var offset=Vector3(sin(angle),0,cos(angle))*(5.56+half.y*1.58)
+	# Keep the same lens and eye when the wheelbase changes.
+	var size_px:=get_viewport().get_visible_rect().size
+	var aspect:=size_px.x/maxf(size_px.y,1.)
+	var width:=minf(16./9.,aspect)
+	eye.fov=rad_to_deg(2.*atan(tan(deg_to_rad(Settings.MENU_FOV*.5))*(16./9.)/width))
+	var offset=Vector3(sin(angle),0,cos(angle))*Settings.MENU_DISTANCE
 	offset.y=1.34
 	eye.position=offset
 	eye.look_at(global_position+Vector3.UP*.155)
 	# Move the optical centre into the space to the right of the stage card.
-	eye.rotate_object_local(Vector3.UP,atan(.186*2*tan(deg_to_rad(eye.fov*.5))*16/9))
+	eye.rotate_object_local(Vector3.UP,atan(Settings.MENU_FRAME*2*tan(deg_to_rad(eye.fov*.5))*width))
+
+func opening(i: int):
+	select(i)
+	phase=0.
+	settle=0.
+	suspension(0.)
+	frame(0.)

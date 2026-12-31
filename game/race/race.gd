@@ -24,6 +24,16 @@ var capture = ""
 var capture_delay = 0.0
 
 var sweep = 0.0
+var opening := false
+var warm_menu := 0
+var steady := 0
+var hold_pose := 0.
+var dip := 0.
+var keep_title := false
+var pending := Callable()
+var preparing := 0
+var stage_time := 0.
+const VIEWS = [0,2,4,3,1,0,0]
 var result_angle := 0.
 var countdown = 0.0
 var elapsed = 0.0
@@ -142,8 +152,9 @@ func _ready():
 	read_best()
 	if capture=="settings":
 		switch("settings")
-	if auto:
-		start()
+	opening=not testing and preview!=null and DisplayServer.get_name()!="headless"
+	if auto and not opening: start()
+	elif not opening and not testing: _reveal()
 
 # Event builds a deep box for each whole spectator pen, even with the
 # back rows hidden. Match just the four visible rope spans on each bend.
@@ -234,9 +245,9 @@ func switch(page):
 	screen=page
 	if not simulation: Engine.time_scale=Settings.CRASH_SLOW if page=="slow" else 1.
 	if preview:
-		preview.visible=page=="menu"
-		if preview.visible: preview.add_to_group("vehicle")
-		else: preview.remove_from_group("vehicle")
+		preview.visible=live()
+		if preview.visible and not preview.is_in_group("vehicle"): preview.add_to_group("vehicle")
+		elif not preview.visible and preview.is_in_group("vehicle"): preview.remove_from_group("vehicle")
 		if preview.visible:
 			preview.eye.current=true
 			if not testing: World.set_focus(preview)
@@ -254,59 +265,135 @@ func switch(page):
 func _exit_tree():
 	Engine.time_scale=1.
 
+# Change the scene only on a fully covered frame, even when paused.
+func transition(action: Callable):
+	if testing or Settings.SCREEN_DIP<=0.:
+		action.call()
+	else:
+		pending=action
+
+func _fade(dt: float):
+	if dip==0. and not pending.is_valid(): return
+	var step=minf(dt/maxf(.001,Engine.time_scale),.04)*2./maxf(.001,Settings.SCREEN_DIP)
+	if pending.is_valid():
+		if dip<1.:
+			dip=minf(1.,dip+step)
+		else:
+			var action=pending
+			pending=Callable()
+			action.call()
+	else:
+		dip=maxf(0.,dip-step)
+		if dip==0.: keep_title=false
+
 func start():
+	if testing or auto: _stage()
+	else:
+		keep_title=Settings.SCREEN_DIP>0.
+		transition(_stage)
+
+func _stage():
 	remember()
 	read_best()
 	switch("loading")
-	field.clear()
-	field=preload("field.gd").new()
-	if car:
-		car.free()
-		ghost.free()
-		camera.free()
-	var id=vehicles[index].id
-	path=save_path()
-	if not testing: Weather.set_mode(Weather.MODES[weather])
-	pb=Replay.new()
-	if not testing and not rivals:
-		if not pb.restore(path,Track.checkpoints.size()*laps) and laps==1:
-			pb.restore(legacy_path(),Track.checkpoints.size())
-	var real=(not testing or simulation) and ResourceLoader.exists(CAR)
-	car=load(CAR).instantiate() if real else Dummy.new()
-	ghost=load("res://vehicles/ghost_car.tscn").instantiate() if real else Dummy.new()
-	camera=load("res://vehicles/car_camera.gd").new() if real else Camera3D.new()
-	for c in [car,ghost]:
-		c.process_mode=Node.PROCESS_MODE_PAUSABLE
-		c.setup(id)
-		add_child(c)
-	add_child(camera)
-	camera.current=true
-	camera.process_mode=Node.PROCESS_MODE_PAUSABLE
-	if real:
-		camera.target=car
-		car.racing=true
-		damage=car.damage
-	else:
-		damage=preload("damage.gd").new()
-	damage.impact.connect(_impact)
-	if car is RigidBody3D: car.freeze=true
-	car.autopilot=auto
-	car.controls_enabled=false
-	field.prepare(self)
-	var spot=field.grid(field.player_slot)
-	car.place(Track.pose_at(spot.x,spot.y))
-	if simulation:
-		for i in rivals: field.add_driver(self)
-	ghost.show_state(car.ghost_state())
-	warm_frames=0
+	preparing=0
+	stage_time=0.
 	ready_ground=testing
-	if not testing:
-		World.focus_ready.connect(func(): ready_ground=true,CONNECT_ONE_SHOT)
-		World.set_focus(car)
-	sweep=1.75
-	if testing: warm_frames=3
+	warm_frames=0
+	sweep=Settings.DOLLY_TIME
+	if testing:
+		for i in 5: _prepare()
+		if simulation:
+			for i in rivals: field.add_driver(self)
+		warm_frames=VIEWS.size()
+	elif OS.has_feature("web"):
+		JavaScriptBridge.eval("window.rallyStage && window.rallyStage(true)")
+
+# Keep expensive node builds in separate rendered frames. Never show a
+# temporary camera, an incomplete grid or a half constructed rival.
+func _prepare():
+	var real=(not testing or simulation) and ResourceLoader.exists(CAR)
+	var id=vehicles[index].id
+	match preparing:
+		0:
+			field.clear()
+			field=preload("field.gd").new()
+			if car:
+				car.free()
+				ghost.free()
+				camera.free()
+				car=null
+				ghost=null
+				camera=null
+			path=save_path()
+			if not testing and Weather.mode!=Weather.MODES[weather]: Weather.set_mode(Weather.MODES[weather])
+			pb=Replay.new()
+			if not testing and not rivals:
+				if not pb.restore(path,Track.checkpoints.size()*laps) and laps==1:
+					pb.restore(legacy_path(),Track.checkpoints.size())
+		1:
+			car=load(CAR).instantiate() if real else Dummy.new()
+			car.process_mode=Node.PROCESS_MODE_PAUSABLE
+			car.setup(id)
+			if real:
+				car.freeze=true
+				car.racing=true
+			add_child(car)
+			car.autopilot=auto
+			car.controls_enabled=false
+			car.place(Track.pose_at(0.))
+			damage=car.damage if real else preload("damage.gd").new()
+			damage.impact.connect(_impact)
+		2:
+			field.prepare(self)
+			var spot=field.grid(field.player_slot)
+			car.place(Track.pose_at(spot.x,spot.y))
+			if not testing:
+				World.focus_ready.connect(func(): ready_ground=true,CONNECT_ONE_SHOT)
+				World.set_focus(car)
+			camera=load("res://vehicles/car_camera.gd").new() if real else Camera3D.new()
+			add_child(camera)
+			camera.current=true
+			camera.process_mode=Node.PROCESS_MODE_PAUSABLE
+			if real:
+				camera.target=car
+				camera.global_transform=camera.chase_pose(car.global_position,car.global_basis.z.slide(Vector3.UP).normalized())
+		3:
+			ghost=load("res://vehicles/ghost_car.tscn").instantiate() if real else Dummy.new()
+			ghost.process_mode=Node.PROCESS_MODE_PAUSABLE
+			ghost.setup(id)
+			add_child(ghost)
+			ghost.show_state(car.ghost_state())
+		4:
+			if field.plan and field.drivers.size()<rivals and not testing:
+				field.add_driver(self)
+				return
+		_:
+			if warm_frames<VIEWS.size():
+				if "mode" in camera: camera.mode=VIEWS[warm_frames]
+				warm_frames+=1
+			return
+	preparing+=1
+
+func _begin_dolly():
+	ghost.hide()
+	if camera is CarCamera:
+		var grid=field.traffic if field.plan else [car]
+		camera.prepare_dolly(grid,1. if field.player_slot%2 or not field.plan else -1.)
+	if OS.has_feature("web") and not testing:
+		JavaScriptBridge.eval("window.rallyStage && window.rallyStage(false)")
+	switch("sweep")
+	audio.play("get_ready",true)
+
+func _count():
+	retry()
+	# Never count down in a window nobody is looking at.
+	if not focused and not testing and not auto:
+		back="count"
+		switch("pause")
 
 func retry():
+	if screen=="sweep" and camera is CarCamera: camera.dolly(1.)
 	switch("count")
 	read_best()
 	run=Replay.new()
@@ -350,12 +437,21 @@ func retry():
 func can_replay():
 	return not run.invalid and run.frames.size()>run.STRIDE*30
 
+func _director(jumped: bool):
+	if pending.is_valid(): return
+	if jumped:
+		# The replay car has already teleported. Conceal this frame.
+		dip=1.
+		show.cut()
+	else: transition(show.cut)
+
 func watch(on: bool):
 	if on==(show!=null): return
 	if on:
 		show=preload("broadcast.gd").new()
 		add_child(show)
 		show.open(run,vehicles[index].id)
+		if not testing: show.change_shot=_director
 		show.process_mode=Node.PROCESS_MODE_PAUSABLE
 		show.eye.current=true
 		ghost.hide()
@@ -549,7 +645,8 @@ func _finish():
 	if race_arg!="": _report(totals,"%.2f"%elapsed,laps)
 	if not simulation:
 		for d in field.drivers: d.car.controls_enabled=false
-	switch("result")
+	screen="finish"
+	transition(switch.bind("result"))
 	audio.play("new_record" if record else "stage_complete",true)
 
 func _report(totals: Array,total: String,completed: int):
@@ -559,18 +656,11 @@ func _physics_process(dt):
 	if not testing or simulation: tick(dt)
 
 func tick(dt):
-	if screen=="loading" and ready_ground and (not field.plan or field.drivers.size()==rivals) and warm_frames>=(3 if testing else 7):
-		ghost.hide()
-		switch("sweep")
-		audio.play("get_ready",true)
-	elif screen=="sweep":
+	if screen=="loading" and ready_ground and warm_frames>=VIEWS.size() and not pending.is_valid():
+		transition(_begin_dolly)
+	elif screen=="sweep" and not pending.is_valid():
 		sweep-=dt
-		if sweep<=0:
-			retry()
-			# Never count down in a window nobody is looking at.
-			if not focused and not testing and not auto:
-				back="count"
-				switch("pause")
+		if sweep<=.000001: _count()
 	elif screen=="count":
 		if not false_start and car.global_position.slide(Vector3.UP).distance_to(grid_origin.slide(Vector3.UP))>Settings.START_TOLERANCE:
 			false_start=true
@@ -615,7 +705,7 @@ func tick(dt):
 				switch("wreck")
 	elif screen=="replay":
 		progress=show.s
-		if show.finished(): watch(false)
+		if show.finished() and not pending.is_valid(): transition(watch.bind(false))
 
 # Keep an unattended benchmark running after a spin. Charge normal recovery time.
 func _auto_recover(dt: float):
@@ -628,9 +718,33 @@ func _auto_recover(dt: float):
 		auto_anchor=race_distance()
 		auto_idle=0.
 
-## The menu photograph shows the jeep in clear weather. Any other choice is shown as it is.
 func live():
-	return screen=="menu" and preview and (row in [1,5] or weather!=0 or str(vehicles[index].id)!="jeep")
+	return preview!=null and (screen=="menu" or (screen=="settings" and back=="menu"))
+
+func _reveal():
+	hold_pose=Settings.COVER_FADE
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.rallyReady && window.rallyReady(%f)"%Settings.COVER_FADE)
+
+func _opening_frame(dt: float):
+	# Render every body and weather combination. Restore the saved choice
+	# before counting the steady frames, after WorldView's 12 warm frames.
+	var n=preview.models.size()
+	var end=n*Weather.MODES.size()
+	if warm_menu<end:
+		var m=Weather.MODES[floori(float(warm_menu)/n)]
+		if Weather.mode!=m: Weather.set_mode(m)
+		preview.opening(warm_menu%n)
+	elif warm_menu==end:
+		if Weather.mode!=Weather.MODES[weather]: Weather.set_mode(Weather.MODES[weather])
+		preview.opening(index)
+	else:
+		steady=steady+1 if dt<.1 and not World.focus_pending else 0
+		if steady>=5 or warm_menu>end+120:
+			opening=false
+			_reveal()
+			if auto: start()
+	warm_menu+=1
 
 func _result_view(dt: float):
 	result_angle=fmod(result_angle+dt*Settings.RESULT_ORBIT,TAU)
@@ -652,8 +766,13 @@ func _result_view(dt: float):
 	camera.rotate_object_local(Vector3.UP,atan(offset*2.*tan(deg_to_rad(camera.fov*.5))*width))
 
 func _process(_dt):
+	if opening:
+		_opening_frame(_dt)
+		return
+	_fade(_dt)
 	if live():
-		preview.frame(_dt)
+		hold_pose=maxf(0.,hold_pose-_dt)
+		preview.frame(_dt if hold_pose<=0. else 0.)
 	if capture!="" and screen==capture:
 		capture_delay+=_dt
 		if capture_delay>1.6:
@@ -666,17 +785,14 @@ func _process(_dt):
 					audio.shutdown()
 					await get_tree().create_timer(.3).timeout
 					get_tree().quit()
-	if not car or testing: return
+	if testing: return
 	if screen=="loading":
-		if field.plan and field.drivers.size()<rivals:
-			field.add_driver(self)
-			warm_frames=0
-		warm_frames+=1
-		# Draw the cockpit and bonnet once behind the loading card, so their shaders are ready.
-		if "mode" in camera: camera.mode=[0,2,4,3,0][mini(warm_frames,4)]
-		if camera.has_method("orbit") and warm_frames>3: camera.orbit(warm_frames*.82)
-	if screen=="sweep" and camera.has_method("orbit"):
-		camera.orbit(sweep*1.6)
+		stage_time+=_dt
+		if dip<=0. and stage_time>.04: _prepare()
+		return
+	if not camera or not car: return
+	if screen=="sweep" and camera is CarCamera:
+		camera.dolly(1.-sweep/maxf(.001,Settings.DOLLY_TIME))
 	elif screen=="result" and camera.has_method("orbit"):
 		_result_view(_dt)
 	elif not camera.has_method("orbit"):
@@ -694,7 +810,7 @@ func _notification(what):
 		switch("pause")
 
 func _input(e):
-	if not hud: return
+	if not hud or opening or pending.is_valid(): return
 	var tap=e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.device!=InputEvent.DEVICE_ID_EMULATION)
 	if screen=="drive" and tap and e.pressed and hud.show_recover():
 		var p=hud.get_global_transform_with_canvas().affine_inverse()*e.position
@@ -704,18 +820,23 @@ func _input(e):
 			return
 	# The first touch only brings up the button.
 	if e is InputEventScreenTouch: hud.touch=true
-	if (e is InputEventMouseMotion or e is InputEventMouseButton) and screen in hud.LAYOUT:
+	if (e is InputEventMouseMotion or e is InputEventMouseButton or e is InputEventScreenTouch) and screen in hud.LAYOUT:
+		if e is InputEventMouseButton and e.device==InputEvent.DEVICE_ID_EMULATION: return
 		var pos=hud.get_global_transform_with_canvas().affine_inverse()*e.position
 		var slot=hud.hit(screen,pos)
-		if e is InputEventMouseMotion and slot>=0: row=slot
-		if e is InputEventMouseButton and e.pressed:
+		if e is InputEventMouseMotion:
+			hud.hover=slot
+			if slot>=0: row=slot
+		if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed:
+			var button=MOUSE_BUTTON_LEFT if e is InputEventScreenTouch else e.button_index
 			var edit=(screen=="menu" and slot in range(1,6)) or (screen=="settings" and slot in range(8))
-			if slot>=0 and (edit or e.button_index==MOUSE_BUTTON_LEFT): row=slot
-			if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-				var up=e.button_index==MOUSE_BUTTON_WHEEL_UP
-				if slot>=0 and edit: handle(KEY_LEFT if up else KEY_RIGHT)
-				else: handle(KEY_UP if up else KEY_DOWN)
-			elif slot>=0 and e.button_index==MOUSE_BUTTON_LEFT:
+			if button in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				if edit:
+					row=slot
+					handle(KEY_LEFT if button==MOUSE_BUTTON_WHEEL_UP else KEY_RIGHT)
+				elif slot>=0: handle(KEY_UP if button==MOUSE_BUTTON_WHEEL_UP else KEY_DOWN)
+			elif slot>=0 and button==MOUSE_BUTTON_LEFT:
+				row=slot
 				handle(KEY_LEFT if edit and hud.previous(pos) else KEY_ENTER)
 	elif e is InputEventJoypadButton and e.pressed:
 		var buttons={JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_BACK:KEY_BACKSPACE,JOY_BUTTON_X:KEY_R,JOY_BUTTON_Y:KEY_C}
@@ -724,30 +845,35 @@ func _input(e):
 		handle(e.keycode)
 
 func handle(k):
+	if pending.is_valid() or screen=="finish": return
+	if screen=="sweep" and k in [KEY_ENTER,KEY_KP_ENTER]:
+		transition(_count)
+		return
 	if screen in ["count","drive","sweep","slow"]:
 		if k==KEY_ESCAPE and screen!="sweep":
 			back=screen
 			switch("pause")
-		elif k==KEY_BACKSPACE: retry()
+		elif k==KEY_BACKSPACE: transition(_count)
 		elif k==KEY_R and screen=="drive": reset_car()
 		return
 	if screen=="loading": return
-	if screen in ["wreck","pause"] and k==KEY_BACKSPACE:
-		retry()
+	if screen in ["wreck","pause","result"] and k==KEY_BACKSPACE:
+		transition(_count)
 		return
 	if screen=="pause" and k==KEY_R and back=="drive":
 		switch("drive")
 		reset_car()
 		return
 	if screen=="replay":
-		if k in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER,KEY_BACKSPACE]: watch(false)
-		elif k==KEY_C: show.next_camera()
-		elif k in [KEY_LEFT,KEY_RIGHT]: show.skip(10 if k==KEY_RIGHT else -10)
+		if k in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER,KEY_BACKSPACE]: transition(watch.bind(false))
+		elif k==KEY_C: transition(show.next_camera)
+		elif k in [KEY_LEFT,KEY_RIGHT]: transition(show.skip.bind(10 if k==KEY_RIGHT else -10))
 		return
 	if k==KEY_ESCAPE:
-		if screen=="pause": switch(back)
+		if screen=="menu": row=0
+		elif screen=="pause": switch(back)
 		elif screen=="settings": switch("pause" if back!="menu" else "menu")
-		else: switch("menu")
+		else: transition(switch.bind("menu"))
 		return
 	var n=hud.rows(screen)
 	if k==KEY_DOWN or k==KEY_UP: row=posmod(row+(1 if k==KEY_DOWN else -1),n)
@@ -755,6 +881,7 @@ func handle(k):
 	# The handbrake key may still be down at the finish, so it does not confirm there.
 	var ok=k in [KEY_ENTER,KEY_KP_ENTER] or (k==KEY_SPACE and screen not in ["result","wreck"])
 	if not ok and k not in [KEY_LEFT,KEY_RIGHT]: return
+	hud.press(row)
 	match screen:
 		"menu":
 			if row==1:
@@ -788,18 +915,18 @@ func handle(k):
 			if ok:
 				match row:
 					0: switch(back)
-					1: retry()
+					1: transition(_count)
 					2: switch("settings")
-					3: switch("menu")
+					3: transition(switch.bind("menu"))
 		"wreck":
 			if ok:
 				if row==0 and difficulty==0: repair_car()
-				elif row==n-2: retry()
-				else: switch("menu")
+				elif row==n-2: transition(_count)
+				else: transition(switch.bind("menu"))
 		"result":
 			if ok:
 				if row==0:
 					if record and not rivals and run.best: pb=run
-					retry()
-				elif row==1 and can_replay(): watch(true)
-				else: switch("menu")
+					transition(_count)
+				elif row==1 and can_replay(): transition(watch.bind(true))
+				else: transition(switch.bind("menu"))

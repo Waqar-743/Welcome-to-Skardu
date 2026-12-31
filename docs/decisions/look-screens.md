@@ -1,0 +1,19 @@
+# Sarfaranga Rally screens
+
+| Chosen | Other options | Why |
+| --- | --- | --- |
+| Keep the petrol blue, warm ivory, orange rule and bilingual road emblem. Use square panels and a quieter blue for unselected rows. | Black glass, a new badge, checkered trim | The existing colours read well over both sand and snow and already belong to the rally. |
+| Centre a 1280 × 720 composition. Keep the 464 px panel 48 px from its left and 32 px from its top. | Anchor everything to the window edges, stretch to fit | The driver, wheels and text keep their separation on tall and ultrawide screens. |
+| Fit the sharp picture to that same rectangle. Feather the outer edges into a blurred extension on other aspect ratios. | Crop the car, black letterbox | Preserve the camera projection and keep the window filled. |
+| Use both game fonts in the split export and installed fonts for a standalone shell. | Ship two extra files, always use system fonts | Stable title widths in the published game without extra font requests. |
+| Draw the loading loop with north to the right and dots every 500 m. Use the north-up map during play and preparation. | Stretch a vertical map into a horizontal bar | A quarter turn fits the long course without distorting bends. The distance and north mark fit in opposite corners. |
+| Show 2,236 m at the start. | A regional average, a rounded height | The architecture gives a 2,180 m datum and the first point in world_data/rally.json is 56 m above it. |
+| Separate the orange road fill from the moving light after the download. | A timed progress percentage | Only received bytes advance the route. A moving light can continue through synchronous shader compilation. |
+| Keep the menu front quarter view near 2.35 radians and let it drift about 14 degrees each way. Keep all cars at the same distance and compress the springs briefly on selection. | Orbit, adjust zoom to body length, swap stills | The standing driver stays beside the front door and the scenery stays still during a change. |
+| Use the clear Kesar for the photograph and restore saved choices before the live reveal. | Always reset to clear weather | Returning drivers keep their selection. The background can dissolve to a different vehicle or sky. |
+| Hold the masthead through the change to the stage card and use a large outline of the circuit over deep blue. | A second photograph, the working 3D camera | The camera can visit the cabin and bonnet out of sight. The preparation percentage counts completed steps, which take unequal amounts of time. |
+| Start the move on the outside of the player's grid column and widen the lens as the camera rises. | Cross the centreline, start high overhead | The nearest rival stays on the far side of the car. A straight segment allows a complete box intersection test. |
+| Use a short blue dip for scene and replay changes, with a direct match from the dolly to chase. | Crossfade two rendered views | A single camera can render each frame. A replay recovery already detected after a jump gets a covered frame and fade up. |
+| Pair a fixed icon gutter with warm selection, lighter hover and a brief press highlight. Keep the same centres for keyboard, touch and wheel. | Scale the whole row, use tiny arrow buttons | Text and hit areas stay still as a player moves down the list. |
+| Group driving keys into small keycaps, put timing and map on the left, health and speed on the right, and use one outlined countdown digit high over the road. | Centre panel, analog dials, paragraphs of keys | Leave the launch and rival cars visible. Keep the time, split and recovery penalty legible. |
+| Use medals for the first three positions, a podium for completion and an orange row for the player. | One generic trophy for every finish | Distinguish finishing position from a new personal record. |

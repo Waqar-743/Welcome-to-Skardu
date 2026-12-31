@@ -112,13 +112,48 @@ func rules(race,track):
 	race.tick(.1)
 	check(not race.route.rim and edge.has_point(Vector2(race.car.position.x,race.car.position.z)) and race.gate==1,"rim return")
 
+func check_rows(hud):
+	for page in hud.LAYOUT:
+		for i in hud.rows(page):
+			var rect=hud.row_rect(page,i)
+			for p in [rect.position+Vector2.ONE,rect.get_center(),rect.end-Vector2.ONE]:
+				check(hud.hit(page,p)==i,"%s row %d"%[page,i])
+			check(hud.hit(page,rect.position-Vector2.RIGHT)==-1,"left margin "+page)
+			check(hud.hit(page,rect.end-Vector2.RIGHT)==-1,"row gap "+page)
+
+func check_dolly(r):
+	var camera=r.camera
+	r.tick(.01)
+	check(r.screen=="sweep" and camera.mode==0,"grid camera")
+	var start=camera.global_position
+	var world=root.get_node("World")
+	var cars=r.field.traffic if r.field.plan else [r.car]
+	for i in 221:
+		camera.dolly(i/220.)
+		var eye=camera.global_position
+		check(eye.y>=world.height_at(eye.x,eye.z)+.4,"dolly ground clearance")
+		for c in cars:
+			var p=c.to_local(eye)
+			# RallyCar's body box is centred .37 m above its origin.
+			var half=Vector3(c.half.x*.925,.64,c.half.y*.97)
+			var outside=(p-Vector3.UP*.37).abs()-half
+			check(outside.max(Vector3.ZERO).length()>=.4,"dolly car clearance")
+	check(start.distance_to(camera.global_position)>2.,"dolly moved")
+	var last=camera.global_transform
+	var lens=camera.fov
+	r.handle(KEY_ENTER)
+	check(r.screen=="count","skip dolly")
+	camera.orbit_frame=-1
+	camera._process(0.)
+	check(last.is_equal_approx(camera.global_transform) and is_equal_approx(lens,camera.fov),"dolly ends on chase")
+
 func grid_rules(r,track):
 	r.parse_race("5,Medium,2")
 	r.simulation=true
 	r.auto=false
 	r.records_path="user://test_race_grid.cfg"
 	r.start()
-	r.retry()
+	check_dolly(r)
 	var field=r.field
 	check(field.drivers.size()==5 and field.traffic.size()==6 and r.rank==6,"six on grid")
 	var numbers={17:true}
@@ -246,37 +281,40 @@ func _run():
 	race.testing=true
 	race.parse_race("0,Medium,1")
 	root.add_child(race)
+	check_rows(race.hud)
 	race.hud.scale=Vector2(.8,.8)
 	race.hud.position=Vector2(55,90)
-	mouse(race,125,300)
+	mouse(race,420,299,MOUSE_BUTTON_WHEEL_DOWN)
+	check(race.index==0 and race.rivals==0 and race.row==0,"wheel in row gap")
+	mouse(race,125,276)
 	check(race.row==1,"vehicle hover")
 	if race.preview:
 		var nodes=race.preview.find_children("*","",true,false).size()
 		var model=race.preview.models[0]
 		for i in 30:
-			mouse(race,461,300,MOUSE_BUTTON_LEFT)
+			mouse(race,461,276,MOUSE_BUTTON_LEFT)
 			check(race.index==(i+1)%race.vehicles.size() and race.preview.models[race.index].visible,"vehicle click")
 		check(nodes==race.preview.find_children("*","",true,false).size() and model==race.preview.models[0],"preview leak")
-		mouse(race,315,300,MOUSE_BUTTON_LEFT)
-		mouse(race,433,300,MOUSE_BUTTON_WHEEL_UP)
+		mouse(race,315,276,MOUSE_BUTTON_LEFT)
+		mouse(race,433,276,MOUSE_BUTTON_WHEEL_UP)
 		check(race.index==0,"previous car")
-	mouse(race,420,350,MOUSE_BUTTON_WHEEL_DOWN)
-	mouse(race,420,402,MOUSE_BUTTON_LEFT)
-	mouse(race,420,450,MOUSE_BUTTON_LEFT)
+	mouse(race,420,324,MOUSE_BUTTON_WHEEL_DOWN)
+	mouse(race,420,372,MOUSE_BUTTON_LEFT)
+	mouse(race,420,420,MOUSE_BUTTON_LEFT)
 	check(race.rivals==1 and race.difficulty==2 and race.laps==2,"grid menu")
-	mouse(race,420,350,MOUSE_BUTTON_WHEEL_UP)
-	mouse(race,315,402,MOUSE_BUTTON_LEFT)
-	mouse(race,315,450,MOUSE_BUTTON_LEFT)
+	mouse(race,420,324,MOUSE_BUTTON_WHEEL_UP)
+	mouse(race,315,372,MOUSE_BUTTON_LEFT)
+	mouse(race,315,420,MOUSE_BUTTON_LEFT)
 	check(race.rivals==0 and race.difficulty==1 and race.laps==1,"trial menu")
-	mouse(race,420,500,MOUSE_BUTTON_WHEEL_DOWN)
+	mouse(race,420,468,MOUSE_BUTTON_WHEEL_DOWN)
 	check(race.weather==1 and root.get_node("Weather").mode=="rain","weather wheel")
-	mouse(race,420,500,MOUSE_BUTTON_WHEEL_UP)
-	mouse(race,420,550,MOUSE_BUTTON_LEFT)
+	mouse(race,420,468,MOUSE_BUTTON_WHEEL_UP)
+	mouse(race,420,516,MOUSE_BUTTON_LEFT)
 	check(race.screen=="settings","settings click")
 	var quality=race.prefs[0]
-	mouse(race,400,181,MOUSE_BUTTON_LEFT)
+	mouse(race,400,196,MOUSE_BUTTON_LEFT)
 	check(race.prefs[0]==(quality+1)%3,"quality click")
-	mouse(race,400,605,MOUSE_BUTTON_LEFT)
+	mouse(race,400,580,MOUSE_BUTTON_LEFT)
 	check(race.screen=="menu","settings back")
 	for key in [KEY_UP,KEY_ENTER,KEY_RIGHT]: race.handle(key)
 	check(race.screen=="settings","settings")
@@ -285,7 +323,7 @@ func _run():
 	check(race.screen=="loading","loading")
 	race.tick(.01)
 	check(race.screen=="sweep","camera sweep")
-	race.tick(1.8)
+	race.tick(Settings.DOLLY_TIME+.01)
 	check(race.screen=="count" and not race.car.controls_enabled,"count")
 	race.handle(KEY_ESCAPE)
 	check(paused,"pause")
@@ -347,6 +385,9 @@ func _run():
 	f.close()
 	check(not race.Replay.new().restore(race.path,10),"corrupt")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(race.path))
+	race.difficulty=0
+	check_rows(race.hud)
+	race.difficulty=1
 	var count=race.get_child_count()
 	mouse(race,222,575,MOUSE_BUTTON_LEFT)
 	check(race.screen=="replay" and race.show!=null and not race.car.visible,"replay opens")

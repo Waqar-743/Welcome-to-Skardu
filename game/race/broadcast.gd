@@ -5,6 +5,7 @@ const ORDER := [1,3,1,2,4,1,6,7,1,5,3,1,2]
 var car := preload("replay_car.gd").new()
 var eye := Camera3D.new()
 var run
+var change_shot := Callable()
 var clock := 0.
 var length := 0.
 var s := 0.
@@ -100,7 +101,9 @@ func _process(dt: float) -> void:
 	car.pose(run,clock,dt)
 	s = run.frames.decode_float(floori(clock*15.)*run.STRIDE+24)
 	var p := car.global_position
-	if p.distance_to(last)>8.: cut()
+	if p.distance_to(last)>8.:
+		if change_shot.is_valid(): change_shot.call(true)
+		else: cut()
 	last = p
 	age += dt
 	var forward := -car.global_basis.z
@@ -112,7 +115,9 @@ func _process(dt: float) -> void:
 		var gone := (p-stand).dot(heading)
 		done = age>11. or gone>24.
 		if age>1. and not done and not clear_view(stand,p+Vector3.UP*.9): done = true
-	if done and (choice==0 or shot==1 or choice==1): cut()
+	if done and (choice==0 or shot==1 or choice==1):
+		if change_shot.is_valid(): change_shot.call(false)
+		else: cut()
 	match shot:
 		1:
 			var distance := stand.distance_to(p)

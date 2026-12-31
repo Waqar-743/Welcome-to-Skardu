@@ -477,3 +477,22 @@ const RESULT_ARC := .77 # Show more of the front and back during the sweep.
 const RESULT_FRAME := .324 # Move the car farther right on the results screen.
 const RESULT_FOV := 54. # Show more of the scene around the car.
 const RESULT_DISTANCE := 16. # View the car from farther away in metres.
+
+# SCREENS
+const MENU_ANGLE := 2.35 # Show more of the front at the opening pose.
+const MENU_DRIFT := .16 # Move between the two views faster.
+const MENU_ARC := .24 # Swing farther to either side in radians.
+const MENU_COMPRESSION := .05 # Let the body sink farther on its springs in metres.
+const MENU_SETTLE := .32 # Let the car settle for longer after a change.
+const COVER_FADE := .36 # Take longer to reveal the menu, up to 0.4 seconds.
+const SCREEN_DIP := .22 # Take longer to change scenes through dark blue.
+const ROW_EASE := .12 # Take longer to highlight a control.
+const DOLLY_TIME := 2.2 # Take longer to glide into the chase view.
+const GO_TIME := .65 # Keep GO on the road longer after launch.
+const MENU_DISTANCE := 9.3 # Stand farther back from the longest car in metres.
+const MENU_FOV := 42. # Show more of the dunes around the menu car.
+const MENU_FRAME := .186 # Move the car farther right of centre.
+const DOLLY_SIDE := 4.5 # Start farther out beside the grid in metres.
+const DOLLY_BACK := 3.8 # Start farther behind the back bumper.
+const DOLLY_RISE := .85 # Raise the opening camera above the car's origin.
+const DOLLY_FOV := 48. # Show more of the grid at the start of the move.

@@ -1,5 +1,10 @@
 class_name CarCamera extends Camera3D
 
+const CHASE_FOV := 62.
+var dolly_from := Vector3.ZERO
+var dolly_end := Transform3D.IDENTITY
+var dolly_aim := Vector3.ZERO
+
 const BONNET := Vector3(0,.99,-.82)
 ## Between the seats and behind the driver, looking past the the hair and shoulder at the road.
 const ONBOARD := Transform3D(Basis(Vector3(.9945,0,.1045),Vector3(.0163,.9877,-.1556),Vector3(-.1032,.1564,.9823)),Vector3(-.05,1.03,.80))
@@ -66,7 +71,7 @@ func _process(dt: float) -> void:
 		target.model.driver.visible = not inside
 		var dashboard: Mesh = target.model.interior if inside or (mode==4 and not back) else target.model.exterior
 		if target.model.cabin.mesh!=dashboard: target.model.cabin.mesh=dashboard
-	fov = (75 if mode==2 else 62)+minf(Settings.CAM_DRIVE_WIDE,v*Settings.CAM_DRIVE_SPEED)
+	fov = (75 if mode==2 else CHASE_FOV)+minf(Settings.CAM_DRIVE_WIDE,v*Settings.CAM_DRIVE_SPEED)
 	if mode==4 and not back:
 		fov = ONBOARD_FOV+minf(Settings.CAM_DRIVE_ONBOARD,v*Settings.CAM_DRIVE_ONBOARD_SPEED)
 		global_transform = (t*ONBOARD).translated_local(Vector3.UP*kick*Settings.CAM_DRIVE_CABIN)
@@ -90,10 +95,48 @@ func _process(dt: float) -> void:
 	var y := 2.15 if mode==0 else 3.8
 	var bump := 0.
 	if shake_enabled and "roughness" in target: bump = sin(time*Settings.CAM_DRIVE_RIPPLE)*minf(Settings.CAM_DRIVE_CAP,target.roughness*Settings.CAM_DRIVE_ROAD)
-	var wanted := p+d*(6.4 if mode==0 else 9.5)+Vector3.UP*(y+bump+kick)
+	global_transform = chase_pose(p,d,mode!=0,y+bump+kick)
+
+func chase_pose(p: Vector3,d: Vector3,far_view := false,rise := 2.15) -> Transform3D:
+	var wanted := p+d*(9.5 if far_view else 6.4)+Vector3.UP*rise
 	for f: float in [.4,.7,1.]:
 		var point := p.lerp(wanted,f)
 		wanted.y += maxf(0,World.height_at(point.x,point.z)+.48-point.y)/f
 	wanted.y = maxf(wanted.y,World.water_y(wanted.x,wanted.z)+.9)
-	global_position = wanted
-	look_at(p-d*3.7+Vector3.UP*.31)
+	return Transform3D(Basis.looking_at(p-d*3.7+Vector3.UP*.31-wanted),wanted)
+
+# The eye follows one straight segment. Check the entire segment in each
+# car's local frame against a padded box including bumpers and spare wheel.
+func clear_segment(a: Vector3,b: Vector3,grid: Array) -> bool:
+	for c: RallyCar in grid:
+		var h := c.half
+		var box := AABB(Vector3(-h.x,-.64,-h.y),Vector3(h.x*2.,2.,h.y*2.)).grow(.48)
+		if box.intersects_segment(c.to_local(a),c.to_local(b))!=null: return false
+	return true
+
+func prepare_dolly(grid: Array,side: float) -> void:
+	mode = 0
+	impact = 0.
+	heading = target.global_basis.z.slide(Vector3.UP).normalized()
+	var right := Vector3(heading.z,0.,-heading.x)
+	var p := target.global_position
+	dolly_end = chase_pose(p,heading)
+	dolly_aim = p+Vector3.UP*.25
+	dolly_from = p+right*side*Settings.DOLLY_SIDE+heading*Settings.DOLLY_BACK+Vector3.UP*Settings.DOLLY_RISE
+	if not clear_segment(dolly_from,dolly_end.origin,grid):
+		dolly_from.y = dolly_end.origin.y
+		if not clear_segment(dolly_from,dolly_end.origin,grid): dolly_from = dolly_end.origin
+	dolly(0.)
+
+func dolly(fraction: float) -> void:
+	orbit_frame = Engine.get_process_frames()
+	var t := smoothstep(0.,1.,fraction)
+	if t>=1.:
+		global_transform = dolly_end
+		fov = CHASE_FOV
+		return
+	var eye := dolly_from.lerp(dolly_end.origin,t)
+	eye.y = maxf(eye.y,World.height_at(eye.x,eye.z)+.6)
+	var look := target.global_position-heading*3.7+Vector3.UP*.31
+	look_at_from_position(eye,dolly_aim.lerp(look,t))
+	fov = lerpf(Settings.DOLLY_FOV,CHASE_FOV,t)
