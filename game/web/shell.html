@@ -22,9 +22,9 @@ html,body{margin:0;height:100%;background:#10232c;overflow:hidden}
 #msg.bad{font-size:16px;color:#ffb9a0;overflow:auto;height:100%}
 #fill{stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .18s linear}
 .motion{position:absolute;inset:0;margin:auto;pointer-events:none;font-size:min(.078125vw,.13888889vh);width:1280em;height:720em}
-.pulse{position:absolute;left:72em;top:552em;width:88em;height:4em;background:#ff9b49;display:none;animation:scan 1.6s ease-in-out infinite alternate;will-change:transform,opacity}
+.pulse{position:absolute;left:72em;top:552em;width:88em;height:4em;background:#ff9b49;display:none;animation:scan 6s steps(8,jump-none) infinite alternate}
 #panel.busy+.motion .pulse,body>.motion .pulse{display:block}
-@keyframes scan{from{transform:translateX(0);opacity:.55}to{transform:translateX(328em);opacity:1}}
+@keyframes scan{from{transform:translateX(0)}to{transform:translateX(328em)}}
 #load.off .motion{opacity:0;transition:opacity .12s}
 #panel a{fill:#fff2d9;text-decoration:underline}
 </style>
@@ -112,7 +112,7 @@ photo.decode().then(() => photo.classList.add('sharp'), () => {});
 }
 const cfg = $GODOT_CONFIG, dev = new URLSearchParams(location.search).getAll('a'), el = id => document.getElementById(id);
 const manifest = ''; // Filled by split.mjs
-// A compositor pulse also survives synchronous WebGL program links on the grid.
+// This mark hops in steps on purpose. A smooth one repaints the page all the time and doubled the loading time.
 const stageMotion = document.querySelector('.motion').cloneNode(true);
 stageMotion.firstElementChild.style.top = '608em';
 window.rallyStage = on => on ? document.body.append(stageMotion) : stageMotion.remove();
