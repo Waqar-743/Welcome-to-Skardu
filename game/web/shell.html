@@ -65,7 +65,84 @@ b{font-weight:600;color:#ffd890}
   document.addEventListener('visibilitychange', () => all.forEach(x => document.hidden ? x.suspend() : x.resume()));
 }
 const cfg = $GODOT_CONFIG, dev = new URLSearchParams(location.search).getAll('a'), el = id => document.getElementById(id);
+const manifest = ''; // Filled by split.mjs
 const fail = t => { el('msg').textContent = t; el('msg').className = 'bad'; };
+const mb = n => (n / 1e6).toFixed(1);
+function progress(now, all) {
+  if (!all || el('msg').className === 'bad') return;
+  el('fill').style.width = 100 * now / all + '%';
+  el('msg').textContent = now < all ? `Loading Sarfaranga… ${mb(now)} of ${mb(all)} MB` : 'Preparing the start line… the first visit takes up to half a minute';
+}
+async function loadPack(engine, size, update) {
+  const response = await fetch(manifest);
+  if (!response.ok) throw Error(`Game data list: HTTP ${response.status}`);
+  const {total, parts} = await response.json();
+  if (total !== size || !Array.isArray(parts) ||
+      !parts.every(p => p && Number.isInteger(p.size) && p.size > 0 && p.size <= 40e6 && /^pack-[a-f0-9]{64}\.bin$/.test(p.file)) ||
+      parts.reduce((n, p) => n + p.size, 0) !== size) throw Error('Invalid game data list. Please reload.');
+
+  const data = new Uint8Array(size), controller = new AbortController();
+  let offset = 0, loaded = 0;
+  const queue = parts.entries();
+  async function worker() {
+    for (const [i, {file, size}] of queue) {
+      const start = offset;
+      offset += size;
+      for (let attempt = 0; ; attempt++) {
+        let n = 0;
+        try {
+          const res = await fetch(file, {signal: controller.signal, cache: attempt ? 'reload' : 'default'});
+          if (!res.ok) {
+            res.body?.cancel();
+            throw Error('HTTP ' + res.status);
+          }
+          const reader = res.body.getReader();
+          while (true) {
+            const {done, value} = await reader.read();
+            if (done) break;
+            if (n + value.length > size) {
+              reader.cancel();
+              throw Error(`more than ${size} bytes`);
+            }
+            data.set(value, start + n);
+            n += value.length;
+            loaded += value.length;
+            update(loaded);
+          }
+          if (n !== size) throw Error(`got ${n} of ${size} bytes`);
+          break;
+        } catch (e) {
+          loaded -= n;
+          update(loaded);
+          if (controller.signal.aborted) return;
+          if (attempt === 3) throw Error(`Game data part ${i + 1} of ${parts.length}: ${e.message}. Please reload.`);
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+      }
+    }
+  }
+  try {
+    await Promise.all([worker(), worker(), worker()]);
+  } finally {
+    controller.abort();
+  }
+  // Godot wraps this in new Uint8Array(). Pass the buffer to avoid a copy.
+  await engine.preloadFile(data.buffer, 'index.pck');
+}
+async function launch() {
+  if (!manifest) return new Engine(cfg).startGame({onProgress: progress});
+  const size = cfg.fileSizes['index.pck'], wasm = cfg.fileSizes['index.wasm'];
+  let code = 0, data = 0;
+  const show = () => progress(code + data, wasm + size);
+  cfg.onProgress = now => { code = now; show(); };
+  const engine = new Engine(cfg);
+  await Promise.all([
+    Engine.load(cfg.executable, wasm).then(() => engine.init(cfg.executable)),
+    loadPack(engine, size, now => { data = now; show(); }),
+  ]);
+  progress(wasm + size, wasm + size);
+  return engine.start({args: ['--main-pack', 'index.pck', ...cfg.args]});
+}
 const phone = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches;
 const gl = document.createElement('canvas').getContext('webgl2');
 if (phone) fail('This game needs a computer with a keyboard. Please open this link on a laptop or PC.');
@@ -73,12 +150,7 @@ else if (!gl) fail('Your browser has 3D graphics (WebGL 2) turned off. Please us
 else if (!gl.getExtension('WEBGL_compressed_texture_s3tc')) fail('This graphics chip does not support the texture format the game uses. Please try another computer.');
 else {
   if (dev.length) cfg.args = ['--', ...dev.map(a => '--' + a)];   // developer flags: ?a=perf&a=autoplay&a=quality=0
-  const mb = n => (n / 1048576).toFixed(0);
-  new Engine(cfg).startGame({ onProgress(now, all) {
-    if (!all) return;
-    el('fill').style.width = 100 * now / all + '%';
-    el('msg').textContent = now < all ? `Loading Sarfaranga… ${mb(now)} of ${mb(all)} MB` : 'Preparing the start line… the first visit takes up to half a minute';
-  }}).then(() => setTimeout(() => { el('load').classList.add('off'); setTimeout(() => el('load').remove(), 1000); }, 1200), e => fail('The game could not start: ' + (e.message || e)));
+  launch().then(() => setTimeout(() => { el('load').classList.add('off'); setTimeout(() => el('load').remove(), 1000); }, 1200), e => fail('The game could not start: ' + (e.message || e)));
 }
 </script>
 </body>
