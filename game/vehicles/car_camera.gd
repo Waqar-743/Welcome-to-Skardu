@@ -11,17 +11,19 @@ const ONBOARD := Transform3D(Basis(Vector3(.9945,0,.1045),Vector3(.0163,.9877,-.
 const ONBOARD_FOV := 62.
 var target: Node3D:
 	set(value):
-		if is_instance_valid(target) and target.has_signal("landed") and target.is_connected("landed",shake):
-			target.disconnect("landed",shake)
+		if is_instance_valid(target) and target.has_signal("landed") and target.is_connected("landed",_landed):
+			target.disconnect("landed",_landed)
 		target = value
 		if is_instance_valid(value) and value.has_signal("landed"):
-			value.connect("landed",shake)
+			value.connect("landed",_landed)
 		heading = Vector3.ZERO
 		impact = 0.
 var mode := 0
 var heading := Vector3.ZERO
 var time := 0.
 var impact := 0.
+var float_height := 0.
+var landing := false
 var age := 0.
 var shake_enabled := true:
 	set(value):
@@ -40,8 +42,13 @@ func _ready() -> void:
 
 func shake(strength: float) -> void:
 	if not shake_enabled or strength<=0.: return
+	landing = false
 	impact = maxf(impact*(1.-age/Settings.CAM_DRIVE_DURATION),minf(1.,strength*Settings.CAM_DRIVE_IMPACT))
 	age = 0.
+
+func _landed(strength: float) -> void:
+	shake(strength)
+	landing = true
 
 func next_mode() -> void:
 	mode = (mode+1)%5
@@ -96,6 +103,7 @@ func _process(dt: float) -> void:
 	# Blend only the lateral component so reversing never flips the camera.
 	var right := Vector3(dir.z,0.,-dir.x)
 	var weight := Settings.CAM_DRIVE_SLIDE*smoothstep(Settings.CAM_DRIVE_SLOW,Settings.CAM_DRIVE_FAST,v)
+	if heading.is_zero_approx(): float_height = 0.
 	if not back: dir = (dir-right*velocity.normalized().dot(right)*weight).normalized()
 	heading = dir if heading.is_zero_approx() else heading.lerp(dir,1-exp(-dt*Settings.CAM_DRIVE_LAG)).normalized()
 	var d := heading*(-1 if back else 1)
@@ -103,7 +111,14 @@ func _process(dt: float) -> void:
 	var y := 2.15 if mode==0 else 3.8
 	var bump := 0.
 	if shake_enabled and "roughness" in target: bump = sin(time*Settings.CAM_DRIVE_RIPPLE)*minf(Settings.CAM_DRIVE_CAP,target.roughness*Settings.CAM_DRIVE_ROAD)
-	global_transform = chase_pose(p,d,mode!=0,y+bump+kick)
+	var lift := 0.
+	if shake_enabled and target is RallyCar:
+		lift = Settings.CAM_DRIVE_FLOAT*smoothstep(0.,Settings.SPRING_AIR,(target as RallyCar).air)
+	if dt<=0. or not shake_enabled: float_height = 0.
+	float_height = lerpf(float_height,lift,1.-exp(-dt*Settings.CAM_DRIVE_SPRING))
+	# Single compression and release, sampled continuously even at 20 fps.
+	if landing: kick = -impact*Settings.CAM_DRIVE_DIP*sin(PI*envelope)*envelope
+	global_transform = chase_pose(p,d,mode!=0,y+bump+float_height+kick)
 
 func chase_pose(p: Vector3,d: Vector3,far_view := false,rise := 2.15) -> Transform3D:
 	var wanted := p+d*(9.5 if far_view else 6.4)+Vector3.UP*rise

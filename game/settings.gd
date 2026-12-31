@@ -243,7 +243,10 @@ const SPRING_LOSS := .085 # Shed more speed for landing at an angle.
 
 # CAMERA
 const CAM_DRIVE_LAG := 8. # Follow turns faster.
-const CAM_DRIVE_SLIDE := .35 # Look farther into the path of a slide.
+const CAM_DRIVE_SLIDE := .61 # Look farther into the path of a slide.
+const CAM_DRIVE_FLOAT := .19 # Raise the chase eye farther in flight.
+const CAM_DRIVE_DIP := .23 # Dip the chase eye farther on landing.
+const CAM_DRIVE_SPRING := 9. # Follow flight and touchdown faster.
 const CAM_DRIVE_SLOW := 4. # Start looking into slides at higher speed.
 const CAM_DRIVE_FAST := 12. # Reach full slide look at higher speed.
 const CAM_DRIVE_WIDE := 10. # Allow more widening in degrees.
