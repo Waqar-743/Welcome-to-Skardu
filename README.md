@@ -6,7 +6,7 @@ Race a 4×4 around a 5 km loop based on a real map of the Sarfaranga cold desert
 
 ![A race on the Sarfaranga desert track](docs/images/night-race.jpg)
 
-Use Chrome or Edge on a laptop or PC with a keyboard. Only Chrome on Windows has been tested. The first start takes about 20 to 30 seconds and downloads about 145 MB.
+Use Chrome or Edge on a laptop or PC with a keyboard. Only Chrome on Windows has been tested. The first visit downloads about 145 MB, which takes several minutes on a slow connection. After that the game needs up to half a minute to start.
 
 Running slowly? Shrink the window and close other programs. This helps more than changing Quality. Use High on faster computers.
 
