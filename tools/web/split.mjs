@@ -20,6 +20,13 @@ if (html && !html.includes("const manifest = ''")) {
     .replace('$GODOT_CONFIG', config[1]);
 }
 
+// Keep the two title baselines identical to the first live menu frame.
+if (html) for (const face of ['Plex', 'Naskh']) {
+  const font = fs.readFileSync(new URL('../../game/fonts/' + face + '.ttf', import.meta.url));
+  const family = face === 'Plex' ? 'IBM Plex Sans' : 'Noto Naskh Arabic';
+  html = html.replace('local("' + family + '")', 'url(data:font/ttf;base64,' + font.toString('base64') + ')');
+}
+
 const parts = [], buffer = Buffer.allocUnsafe(Math.min(total, 40_000_000));
 const fd = fs.openSync(pack, 'r');
 for (let pos = 0; pos < total;) {

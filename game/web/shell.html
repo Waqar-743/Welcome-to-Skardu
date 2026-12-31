@@ -6,29 +6,79 @@
 <title>Sarfaranga Rally</title><link rel="icon" href="icon.png">
 $GODOT_HEAD_INCLUDE
 <style>
-html,body{margin:0;height:100%;background:#11181c;color:#f1e9d8;font:400 17px/1.5 "Segoe UI",system-ui,sans-serif;overflow:hidden}
-#canvas{display:block;position:absolute;inset:0;width:100%;height:100%;outline:none}
-#load{position:absolute;inset:0;background:#11181c url(loading.jpg) center/cover;display:flex;align-items:flex-end;transition:opacity .8s}
-#load.off{opacity:0;pointer-events:none}
-.card{width:max-content;max-width:100%;padding:28px 5vw 5vh;box-sizing:border-box;background:#092331ed;border-top:5px solid #ff9b49}
-h1{margin:0;font-weight:650;font-size:clamp(34px,6vw,68px);letter-spacing:.06em;line-height:1.1}
-.ur{font-size:clamp(20px,2.6vw,30px);direction:rtl;unicode-bidi:isolate;display:inline-block;opacity:.92}
-.bar{height:4px;background:rgba(241,233,216,.22);margin:22px 0 10px;max-width:720px}
-.bar i{display:block;height:100%;width:0;background:#ff9b49;transition:width .3s}
-.keys{opacity:.85;margin:14px 0 0;font-size:15px}
-.keys a{color:inherit;font-size:14px;white-space:nowrap}
-b{font-weight:600;color:#ffd890}
-#msg.bad{color:#ffb9a0;max-width:720px}
+/* split.mjs embeds the two game fonts for the published build. */
+@font-face{font-family:Plex;src:local("IBM Plex Sans");font-display:swap}
+@font-face{font-family:Naskh;src:local("Noto Naskh Arabic");font-display:swap}
+html,body{margin:0;height:100%;background:#10232c;overflow:hidden}
+#canvas,#load,#photo,#panel{position:absolute;inset:0;width:100%;height:100%;outline:none}
+#load{--preview:url(data:image/webp;base64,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);background:#ac9783 var(--preview) 70% 50%/cover;transition:opacity var(--fade,.22s) ease .12s}
+/* The same centred 16:9 image plane as Showroom.frame. Extend only
+   the blurred layer into the extra space on tall and ultrawide screens. */
+#load::before{content:"";position:absolute;inset:0;background:var(--preview) center/100% 100%}
+#load::before,#photo{margin:auto;width:min(100vw,177.777778vh);height:min(100vh,56.25vw)}
+#photo{opacity:0;transition:opacity .52s}
+@media (max-aspect-ratio:17/10){#load::before,#photo{mask-image:linear-gradient(transparent,#000 9%,#000 91%,transparent)}}
+@media (min-aspect-ratio:19/10){#load::before,#photo{mask-image:linear-gradient(to right,transparent,#000 7%,#000 93%,transparent)}}
+#photo.sharp{opacity:1}
+#load.off,#load.off #data{opacity:0;pointer-events:none}
+#data{transition:opacity .12s}
+#panel{font:16px Plex,"Segoe UI",sans-serif;fill:#aac2c4}
+#msg{font:20px/1.35 Plex,"Segoe UI",sans-serif;color:#fff2d9;overflow-wrap:anywhere}
+#msg.bad{font-size:16px;color:#ffb9a0;overflow:auto;height:100%}
+#fill{stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .18s linear}
+.motion{position:absolute;inset:0;margin:auto;pointer-events:none;font-size:min(.078125vw,.13888889vh);width:1280em;height:720em}
+.pulse{position:absolute;left:72em;top:552em;width:88em;height:4em;background:#ff9b49;display:none;animation:scan 1.6s ease-in-out infinite alternate;will-change:transform,opacity}
+#panel.busy+.motion .pulse,body>.motion .pulse{display:block}
+@keyframes scan{from{transform:translateX(0);opacity:.55}to{transform:translateX(328em);opacity:1}}
+#load.off .motion{opacity:0;transition:opacity .12s}
+#panel a{fill:#fff2d9;text-decoration:underline}
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="0">This game needs a browser with canvas support.</canvas>
-<div id="load"><div class="card">
-<h1>Sarfaranga Rally</h1><span class="ur" lang="ur">سرفرنگا ریلی</span>
-<div class="bar"><i id="fill"></i></div>
-<div id="msg" role="status">Loading Sarfaranga…</div>
-<p class="keys"><b>Arrows</b> select or drive &nbsp; <b>Enter</b> confirm &nbsp; <b>Space</b> handbrake &nbsp; <b>Esc</b> pause &nbsp; <a href="credits.html" target="_blank" rel="noopener">Credits</a></p>
-</div></div>
+<div id="load">
+<img id="photo" src="loading.jpg" alt="" decoding="async" fetchpriority="high">
+<svg id="panel" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- rally.json, every tenth point in race order, north to the right. -->
+    <path id="road" pathLength="100" d="M137.3,361.1 137.2,356.8 137.1,352.4 136.8,348 136.2,343.7 135.4,339.4 134.2,335.2 132.5,331.1 130.4,327.3 128,323.6 125.4,320.1 122.6,316.7 119.9,313.3 117.1,309.9 114.4,306.4 111.8,302.9 109.4,299.2 107.3,295.4 105.6,291.3 104.4,287.1 104,282.8 104.4,278.4 105.5,274.2 107.1,270.1 109,266.2 111.3,262.4 113.8,258.8 116.4,255.3 119.1,251.9 122,248.6 125,245.4 128.2,242.4 131.6,239.7 135.3,237.3 139.2,235.3 143.4,234.1 147.8,233.6 152.1,234.1 156.4,235.3 160.4,237 164.2,239.1 167.8,241.6 171.2,244.4 174.4,247.3 177.5,250.4 180.4,253.7 183.2,257.1 185.8,260.6 188.4,264.1 191,267.7 193.7,271.1 196.6,274.4 199.8,277.4 203.4,279.9 207.6,281.2 212,281 216.2,279.8 220.2,278.1 224.1,276.2 228,274.2 231.9,272.1 235.8,270.2 239.9,268.5 244,267 248.2,265.8 252.5,265 256.9,264.7 261.2,265 265.5,266.1 269.4,268.1 272.8,270.9 275.7,274.1 278.4,277.5 281,281.1 283.6,284.6 286.4,288 289.5,291.1 293.1,293.5 297.3,294.9 301.6,295 306,294.4 310.2,293.4 314.5,292.4 318.8,291.5 323.1,290.9 327.5,291.2 331.6,292.7 335.2,295.2 338.4,298.2 341.2,301.5 344,304.9 346.7,308.3 349.5,311.7 352.6,314.8 355.9,317.7 359.6,320.1 363.4,322.2 367.4,324.1 371.3,326 375.2,328 379,330.2 382.5,332.9 385.5,336 388.1,339.6 390.3,343.4 392.4,347.2 394.5,351.1 396.8,354.8 399.5,358.2 402.7,361.2 406.4,363.5 410.4,365.3 414.5,366.9 418.7,368.2 422.8,369.6 427,371.1 431,372.7 435,374.7 438.7,376.9 442.3,379.4 445.7,382.2 448.7,385.4 451.3,389 453.4,392.8 454.9,396.9 455.7,401.2 456,405.6 455.6,409.9 454.5,414.2 452.6,418.1 450.1,421.7 447,424.8 443.4,427.2 439.3,428.8 435,428.8 431.4,426.3 428.8,422.9 426.3,419.2 423.4,415.9 419.7,413.6 415.5,412.7 411.1,413.1 407.1,414.7 403.8,417.6 401.3,421.2 399.4,425.2 397.7,429.2 395.8,433.1 393.4,436.8 390.2,439.8 386.2,441.6 381.9,442.3 377.5,442.2 373.3,441.3 369.2,439.6 365.6,437.2 362.6,434 360.1,430.4 358.1,426.5 356.4,422.4 354.9,418.3 353.3,414.2 351.8,410.1 350.1,406.1 348.2,402.1 346.2,398.3 343.8,394.6 341,391.2 337.9,388.1 334.3,385.6 330.5,383.4 326.6,381.5 322.6,379.7 318.5,378 314.5,376.2 310.6,374.3 306.9,372 303.4,369.3 300.3,366.2 297.6,362.8 295.2,359.1 293,355.3 290.9,351.5 289,347.5 287.1,343.6 285.1,339.7 283.1,335.8 281,331.9 278.7,328.2 276.2,324.6 273.5,321.2 270.5,318 267.1,315.2 263.4,312.9 259.4,311.2 255.1,310.2 250.7,310 246.4,310.3 242.1,311.2 237.9,312.6 233.9,314.4 230.2,316.7 226.9,319.5 224.1,322.9 222.2,326.8 221.4,331.1 221.4,335.5 221.7,339.9 222,344.2 222.1,348.6 221.6,353 220.3,357.1 218.1,361 215.3,364.3 211.8,366.8 207.5,367.9 203.3,366.9 199.4,364.8 195.6,362.7 191.5,361.2 187.3,362.1 184,364.9 181.5,368.6 179.7,372.5 178.5,376.7 177.8,381.1 177.7,385.4 177.9,389.8 178,394.2 177.8,398.6 176.6,402.8 174.4,406.5 171.3,409.7 167.7,412.2 163.7,413.9 159.4,414.6 155.1,414.2 150.9,412.9 147.1,410.7 143.8,407.8 141.2,404.4 139.3,400.4 138.2,396.1 137.6,391.8 137.3,387.4 137.3,383.1 137.3,378.7 137.3,374.3 137.3,369.9 137.3,365.5Z"/>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#aac2c4" opacity=".13"/>
+    </pattern>
+  </defs>
+  <rect x="48" y="32" width="464" height="656" fill="#092331" fill-opacity=".96"/>
+  <rect x="48" y="32" width="464" height="4" fill="#ff9b49"/>
+  <image x="72" y="56" width="64" height="64" href="icon.png"/>
+  <text x="152" y="88" font-size="32" fill="#fff2d9">SARFARANGA RALLY</text>
+  <text x="152" y="120" font-family="Naskh,serif" font-size="20" fill="#ff9b49" lang="ur" direction="rtl" text-anchor="end">سرفرنگا ریلی</text>
+  <path d="M72 144H488" stroke="#385562"/>
+  <g id="data">
+    <text x="72" y="176">Sarfaranga cold desert   /   Skardu   /   2,236 m</text>
+    <rect x="72" y="208" width="416" height="264" fill="#102f3e"/>
+    <rect x="72" y="208" width="416" height="264" fill="url(#grid)"/>
+    <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+      <use href="#road" stroke="#557580" stroke-width="5"/>
+      <use id="fill" href="#road" stroke="#ff9b49" stroke-width="5"/>
+    </g>
+    <g fill="#fff2d9"><circle cx="111.3" cy="262.4" r="3"/><circle cx="193.7" cy="271.1" r="3"/><circle cx="286.4" cy="288" r="3"/><circle cx="379" cy="330.2" r="3"/><circle cx="455.7" cy="401.2" r="3"/><circle cx="386.2" cy="441.6" r="3"/><circle cx="310.6" cy="374.3" r="3"/><circle cx="233.9" cy="314.4" r="3"/><circle cx="177.8" cy="381.1" r="3"/></g>
+    <circle cx="137.3" cy="361.1" r="6" stroke="#fff2d9" stroke-width="2" fill="#ff9b49"/>
+    <text x="88" y="456" fill="#fff2d9">5.00 km</text>
+    <text x="472" y="240" text-anchor="end">N →</text>
+    <text x="72" y="528" id="amount">Game data</text>
+    <text x="488" y="528" id="percent" text-anchor="end" fill="#ff9b49" font-size="32">0%</text>
+    <rect x="72" y="552" width="416" height="4" fill="#385562"/>
+    <foreignObject x="72" y="576" width="416" height="72">
+      <div xmlns="http://www.w3.org/1999/xhtml" id="msg" role="status">Loading Sarfaranga…</div>
+    </foreignObject>
+    <a href="credits.html" target="_blank" rel="noopener"><text x="488" y="664" text-anchor="end">Credits</text></a>
+  </g>
+</svg>
+<div class="motion"><div class="pulse"></div></div>
+</div>
+<script>
+const photo = document.getElementById('photo');
+photo.decode().then(() => photo.classList.add('sharp'), () => {});
+</script>
 <script src="$GODOT_URL"></script>
 <script>
 // The engine always prepares a do-everything version of each surface shader (lightmaps plus four kinds of lamps at once).
@@ -67,12 +117,33 @@ b{font-weight:600;color:#ffd890}
 }
 const cfg = $GODOT_CONFIG, dev = new URLSearchParams(location.search).getAll('a'), el = id => document.getElementById(id);
 const manifest = ''; // Filled by split.mjs
-const fail = t => { el('msg').textContent = t; el('msg').className = 'bad'; };
+// A compositor pulse also survives synchronous WebGL program links on the grid.
+const stageMotion = document.querySelector('.motion').cloneNode(true);
+stageMotion.firstElementChild.style.top = '608em';
+window.rallyStage = on => on ? document.body.append(stageMotion) : stageMotion.remove();
+let safety;
+window.rallyReady = (seconds = .36) => {
+  const cover = el('load');
+  if (!cover || cover.classList.contains('off') || el('msg').className === 'bad') return;
+  clearTimeout(safety);
+  cover.style.setProperty('--fade', Math.max(0, Math.min(.4, seconds) - .12) + 's');
+  cover.classList.add('off');
+  setTimeout(() => cover.remove(), 450);
+};
+const fail = t => {
+  el('panel').classList.remove('busy');
+  el('msg').textContent = t;
+  el('msg').className = 'bad';
+};
 const mb = n => (n / 1e6).toFixed(1);
 function progress(now, all) {
-  if (!all || el('msg').className === 'bad') return;
-  el('fill').style.width = 100 * now / all + '%';
-  el('msg').textContent = now < all ? `Loading Sarfaranga… ${mb(now)} of ${mb(all)} MB` : 'Preparing the start line… the first visit takes up to half a minute';
+  if (!all || !el('msg') || el('msg').className === 'bad') return;
+  const percent = Math.min(100, 100 * now / all);
+  el('fill').style.strokeDashoffset = 100 - percent;
+  el('amount').textContent = mb(now) + ' / ' + mb(all) + ' MB';
+  el('percent').textContent = Math.floor(percent) + '%';
+  el('panel').classList.toggle('busy', now >= all);
+  el('msg').textContent = now < all ? 'Loading Sarfaranga…' : 'Preparing the start line…';
 }
 async function loadPack(engine, size, update) {
   const response = await fetch(manifest);
@@ -142,6 +213,11 @@ async function launch() {
     loadPack(engine, size, now => { data = now; show(); }),
   ]);
   progress(wasm + size, wasm + size);
+  // Commit the busy animation before synchronous engine startup.
+  if (!document.hidden) await new Promise(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+    setTimeout(resolve, 100);
+  });
   return engine.start({args: ['--main-pack', 'index.pck', ...cfg.args]});
 }
 const phone = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches;
@@ -151,7 +227,9 @@ else if (!gl) fail('Your browser has 3D graphics (WebGL 2) turned off. Please us
 else if (!gl.getExtension('WEBGL_compressed_texture_s3tc')) fail('This graphics chip does not support the texture format the game uses. Please try another computer.');
 else {
   if (dev.length) cfg.args = ['--', ...dev.map(a => '--' + a)];   // developer flags: ?a=perf&a=autoplay&a=quality=0
-  launch().then(() => setTimeout(() => { el('load').classList.add('off'); setTimeout(() => el('load').remove(), 1000); }, 1200), e => fail('The game could not start: ' + (e.message || e)));
+  launch().then(() => {
+    if (el('load') && !el('load').classList.contains('off')) safety = setTimeout(window.rallyReady, 90000);
+  }, e => fail('The game could not start: ' + (e.message || e)));
 }
 </script>
 </body>
