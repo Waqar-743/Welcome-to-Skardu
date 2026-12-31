@@ -4,7 +4,11 @@ Race a 4×4 around a 5 km loop based on a real map of the Sarfaranga cold desert
 
 ## [Play in your browser](https://waqar-743.github.io/Welcome-to-Skardu/)
 
-![A race on the Sarfaranga desert track](docs/images/night-race.jpg)
+![The main menu with the player's jeep at the start line](docs/images/start-menu.jpg)
+
+| | |
+|---|---|
+| ![Six cars on the grid](docs/images/race-grid.jpg) | ![The results of a race](docs/images/race-result.jpg) |
 
 Use Chrome or Edge on a laptop or PC with a keyboard. Only Chrome on Windows has been tested. The first visit downloads about 145 MB, which takes several minutes on a slow connection. After that the game needs up to half a minute to start.
 
