@@ -17,8 +17,12 @@ void fragment() {
 	vec2 p = wp.xz / 2300. + vec2(.00013,-.00021)*wp.y;
 	p += .037*(texture(detail_tex,wp.xz/4200.).rg-.5);
 	float a = relief(p);
-	// Long tilted erosion bands, without embossing circular noise cells.
-	float strata = texture(detail_tex,vec2(wp.x*.8+wp.z,wp.y*.36+wp.z*.17)/1250.+p*.17).g;
+	// Gullies run down the slope. Two fixed upright projections, blended by the way the face looks.
+	float wx = smoothstep(.3,.7,n.x*n.x/max(n.x*n.x+n.z*n.z,1e-4));
+	float bend = .11*(a-.5);
+	float strata = mix(texture(detail_tex,vec2(wp.x/1050.+bend,wp.y/3900.)).r,texture(detail_tex,vec2(wp.z/1050.+bend,wp.y/3900.+.37)).r,wx);
+	float rills = mix(texture(detail_tex,vec2(wp.x/390.-bend,wp.y/2100.)).r,texture(detail_tex,vec2(wp.z/390.-bend,wp.y/2100.+.37)).r,wx);
+	strata = strata*.58+rills*.42;
 	vec2 crags = vec2(wp.x*.73-wp.z*.47,wp.y*.32+wp.z*.13)/935.;
 	float grit = texture(detail_tex,crags + .12*vec2(a,strata)).r-.5;
 	n = normalize(n + vec3(along.x,.22,along.y)*((strata-.5)*.49+grit*.83)*steep);
