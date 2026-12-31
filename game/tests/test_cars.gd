@@ -8,7 +8,7 @@ func _run() -> void:
 	var track := root.get_node("Track")
 	var weather := root.get_node("Weather")
 	var scene = load("res://vehicles/rally_car.tscn")
-	var failed := false
+	var failed := not _keys()
 	# Keep 1/60 s integration and batch many ticks per rendered frame.
 	Engine.physics_ticks_per_second = 6000
 	Engine.max_physics_steps_per_frame = 512
@@ -173,14 +173,164 @@ func _finite(c) -> bool:
 	if not c.transform.is_finite() or not c.linear_velocity.is_finite() or not c.angular_velocity.is_finite(): return false
 	if not c.previous_speed.is_finite() or not c.rest_pose.is_finite(): return false
 	for value: float in [c.rpm,c.spin,c.s,c.steer,c.throttle,c.brake_amount,c.slip,c.air,c.roughness,c.clutch,c.shift_timer,c.surface,c.sand,c.donut,c.rotation_help,
-			c.steer_angle,c.road_angle,c.loose,c.lock_amount,c.flare,c.power_scale,c.grip_scale,c.spring,c.damper]:
+			c.steer_angle,c.road_angle,c.loose,c.lock_amount,c.flare,c.power_scale,c.grip_scale,c.spring,c.damper,
+			c.drift_target,c.drift_exit,c.landing_time,c.landing_loss,c.guidance]:
 		if not is_finite(value): return false
 	for i in 4:
+		if not c.wheel_scrub[i].is_finite(): return false
 		if not c.normals[i].is_finite() or not is_finite(c.wheel_speed[i]) or not is_finite(c.travel[i]) or not is_finite(c.wheel_spin[i]): return false
 		if not (c.wheel_slip[i]>=0. and c.wheel_slip[i]<=1.): return false
 		if not (c.wheel_load[i]>=0. and c.wheel_load[i]<=1.5): return false
 		if not (c.wheel_surface[i]>=0. and c.wheel_surface[i]<=1.): return false
 	return true
+
+func _key(code: Key,down := true,repeat_key := false) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = down
+	e.echo = repeat_key
+	return e
+
+func _keys() -> bool:
+	var pad := preload("res://vehicles/controls.gd").new()
+	preload("res://vehicles/controls.gd").ensure()
+	pad.record(_key(KEY_LEFT))
+	pad.record(_key(KEY_RIGHT))
+	pad.record(_key(KEY_LEFT,true,true))
+	pad.record(_key(KEY_UP))
+	pad.record(_key(KEY_DOWN))
+	pad.record(_key(KEY_SHIFT))
+	var ok := pad.sample()==Vector3(1,0,1) and pad.hand
+	pad.record(_key(KEY_RIGHT,false))
+	pad.record(_key(KEY_DOWN,false))
+	ok = ok and pad.sample()==Vector3(-1,1,0)
+	pad.clear_keys()
+	pad.record(_key(KEY_RIGHT))
+	pad.record(_key(KEY_RIGHT,false))
+	pad.record(_key(KEY_SPACE))
+	pad.record(_key(KEY_SPACE,false))
+	ok = ok and pad.sample()==Vector3.RIGHT and pad.hand
+	ok = ok and pad.sample()==Vector3.ZERO and not pad.hand
+	print("opposite keys, repeat, focus clear and sub-frame tap ",ok)
+	return ok
+
+func _sideslip(c) -> float:
+	var local: Vector3 = c.basis.transposed()*c.linear_velocity
+	return rad_to_deg(atan2(-local.x,-local.z))
+
+func _key_turn(c,pose: Transform3D,speed: float) -> bool:
+	c.place(pose)
+	c.gear = clampi(1+int(speed/8.),1,5)
+	c.linear_velocity = -pose.basis.z*speed
+	Input.action_press("steer_right")
+	var peak := 0.
+	var yaw := 0.
+	var first := 0.
+	var entered := false
+	for tick in 84:
+		await physics_frame
+		peak = maxf(peak,absf(_sideslip(c)))
+		entered = entered or c.drift_side!=0. or c.donut>0.
+		if tick==5: first = -c.angular_velocity.y
+		if tick==23: yaw = -c.angular_velocity.y
+	Input.action_release("steer_right")
+	for tick in 45: await physics_frame
+	print(c.id," key m/s ",speed," yaw at .1/.4 s ",first," ",yaw," peak beta ",peak," released yaw ",c.angular_velocity.y)
+	return _finite(c) and first>.015 and yaw*speed>3. and peak<14. and not entered and absf(c.angular_velocity.y)<.16
+
+func _slide_trial(c,pose: Transform3D,entry: String) -> bool:
+	c.place(pose)
+	c.gear = 3
+	c.linear_velocity = -pose.basis.z*17.
+	var power := entry=="power"
+	var flick := entry=="lift"
+	Input.action_press("steer_left" if flick else "steer_right")
+	Input.action_press("accelerate" if power or flick else entry)
+	var first := -1
+	var held := 0.
+	var worst := 0.
+	for tick in 120:
+		if tick==9 and not power and not flick:
+			Input.action_release(entry)
+			Input.action_press("accelerate")
+		if flick:
+			if tick==24: Input.action_release("accelerate")
+			if tick==27:
+				Input.action_release("steer_left")
+				Input.action_press("steer_right")
+			if tick==36: Input.action_press("accelerate")
+		await physics_frame
+		var angle := _sideslip(c)
+		if angle>=15. and first<0: first = tick
+		if tick>=90: held += angle/30.
+		worst = maxf(worst,absf(angle))
+	var carried: float = c.linear_velocity.length()
+	Input.action_release("steer_right")
+	var trim_ok := true
+	if entry=="handbrake":
+		for tick in 3: await physics_frame
+		Input.action_press("steer_left")
+		for tick in 34: await physics_frame
+		Input.action_release("steer_left")
+		var trim := _sideslip(c)
+		trim_ok = trim>10. and trim<held-3.
+		print(c.id," opposite lock ",trim)
+	var minimum := held
+	for tick in 55:
+		await physics_frame
+		minimum = minf(minimum,_sideslip(c))
+	Input.action_release("accelerate")
+	print(c.id," ",entry," entry tick ",first," held ",held," m/s ",carried," peak ",worst," exit ",_sideslip(c)," min ",minimum)
+	return _finite(c) and trim_ok and first>=0 and first<65 and held>18. and held<40. and worst<43. and carried>12. and minimum> -4. and absf(_sideslip(c))<4. and absf(c.angular_velocity.y)<.18
+
+func _dry_power(c,pose: Transform3D) -> bool:
+	c.place(pose)
+	c.gear = 3
+	c.linear_velocity = -pose.basis.z*17.
+	Input.action_press("accelerate")
+	Input.action_press("steer_right")
+	var peak := 0.
+	var entered := false
+	for tick in 60:
+		await physics_frame
+		peak = maxf(peak,absf(_sideslip(c)))
+		entered = entered or c.drift_side!=0. or c.donut>0.
+	Input.action_release("steer_right")
+	Input.action_release("accelerate")
+	print(c.id," dry power peak ",peak," surface ",c.surface)
+	return _finite(c) and peak<10. and not entered and c.surface<.5
+
+func _banked_drop(c,pose: Transform3D) -> bool:
+	var start := pose.translated(Vector3.UP*.88)
+	start.basis = start.basis.rotated(start.basis.z,.42)
+	c.place(start)
+	c.gear = 3
+	c.linear_velocity = -pose.basis.z*17.
+	var loss := 0.
+	for tick in 90:
+		await physics_frame
+		loss = maxf(loss,c.landing_loss)
+	print(c.id," banked loss ",loss," settled ",c.basis.y.y)
+	return _finite(c) and loss>.001 and c.basis.y.y>.95 and c.on_ground
+
+func _air_trim(c,pose: Transform3D,up: bool) -> bool:
+	c.place(pose.translated(Vector3.UP*2.))
+	c.gear = 3
+	c.linear_velocity = -pose.basis.z*17.
+	var pedal := "accelerate" if up else "brake"
+	var key := "steer_right" if up else "steer_left"
+	Input.action_press(pedal)
+	Input.action_press(key)
+	for tick in 25: await physics_frame
+	var pitch: float = -c.basis.z.y
+	var yaw: float = -c.angular_velocity.y
+	var ok: bool = not c.on_ground and c.travel[0]<=-Settings.SPRING_DROOP+.001
+	Input.action_release(pedal)
+	Input.action_release(key)
+	for tick in 82: await physics_frame
+	var sign_key := 1. if up else -1.
+	print(c.id," air ",pedal," pitch ",pitch," yaw ",yaw," settled ",c.linear_velocity.y)
+	return ok and _finite(c) and pitch*sign_key>.006 and absf(pitch)<.2 and yaw*sign_key>.035 and c.on_ground and c.basis.y.y>.97 and absf(c.linear_velocity.y)<.2
 
 func _brake_turn(c,pose: Transform3D) -> bool:
 	c.place(pose)
@@ -250,14 +400,21 @@ func _drop(c,pose: Transform3D) -> bool:
 	var low := 2.
 	var rebound := 0.
 	var touched := false
+	var bounced := false
+	var settled := false
+	var loss := 0.
 	for tick in 150:
 		await physics_frame
 		var h: float = c.position.y-rest
 		low = minf(low,h)
 		if h<=0.: touched = true
-		if touched: rebound = maxf(rebound,h)
+		if touched:
+			rebound = maxf(rebound,h)
+			if not c.on_ground: bounced = true
+		if tick==85: settled = absf(h)<.04 and absf(c.linear_velocity.y)<.2
+		loss = maxf(loss,c.landing_loss)
 	print(c.id," 2 m at 110 km/h low ",low," rebound ",rebound," settled ",c.position.y-rest," vy ",c.linear_velocity.y)
-	return _finite(c) and touched and low > -Settings.SPRING_BUMP and rebound<=.25 and c.on_ground and absf(c.position.y-rest)<.04 and absf(c.linear_velocity.y)<.2
+	return _finite(c) and touched and low < -.08 and low > -Settings.SPRING_BUMP and rebound<=.06 and settled and not bounced and loss<.001 and c.on_ground and absf(c.position.y-rest)<.04 and absf(c.linear_velocity.y)<.2
 
 func _random_keys(c,pose: Transform3D,slope: int,weather) -> bool:
 	var rng := RandomNumberGenerator.new()
@@ -324,6 +481,19 @@ func _handling(scene,track,weather,quick: bool) -> bool:
 			var pose: Transform3D = track.pose_at(track.length*.5,30. if slope else 0.)
 			if slope==0:
 				weather.set_mode(&"clear")
+				for speed: float in [8.,15.,22.,30.]:
+					if not (await _key_turn(c,pose,speed)): ok = false
+				if not (await _dry_power(c,pose)): ok = false
+				for entry: String in ["brake","handbrake","lift"]:
+					if not (await _slide_trial(c,pose,entry)): ok = false
+				if not (await _slide_trial(c,track.pose_at(track.length*.5,30.),"power")): ok = false
+				for wet: String in ["rain","snow"]:
+					weather.set_mode(wet)
+					if not (await _slide_trial(c,pose,"power")): ok = false
+				weather.set_mode(&"clear")
+				for up: bool in [false,true]:
+					if not (await _air_trim(c,pose,up)): ok = false
+				if not (await _banked_drop(c,pose)): ok = false
 				if not (await _brake_turn(c,pose)): ok = false
 				if not (await _drop(c,pose)): ok = false
 				var road: float = await _top(c,track.pose_at(track.length*.5-900.),false)
