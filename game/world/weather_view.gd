@@ -28,7 +28,7 @@ func _setup_wind() -> void:
 	mat.shader = preload("res://world/blown_sand.gdshader")
 	mat.set_shader_parameter("ground",World.fine_texture())
 	mat.set_shader_parameter("river",Track.mask_texture())
-	mat.set_shader_parameter("detail",preload("res://world_data/detail.png"))
+	mat.set_shader_parameter("detail",load(World.data_path("detail.png")))
 	mat.set_shader_parameter("wind",Settings.BLOWN_WIND.normalized())
 	mat.set_shader_parameter("reach",Settings.BLOWN_RANGE)
 	mat.set_shader_parameter("stream",Vector4(Settings.BLOWN_LENGTH,Settings.BLOWN_WIDTH,Settings.BLOWN_HEIGHT,Settings.BLOWN_TILT))
@@ -91,7 +91,7 @@ func _process(dt: float) -> void:
 	if warm==0 and Weather.mode==&"clear": count=0
 	if multimesh.visible_instance_count != count:
 		multimesh.visible_instance_count = count
-	blown.visible = warm>0 or Weather.wetness==0.
+	blown.visible = not World.deosai and (warm>0 or Weather.wetness==0.)
 	if blown.visible:
 		# Force-drawn review frames have no render delta. Use simulation time.
 		wind_time+=dt

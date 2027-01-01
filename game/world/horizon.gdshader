@@ -4,6 +4,8 @@ render_mode diffuse_lambert, specular_disabled, cull_disabled;
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 global uniform float wetness;
 global uniform float snow_cover;
+uniform bool alpine = false;
+uniform float sea_level = 0.;
 varying vec3 wp;
 varying vec3 wn;
 void vertex() { wp = VERTEX; wn = NORMAL; }
@@ -29,10 +31,12 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec3 col = COLOR.rgb * COLOR.rgb;
 	float drift = smoothstep(1690.,2380., wp.y + 850.*(a-.5) - 570.*steep);
+	if (alpine) drift = smoothstep(4450.,4780.,wp.y+sea_level+320.*(a-.5)+240.*(strata-.5)-230.*steep);
 	float snow = max(drift, smoothstep(.50,.78,dot(col,vec3(.333))));
 	vec3 stone = mix(vec3(.143,.129,.119),col*.51,.61);
 	col = mix(stone,vec3(.565,.576,.59), snow*(1.-steep*smoothstep(.49,.69,a)*.66));
 	float powder = smoothstep(.67,.94,n.y + (strata-.5)*.23);
 	vec3 face = mix(col,vec3(.69,.7,.72),snow_cover*powder);
+	if (alpine) face *= vec3(.71,.78,.87)*(.86+.31*strata);
 	ALBEDO = face * (.75+.31*a+.14*(strata-.5)+grit*.24*steep) * (1.-.31*wetness);
 }

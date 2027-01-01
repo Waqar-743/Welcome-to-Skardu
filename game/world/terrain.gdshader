@@ -104,6 +104,8 @@ float stripe(float d, float width, float pixel) {
 
 const vec2 WIND = vec2(.86,.51);
 
+#include "res://world/alpine.gdshaderinc"
+
 void fragment() {
 	vec4 data = vec4(.5,.5,.956,0.);
 	vec4 s = vec4(0.);
@@ -113,7 +115,7 @@ void fragment() {
 	vec2 rq = wpos.xz - RALLY;
 	float rally = smoothstep(4.0, 40.0, min(min(rq.x, rq.y), 3072.0 - max(rq.x, rq.y)));
 	// The river is below 21 m. Above it the close race layer is opaque.
-	if (rally < .999 || vdist > 390. || wpos.y < 21.) {
+	if (alpine || rally < .999 || vdist > 390. || wpos.y < 21.) {
 		data = texture(data_tex,wuv);
 		s = texture(splat_tex,wuv);
 	}
@@ -126,7 +128,7 @@ void fragment() {
 		mask = texture(rally_mask,ruv).rg;
 		station = (rs.a-.02)*(25./.96);
 		float sand_kind = mix(.79,rs.a,smoothstep(12.8,16.,abs(mask.r)));
-		s.g = mix(s.g,sand_kind,rally);
+		if (!alpine) s.g = mix(s.g,sand_kind,rally);
 	}
 	vec3 n = normalize(vec3(n2.x,sqrt(max(.02,1.-dot(n2,n2))),n2.y));
 	sun_visibility = visibility;
@@ -144,7 +146,7 @@ void fragment() {
 	vec3 strata = vec3(.5);
 	// The near race surface fully replaces the satellite shading. Skip the valley scans,
 	// plot boundaries and rock projections wherever their final weight is zero.
-	if (rally < .999 || vdist > 390. || s.a > .10) {
+	if (!alpine && (rally < .999 || vdist > 390. || s.a > .10)) {
 		vec3 base = texture(color_tex, wuv).rgb;
 		vec3 mul = vec3(1.);
 		strata = texture(detail_tex,rock_uv + d1.rg*.046).rgb;
@@ -237,7 +239,11 @@ void fragment() {
 	float powder = 0.;
 	float soaked = 0.;
 	vec3 reflected = vec3(0.);
-	if (rally > .01) {
+	float thin_snow = 1.;
+	if (alpine) {
+		upland(wpos,n,wuv,s,mask,station,d1.rgb,vdist,aa,cl2,rally,c,nd,piste,wheel,soaked,powder,thin_snow);
+	}
+	if (rally > .01 && !alpine) {
 		vec2 uv = wpos.xz;
 		vec3 dust = texture(detail_tex,uv/26.).rgb;
 		float side = abs(lateral);
@@ -361,54 +367,57 @@ void fragment() {
 			c = mix(c,tar,asphalt);
 			nd *= 1.-asphalt*.92;
 		}
+	}
+	if (rally > .01 && wetness>.0) {
+		vec2 uv = wpos.xz;
+		vec3 dust = texture(detail_tex,uv/26.).rgb;
 		if (cl2 > .001) {
-			if (wetness>.0) {
-				// World-locked puddle map. Match splash.gd depth_at even when the
-				// close tyre grooves fade or oblique views choose coarser mip levels.
-				vec2 sample26 = textureLod(detail_tex,uv/26.,0.).rg;
-				float basin = textureLod(detail_tex,uv/173.,0.).g;
-				float rim = abs(lateral)+(sample26.g-.5)*1.18+(basin-.5)*1.7;
-				float road = 1.-smoothstep(3.45,6.1,rim);
-				float hollow = sample26.r*.54+basin*.32+.095*(textureLod(detail_tex,uv/7.1,0.).g-.5);
-				float crown = textureLod(detail_tex,uv/4.9+vec2(.17,.64),0.).r;
-				hollow += road*(.073-.118*smoothstep(.28,.73,crown));
-				pool = smoothstep(.567,.666,hollow)*smoothstep(.984,.999,n.y)*cl2;
-				vec3 eye = normalize(wpos-CAMERA_POSITION_WORLD);
-				float sheen = pow(1.-clamp(-dot(eye,n),0.,1.),4.);
-				reflected += vec3(.076,.089,.107)*sheen*(.62+.54*dust.b);
-				c *= 1.-.10*smoothstep(.54,.625,hollow);
-				if (pool>.01) {
-					float close = 1.-smoothstep(8.,23.,vdist);
-					vec3 rain = vec3(0.);
-					if (close>0.) rain = rain_impact(uv*1.34)*close;
-					float churn = 0.;
-					float ripple = 0.;
-					for (int i=0;i<churn_count;i++) {
-						vec4 path = churn_path[i];
-						vec4 hit = churn_hit[i];
-						vec2 dir = path.zw;
-						vec2 q = uv-path.xy;
-						vec2 cross_track = normalize(vec2(-dir.y,dir.x));
-						float right = dot(q,cross_track);
-						float strength = (right>0. ? hit.z : hit.y)*(1.-smoothstep(.24,2.65,hit.x));
-						vec2 offset = q-cross_track*sign(right)*hit.w;
-						vec2 delta = offset-dir*clamp(dot(offset,dir)/dot(dir,dir),0.,1.);
-						float band = length(delta);
-						churn = max(churn,strength*(1.-smoothstep(.085,.39+hit.x*.18,band)));
-						float seed = fract(dot(path.xy,vec2(.76,.378))+sign(right)*.29);
-						float ring = abs(length(offset-dir*(.26+.57*seed))-.08-hit.x*(.64+.34*seed));
-						ripple = max(ripple,strength*(1.-smoothstep(.008,.049,ring)));
-					}
-					vec2 agitation = texture(detail_tex,uv/vec2(6.,4.)+TIME*vec2(-.11,.07)).gb-.5;
-					vec2 slope = rain.xy*.09+agitation*(.033+.43*churn+.22*ripple);
-					vec3 mirror = normalize(vec3(slope.x,1.,slope.y));
-					vec3 ray = reflect(eye,mirror);
-					vec3 sky = panorama(ray,.049+.53*churn)*(.68+.26*sheen);
-					sky = mix(sky,vec3(.49,.51,.48)+agitation.x*.46,churn*.58);
-					reflected = mix(reflected,sky+rain.z*.118+ripple*.092,pool);
-					c *= 1.-.89*pool;
-					nd *= 1.-pool;
+			// World-locked puddle map. Match splash.gd depth_at even when the
+			// close tyre grooves fade or oblique views choose coarser mip levels.
+			vec2 sample26 = textureLod(detail_tex,uv/26.,0.).rg;
+			float basin = textureLod(detail_tex,uv/173.,0.).g;
+			float rim = abs(lateral)+(sample26.g-.5)*1.18+(basin-.5)*1.7;
+			float road = 1.-smoothstep(3.45,6.1,rim);
+			float hollow = sample26.r*.54+basin*.32+.095*(textureLod(detail_tex,uv/7.1,0.).g-.5);
+			float crown = textureLod(detail_tex,uv/4.9+vec2(.17,.64),0.).r;
+			hollow += road*(.073-.118*smoothstep(.28,.73,crown));
+			pool = smoothstep(.567,.666,hollow)*smoothstep(.984,.999,n.y)*cl2;
+			if (alpine) pool *= .37+.39*piste;
+			vec3 eye = normalize(wpos-CAMERA_POSITION_WORLD);
+			float sheen = pow(1.-clamp(-dot(eye,n),0.,1.),4.);
+			reflected += vec3(.076,.089,.107)*sheen*(.62+.54*dust.b);
+			c *= 1.-.10*smoothstep(.54,.625,hollow);
+			if (pool>.01) {
+				float close = 1.-smoothstep(8.,23.,vdist);
+				vec3 rain = vec3(0.);
+				if (close>0.) rain = rain_impact(uv*1.34)*close;
+				float churn = 0.;
+				float ripple = 0.;
+				for (int i=0;i<churn_count;i++) {
+					vec4 path = churn_path[i];
+					vec4 hit = churn_hit[i];
+					vec2 dir = path.zw;
+					vec2 q = uv-path.xy;
+					vec2 cross_track = normalize(vec2(-dir.y,dir.x));
+					float right = dot(q,cross_track);
+					float strength = (right>0. ? hit.z : hit.y)*(1.-smoothstep(.24,2.65,hit.x));
+					vec2 offset = q-cross_track*sign(right)*hit.w;
+					vec2 delta = offset-dir*clamp(dot(offset,dir)/dot(dir,dir),0.,1.);
+					float band = length(delta);
+					churn = max(churn,strength*(1.-smoothstep(.085,.39+hit.x*.18,band)));
+					float seed = fract(dot(path.xy,vec2(.76,.378))+sign(right)*.29);
+					float ring = abs(length(offset-dir*(.26+.57*seed))-.08-hit.x*(.64+.34*seed));
+					ripple = max(ripple,strength*(1.-smoothstep(.008,.049,ring)));
 				}
+				vec2 agitation = texture(detail_tex,uv/vec2(6.,4.)+TIME*vec2(-.11,.07)).gb-.5;
+				vec2 slope = rain.xy*.09+agitation*(.033+.43*churn+.22*ripple);
+				vec3 mirror = normalize(vec3(slope.x,1.,slope.y));
+				vec3 ray = reflect(eye,mirror);
+				vec3 sky = panorama(ray,.049+.53*churn)*(.68+.26*sheen);
+				sky = mix(sky,vec3(.49,.51,.48)+agitation.x*.46,churn*.58);
+				reflected = mix(reflected,sky+rain.z*.118+ripple*.092,pool);
+				c *= 1.-.89*pool;
+				nd *= 1.-pool;
 			}
 		}
 	}
@@ -417,7 +426,7 @@ void fragment() {
 		// never open holes in snow lying on the plain or the piste shoulder.
 		float wind = smoothstep(.61,.90,n.y+.06*(d1.g-.5));
 		float scour = (1.-smoothstep(.76,.93,n.y))*smoothstep(.19,.49,-n.x+.35*n.z+.17*(d1.g-.5));
-		float cover = wind*(1.-scour*.95)*(1.-.15*piste)*(1.-soaked);
+		float cover = thin_snow*wind*(1.-scour*.95)*(1.-.15*piste)*(1.-soaked);
 		// Compaction smooths and darkens the powder without exposing black tar.
 		powder *= 1.-.72*wheel;
 		vec3 fresh = vec3(.627,.626,.62)*(.93+.13*d1.g+powder-.07*rally);
@@ -437,6 +446,7 @@ void fragment() {
 	}
 	// Sunlit sand lights the shaded side of the next dune. Without it a shadow looks like a hole in the picture.
 	float shut = 1.-visibility*max(0.,dot(n.xz,sun_flat)*.7+.5);
+	if (alpine) reflected += wetness*(c*.68+vec3(.052,.050,.047)*(.38+.62*piste));
 	reflected += c*bounce*shut*(1.-clamp(wetness+snow_cover,0.,1.))*(1.-.6*pool);
 	EMISSION = reflected;
 	ALBEDO = c * mix(0.58, 1.04, data.b);

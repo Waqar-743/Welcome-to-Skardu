@@ -37,9 +37,9 @@ var _trees_at := Vector2.INF
 # receiver batch with much lower opacity than the chassis.
 class GroundContacts extends "res://world/contact.gd":
 	func _put(slot: int, at: Vector3, yaw: float, size: Vector2, plant := false) -> void:
-		if plant and size.x<1.6 and Weather.wetness+Weather.snow<=0. and World.sun_at(at.x,at.z)>.5:
+		if plant and not World.deosai and size.x<1.6 and Weather.wetness+Weather.snow<=0. and World.sun_at(at.x,at.z)>.5:
 			# The low sun draws a long shadow behind every shrub.
-			var away := -GameSky.sun_flat(Settings.DAY)
+			var away := -GameSky.sun_flat(World.time_of_day)
 			at += Vector3(away.x,0.,away.y)*size.x*2.7
 			at.y = World.height_at(at.x,at.z)
 			yaw = atan2(away.x,away.y)
@@ -53,23 +53,35 @@ var _contact := GroundContacts.new()
 
 
 func _ready() -> void:
-	var detail: Texture2D = load("res://world_data/detail.png")
+	var detail: Texture2D = load(World.data_path("detail.png"))
 	_terrain_mat = _mat("terrain", {
 		asphalt_lightness = Settings.ASPHALT_LIGHTNESS, road_dust = Settings.ROAD_DUST, sand_drifts = Settings.SAND_DRIFTS,
 		snow_press = Settings.SNOW_PRESS, sand_contrast = Settings.SAND_CONTRAST, dune_waves = Settings.DUNE_WAVES, sand_glow = Settings.SAND_GLOW,
-		bounce = Vector3(.30,.205,.105)*Settings.SAND_BOUNCE, sun_flat = GameSky.sun_flat(Settings.DAY),
+		bounce = Vector3(.30,.205,.105)*Settings.SAND_BOUNCE, sun_flat = GameSky.sun_flat(World.time_of_day),
 		ripple_strength = Settings.RIPPLE_STRENGTH, tyre_strength = Settings.TYRE_STRENGTH, paint_strength = Settings.PAINT_STRENGTH,
-		gravel = load("res://world_data/gravel.png"),
-		drift = load("res://world_data/drift.png"), height_tex = World.height_texture(), color_tex = load("res://world_data/ground_color.webp"),
-		data_tex = load("res://world_data/terrain_data.png"), splat_tex = load("res://world_data/splat.png"),
+		gravel = load(World.data_path("gravel.png")),
+		drift = load(World.data_path("drift.png")), height_tex = World.height_texture(), color_tex = load(World.data_path("ground_color.webp")),
+		data_tex = load(World.data_path("terrain_data.png")), splat_tex = load(World.data_path("splat.png")),
 		detail_tex = detail})
+	if World.deosai:
+		_terrain_mat.set_shader_parameter("alpine", true)
+		_terrain_mat.set_shader_parameter("sea_level", World.base)
+		_terrain_mat.set_shader_parameter("verge", Track.half_width)
+		_terrain_mat.set_shader_parameter("alpine_snow", Settings.DEOSAI_SNOW)
+		_terrain_mat.set_shader_parameter("sand_glow", 0.)
+		_terrain_mat.set_shader_parameter("bounce", Vector3(.023,.03,.01))
 	_terrain_mat.set_shader_parameter("fine_tex", World.fine_texture())
-	_terrain_mat.set_shader_parameter("rally_surface", load("res://world_data/rally_surface.png"))
+	_terrain_mat.set_shader_parameter("rally_surface", load(World.data_path("rally_surface.png")))
 	_terrain_mat.set_shader_parameter("rally_mask", Track.mask_texture())
 	_road_mat = _mat("road", {detail_tex = detail})
 	# Car, people and props first, then ground, then far mountains, so covered ground is never shaded.
 	_terrain_mat.render_priority = 10
 	var water_mat := _mat("water", {detail_tex = detail})
+	if World.deosai:
+		water_mat.set_shader_parameter("alpine", true)
+		water_mat.set_shader_parameter("shallow", Color("407478"))
+		water_mat.set_shader_parameter("deep", Color("1d4158"))
+		water_mat.set_shader_parameter("solar", GameSky.solar_vector(World.time_of_day))
 	Weather.bind_panorama(water_mat)
 	water_mat.render_priority = 11
 	Weather.bind_panorama(_terrain_mat)
@@ -90,12 +102,17 @@ func _ready() -> void:
 		m.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(m)
 		_trees.append(m)
-	_scatter()
-	_prepare_plants()
+	if not World.deosai:
+		_scatter()
+		_prepare_plants()
 	_trunk.radius = 0.28
 	_trunk.height = 4.0
 	_roads = TileStreamer.new().setup("roads", 512, Q[1].roads, _build_road, _attach_mesh.bind(_road_mat))
 	_add_water(water_mat)
+	if World.deosai:
+		_scatter_stones(RandomNumberGenerator.new())
+		if ResourceLoader.exists("res://props/deosai/meadow.gd"):
+			add_child(load("res://props/deosai/meadow.gd").new())
 	_flora = TileStreamer.new().setup("flora", 256, Q[1].flora, _build_flora, _attach_flora)
 	for s: TileStreamer in [_roads, _flora]:
 		add_child(s)
@@ -108,6 +125,9 @@ func _on_quality(q: int) -> void:
 	_roads.set_radius(Q[q].roads)
 	far_detail = [.6, .8, 1.0][q]
 	near_detail = [.7, 1.0, 1.0][q]
+	if World.deosai and q<=1:
+		# The plateau exposes more distant terrain than the dunes.
+		far_detail *= .59
 	_terrain_mat.set_shader_parameter("fine", 1.0 if q > 0 else 0.0)
 	_last = Vector3.INF
 	_trees_at = Vector2.INF
@@ -292,9 +312,12 @@ func _visit(level: int, x: int, z: int, eye: Vector3, want: Dictionary) -> void:
 
 
 func _add_horizon() -> void:
-	var f := FileAccess.get_file_as_bytes("res://world_data/horizon.bin")
+	var f := FileAccess.get_file_as_bytes(World.data_path("horizon.bin"))
 	var b := f.slice(4).decompress(f.decode_s32(0), FileAccess.COMPRESSION_DEFLATE)
-	var mat := _mat("horizon", {detail_tex = load("res://world_data/detail.png")})
+	var mat := _mat("horizon", {detail_tex = load(World.data_path("detail.png"))})
+	if World.deosai:
+		mat.set_shader_parameter("alpine", true)
+		mat.set_shader_parameter("sea_level", World.base)
 	mat.render_priority = 20
 	var o := 0
 	while o < b.size():                               # one piece per direction, so the mountains behind you are skipped
@@ -506,7 +529,7 @@ func _update_flora_lod(p: Vector2) -> void:
 				_add_stone(rid, 3 if i < pack[1] else 4, Transform3D(Basis(Vector3(b[i], b[i + 4], b[i + 8]), Vector3(b[i + 1], b[i + 5], b[i + 9]), Vector3(b[i + 2], b[i + 6], b[i + 10])), Vector3(b[i + 3], b[i + 7], b[i + 11])))
 
 
-	if p.distance_squared_to(_trees_at) > 100.0:
+	if not World.deosai and p.distance_squared_to(_trees_at) > 100.0:
 		_trees_at = p
 		_update_trees(p, Q[World.quality].flora_near)
 
@@ -537,14 +560,16 @@ func _update_trees(p: Vector2, reach: float) -> void:
 		(_meshes[t][1] as Mesh).surface_get_material(0).set_shader_parameter("swapped", Vector3(p.x, p.y, reach))
 
 
-# Handfuls of wind-bent trees on the stable plain, grouped with the dry scrub.
-const SAPLINGS := [Vector3(1421, -13, 3.9), Vector3(1456, 23, 2.7),
-	Vector3(3624, 14, 4.4), Vector3(3636, -21, 3.1), Vector3(3680, 16, 2.6)]
-
-
 # One existing rock mesh per 256 m tile. Reuse this batch for the loose
 # pebbles as well. Only the larger stones have a collision sphere.
 func _scatter_stones(rng: RandomNumberGenerator) -> void:
+	var granite: ShaderMaterial
+	if World.deosai:
+		rng.seed = 31498
+		granite = ShaderMaterial.new()
+		granite.shader = load("res://props/deosai/granite.gdshader")
+		granite.set_shader_parameter("detail_tex", load(World.data_path("detail.png")))
+		granite.set_shader_parameter("stone", load(World.data_path("gravel.png")))
 	var tiles := World.rock_tiles()
 	for key: Vector2i in tiles:
 		var group: PackedVector3Array = tiles[key]
@@ -567,7 +592,7 @@ func _scatter_stones(rng: RandomNumberGenerator) -> void:
 			var south := World.height_at(p.x,p.z+reach)
 			var up := Vector3(west-east,2.*reach,north-south).normalized()
 			var dip := clampf(p.y-.5*minf(west+east,north+south),0.,.18*r)
-			var seat := p-Vector3.UP*(r*.10+dip)
+			var seat := p-Vector3.UP*(r*(.186 if World.deosai else .10)+dip)
 			b = Basis(Quaternion(Vector3.UP,up))*b
 			mm.set_instance_transform(i,Transform3D(b,seat))
 			if r < .5:
@@ -581,6 +606,8 @@ func _scatter_stones(rng: RandomNumberGenerator) -> void:
 			PhysicsServer3D.body_add_shape(body.get_rid(),_boulders[slot].get_rid(),Transform3D(Basis(),p-Vector3.UP*.10*r))
 		var batch := MultiMeshInstance3D.new()
 		batch.multimesh = mm
+		if granite:
+			batch.material_override = granite
 		batch.visibility_range_end = PEBBLES+88.
 		batch.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(batch)
@@ -651,14 +678,15 @@ func _scatter() -> void:
 	sprigs.shader.code = SCRUB_SHADER
 	sprigs.set_shader_parameter("atlas", preload("res://props/nature/scrub.png"))
 	shrub.material = sprigs
-	for start in range(0,5000,100):
+	for start in range(0,ceili(Track.length),100):
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
 		mm.mesh = shrub
 		var instances: Array[Transform3D] = []
 		var cards: Array[Color] = []
-		for tree: Vector3 in SAPLINGS:
+		for sapling: Array in World.map_data.get("saplings", []):
+			var tree := Vector3(sapling[0],sapling[1],sapling[2])
 			if tree.x < start or tree.x >= start+100:
 				continue
 			var base := Track.pose_at(tree.x, tree.y).origin

@@ -8,6 +8,8 @@ uniform vec3 deep : source_color = vec3(0.13, 0.33, 0.36);
 #include "res://world/panorama.gdshaderinc"
 global uniform float wetness;
 global uniform float snow_cover;
+uniform bool alpine = false;
+uniform vec3 solar = vec3(-.815,.331,.478);
 varying vec3 wp;
 varying vec4 info;
 // The body opening and the retreating wave have separate lifetimes.
@@ -99,6 +101,26 @@ void fragment() {
 	// Keep the moving foam clear of the hard triangle intersection, even
 	// at the crest of a ripple.
 	float opacity = min(1.,smoothstep(.025,.66,wash)+.44*foam)*smoothstep(.04,.19,metres);
+	if (alpine) {
+		// The real bed, darkened and cobbled in the terrain pass, shows through here.
+		// A rippling pair of broken seams outlines the shallow racing line.
+		float riffle = smoothstep(.36,.77,r+wave.x*.45+capillary.x*.46);
+		float lip = 1.-smoothstep(.012,.068,abs(wash-.155));
+		float seam = 1.-smoothstep(.006,.042,abs(wash-.274+wave.x*.09));
+		foam = max(.24*foam, (.51*lip+.35*seam)*riffle*near_water);
+		mirror = (.101+.05*margin+.40*fres)*(1.-.37*margin);
+		// Long broken ridges slide downstream where the water is only knee deep.
+		vec2 run = length(flow)>.02 ? normalize(flow) : vec2(.8,.6);
+		vec2 stream = vec2(dot(wp.xz,vec2(-run.y,run.x))/3.1,dot(wp.xz,run)/12.7-TIME*.085);
+		float ridge = texture(detail_tex,stream).g+.45*capillary.x+.3*wave.y;
+		float knee = near_water*margin*smoothstep(.09,.24,metres);
+		float crest_line = smoothstep(.56,.70,ridge)*(1.-smoothstep(.70,.86,ridge));
+		foam += knee*crest_line*(.10+.42*smoothstep(.42,.66,r0+.8*capillary.y));
+		opacity = min(1.,.107+.175*fres+.93*smoothstep(.23,1.39,wash)+.73*foam)*smoothstep(.0,.075,metres);
+		// Leave the submerged road visible right up to the tyres.
+		contact = 0.;
+		highlights += .24*foam+near_water*.067*riffle*margin;
+	}
 	ALPHA = mix(1.,max(opacity,contact*smoothstep(.1,.48,metres)),smoothstep(0.,8.,inside))*cabin;
 	// Write depth with the existing blended pass. Otherwise the ground
 	// contact shadow and lamp glass can draw through metres of water.
@@ -111,10 +133,10 @@ void fragment() {
 	// Only sun-facing facets catch the disc. A broader lobe catches the sky glare.
 	vec3 facet = normalize(n+vec3(capillary.x,0.,capillary.y)*.29);
 	vec3 sparkle = reflect(normalize(wp-CAMERA_POSITION_WORLD),facet);
-	float sun = max(dot(sparkle,normalize(vec3(-.815,.331,.478))),0.);
+	float sun = max(dot(sparkle,normalize(solar)),0.);
 	vec2 sheet = wp.xz/vec2(48.,31.)+TIME*vec2(-.024,.05);
 	float crests = texture(detail_tex,sheet).g + .47*wave.x;
-	float glare = pow(max(dot(ray,normalize(vec3(-.815,.331,.478))),0.),25.);
+	float glare = pow(max(dot(ray,normalize(solar)),0.),25.);
 	float glint = .24*pow(sun,120.) + .86*pow(sun,3100.)
 			+ glare*(.047+.75*smoothstep(.61,.81,crests));
 	EMISSION += vec3(1.,.89,.71)*glint*(1.-wetness-snow_cover);

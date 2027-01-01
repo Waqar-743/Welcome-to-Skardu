@@ -1,5 +1,5 @@
 class_name GameSky extends Node3D
-## The sun follows the real solar path for Skardu (35.3 N) in late October.
+## Local solar time, with separate latitudes and seasons for the two stages.
 
 signal night_changed(amount: float)
 
@@ -17,7 +17,10 @@ func _ready() -> void:
 	sun.shadow_normal_bias = 1.6
 	add_child(sun)
 	_mat.shader = load("res://world/sky.gdshader")
-	_mat.set_shader_parameter("detail_tex", load("res://world_data/detail.png"))
+	_mat.set_shader_parameter("detail_tex", load(World.data_path("detail.png")))
+	if World.deosai and ResourceLoader.exists(World.data_path("cumulus.webp")):
+		_mat.set_shader_parameter("cloud_bank", load(World.data_path("cumulus.webp")))
+		_mat.set_shader_parameter("alpine", true)
 	var sky := Sky.new()
 	sky.sky_material = _mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
@@ -63,8 +66,18 @@ func _quality(q: int) -> void:
 
 ## Direction towards the sun on the map, for shaders that shade slopes themselves.
 static func sun_flat(hour: float) -> Vector2:
+	var l := solar_vector(hour)
+	return Vector2(l.x, l.z).normalized()
+
+
+static func solar_vector(hour: float) -> Vector3:
 	var ha := (hour - 12.0) * PI / 12.0
-	return Vector2(-cos(DECL) * sin(ha), sin(LAT) * cos(DECL) * cos(ha) - cos(LAT) * sin(DECL)).normalized()
+	var lat := deg_to_rad(float(World.map_data.latitude)) if World.deosai else LAT
+	var decl := Settings.DEOSAI_DECLINATION if World.deosai else DECL
+	var up := sin(lat) * sin(decl) + cos(lat) * cos(decl) * cos(ha)
+	var east := -cos(decl) * sin(ha)
+	var south := sin(lat) * cos(decl) * cos(ha) - cos(lat) * sin(decl)
+	return Vector3(east, up, south)
 
 
 func _process(dt: float) -> void:
@@ -76,10 +89,10 @@ func _process(dt: float) -> void:
 
 func _apply() -> void:
 	_applied = World.time_of_day
-	var ha := (World.time_of_day - 12.0) * PI / 12.0
-	var up := sin(LAT) * sin(DECL) + cos(LAT) * cos(DECL) * cos(ha)
-	var east := -cos(DECL) * sin(ha)
-	var south := sin(LAT) * cos(DECL) * cos(ha) - cos(LAT) * sin(DECL)
+	var direction := solar_vector(_applied)
+	var up := direction.y
+	var east := direction.x
+	var south := direction.z
 	var day := smoothstep(-0.10, 0.12, up)
 	var low := 1.0 - smoothstep(0.02, 0.38, up)
 	var dusk := low * day
@@ -108,4 +121,10 @@ func _apply() -> void:
 	sun.light_color = sun.light_color.lerp(Color(.91,.94,1), cloud)
 	env.ambient_light_color = env.ambient_light_color.lerp(Color(.9,.92,.94), cloud)
 	env.ambient_light_energy = lerpf(Settings.SKY_FILL, 1.18, cloud) - .12 * storm + .01 * Weather.snow
+	if World.deosai:
+		env.fog_density = lerpf(Settings.DEOSAI_HAZE, Settings.DEOSAI_STORM_HAZE, cloud)
+		env.fog_light_color = Color(.54,.674,.825).lerp(Color(.465,.515,.56),storm).lerp(Color(.69,.74,.8),Weather.snow)
+		env.fog_sun_scatter *= .41
+		sun.light_color = sun.light_color.lerp(Color(.997,.97,.92), (1.-cloud)*day)
+		env.ambient_light_color = env.ambient_light_color.lerp(Color(.718,.829,1.),(1.-cloud)*day)
 	night_changed.emit(1.0 - smoothstep(-0.02, 0.10, up))
