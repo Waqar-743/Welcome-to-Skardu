@@ -24,19 +24,28 @@ func set_mode(m: StringName) -> void:
 
 ## Tyre grip against dry sand and gravel. Damp sand packs harder, snow is slippery.
 func grip() -> float:
-	return {&"clear": 1.0, &"rain": 0.86, &"snow": 0.58}[mode]
+	var coefficient: float = {&"clear": 1.0, &"rain": 0.86, &"snow": 0.58}[mode]
+	if World.deosai: coefficient *= Settings.MAP_GRIP[MODES.find(mode)]
+	return coefficient
 
+
+
+func panorama(condition: StringName = mode) -> String:
+	var file := "panorama_%s.webp" % condition
+	if World.deosai and ResourceLoader.exists(World.data_path(file)):
+		return World.data_path(file)
+	return "res://world/" + file
 
 
 func bind_panorama(material: ShaderMaterial) -> void:
 	_reflectors.append(weakref(material))
-	if ResourceLoader.exists("res://world/panorama_%s.webp" % mode):
-		material.set_shader_parameter("panorama_tex", load("res://world/panorama_%s.webp" % mode))
+	if ResourceLoader.exists(panorama()):
+		material.set_shader_parameter("panorama_tex", load(panorama()))
 
 func _update_reflections() -> void:
-	if not ResourceLoader.exists("res://world/panorama_%s.webp" % mode):
+	if not ResourceLoader.exists(panorama()):
 		return
-	var texture := load("res://world/panorama_%s.webp" % mode)
+	var texture := load(panorama())
 	# Set a shared default for all surfaces, including parked vehicle meshes.
 	if _vehicle_shaders.is_empty():
 		for path in ["res://vehicles/finish.gdshader","res://vehicles/glass.gdshader"]:
