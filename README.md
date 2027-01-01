@@ -1,6 +1,6 @@
 # Sarfaranga Rally
 
-Race a 4×4 around a 5 km loop based on a real map of the Sarfaranga cold desert near Skardu.
+Race a 4×4 on two stages in Gilgit-Baltistan, both built from real maps: the Sarfaranga cold desert near Skardu and the Deosai Plains above 4,100 m.
 
 ## [Play in your browser](https://waqar-743.github.io/Welcome-to-Skardu/)
 
@@ -10,6 +10,13 @@ Race a 4×4 around a 5 km loop based on a real map of the Sarfaranga cold desert
 |---|---|
 | ![The jeep drifting off the road in a cloud of sand](docs/images/drift.jpg) | ![The driver's seat](docs/images/cockpit.jpg) |
 | ![The start of a race](docs/images/race-grid.jpg) | ![The results of a race](docs/images/race-result.jpg) |
+
+### Deosai Plains, the difficult stage
+
+| | |
+|---|---|
+| ![The jeep crossing a shallow stream above Sheosar Lake](docs/images/deosai-ford.jpg) | ![Boulders beside the track on the lake shelf](docs/images/deosai-lake.jpg) |
+| ![A ford in the rain](docs/images/deosai-rain.jpg) | ![The same shelf under snow](docs/images/deosai-snow.jpg) |
 
 Use Chrome or Edge on a laptop or PC with a keyboard. Only Chrome on Windows has been tested. The first visit downloads about 145 MB, which takes several minutes on a slow connection. After that the game needs up to half a minute to start.
 
@@ -36,6 +43,19 @@ Use the arrows and Enter or the mouse in menus. The game pauses when the window 
 | K | Show the controls |
 | Esc | Pause |
 
+## Maps
+
+Press **M** in the main menu or choose **Change map**.
+
+| | Sarfaranga | Deosai Plains |
+|---|---|---|
+| Lap | 5.0 km | 6.48 km around Sheosar Lake |
+| Track | 10 m wide, sand and dunes | 7 m wide jeep track, three hairpins, climbs up to 17% |
+| Hazards | Deep sand, jumps | Three fords, peat mud, washboard, boulders, an exposed shelf |
+| Engine | Full power | 82%, for the thin air |
+
+Deosai downloads only when you first choose it (about DEOSAI_MB MB). Fords slow the car and leave the brakes wet for a few seconds, so brake early on the far bank. The co-driver and a sign on the screen announce each hazard. Each map keeps its own best times and ghosts.
+
 ## Race rules
 
 Choose from four 4×4s and clear, rainy or snowy weather. Race 1 to 5 rivals over 1 to 5 laps on Easy, Medium or Hard. Set rivals to zero for a time trial against your ghost.
@@ -51,22 +71,22 @@ After finishing, choose **Watch replay**. The director switches between tracksid
 
 ## Tuning
 
-Edit the commented values in [game/settings.gd](game/settings.gd), then rebuild. Dune height is in [tools/track/bake_track.py](tools/track/bake_track.py). If you change it or `DAY`, run that script and then `tools/track/pack_levels.gd` in Godot before exporting.
+Edit the commented values in [game/settings.gd](game/settings.gd), then rebuild. Settings for Deosai start with `MAP_` or `DEOSAI_`, and its stage data is in [game/maps/deosai/map.json](game/maps/deosai/map.json). Dune height is in [tools/track/bake_track.py](tools/track/bake_track.py). If you change it or `DAY`, run that script and then `tools/track/pack_levels.gd` in Godot before exporting.
 
 ## Building
 
 1. Open `game/` in Godot 4.8 (GL Compatibility) with export templates installed. Export **Web** to `build/web/index.html`.
-2. Copy `loading.jpg` and `icon.png` from `game/web/` to `build/web/`. Run `python3 tools/web/credits.py build/web`.
+2. Copy `loading.jpg` and `icon.png` from `game/web/` to `build/web/`. Run `godot --headless --path game -s res://web/pack.gd -- "$PWD/build/web"` to pack Deosai, then `python3 tools/web/credits.py build/web`.
 3. On Windows, double-click **Play Sarfaranga Rally.bat**. It starts a Python server and opens http://127.0.0.1:8070/. Elsewhere, run `python3 -m http.server 8070 --bind 127.0.0.1 --directory build/web` and open that address.
 
-On [Colab](tools/colab/rig.py), `bash tools/colab/web.sh` builds and zips the game. See [architecture and folder ownership](docs/ARCHITECTURE.md) and [design decisions](docs/decisions/).
+On [Colab](tools/colab/rig.py), `bash tools/colab/web.sh` builds and zips the game and packs Deosai as a separate download ([game/web/pack.gd](game/web/pack.gd)). [tools/maps/deosai](tools/maps/deosai/README.md) rebuilds its landscape. See [architecture and folder ownership](docs/ARCHITECTURE.md) and [design decisions](docs/decisions/).
 
 <details>
 <summary>Developer tests</summary>
 
-Run `bash tools/godot.sh 600 --headless --path game --fixed-fps 60 --quit-after 40000 -s res://tests/test_race.gd`. Other [tests](game/tests/) cover cars, terrain, damage and rivals.
+Run `bash tools/godot.sh 600 --headless --path game --fixed-fps 60 --quit-after 40000 -s res://tests/test_race.gd`. Other [tests](game/tests/) cover cars, terrain, damage, rivals and changing maps. Add `-- --map=deosai` to run one on Deosai.
 
-With the local server running, use `node tools/web/play.mjs OUT --race=5,Hard,1` for a full race or `AUTOPILOT=1 SECS=60 node tools/web/play.mjs` for a driving test. Options include `ARGS="&a=weather=rain"`, `PROFILE=1` and `TRACE=1`.
+With the local server running, use `node tools/web/play.mjs OUT --race=5,Hard,1` for a full race or `AUTOPILOT=1 SECS=60 node tools/web/play.mjs` for a driving test. `MAP_TEST=full` changes maps in the menu and races on Deosai. Options include `ARGS="&a=weather=rain"`, `PROFILE=1` and `TRACE=1`.
 
 </details>
 
