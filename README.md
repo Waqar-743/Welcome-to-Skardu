@@ -47,6 +47,8 @@ Use the arrows and Enter or the mouse in menus. The game pauses when the window 
 
 Press **M** in the main menu or choose **Change map**.
 
+![The two maps side by side](docs/images/choose-map.jpg)
+
 | | Sarfaranga | Deosai Plains |
 |---|---|---|
 | Lap | 5.0 km | 6.48 km around Sheosar Lake |
@@ -54,7 +56,7 @@ Press **M** in the main menu or choose **Change map**.
 | Hazards | Deep sand, jumps | Three fords, peat mud, washboard, boulders, an exposed shelf |
 | Engine | Full power | 82%, for the thin air |
 
-Deosai downloads only when you first choose it (about DEOSAI_MB MB). Fords slow the car and leave the brakes wet for a few seconds, so brake early on the far bank. The co-driver and a sign on the screen announce each hazard. Each map keeps its own best times and ghosts.
+Deosai downloads only when you first choose it (about 29 MB). Fords slow the car and leave the brakes wet for a few seconds, so brake early on the far bank. The co-driver and a sign on the screen announce each hazard. Each map keeps its own best times and ghosts.
 
 ## Race rules
 
@@ -85,6 +87,8 @@ On [Colab](tools/colab/rig.py), `bash tools/colab/web.sh` builds and zips the ga
 <summary>Developer tests</summary>
 
 Run `bash tools/godot.sh 600 --headless --path game --fixed-fps 60 --quit-after 40000 -s res://tests/test_race.gd`. Other [tests](game/tests/) cover cars, terrain, damage, rivals and changing maps. Add `-- --map=deosai` to run one on Deosai.
+
+Exported builds hide script errors. Before publishing, run [tools/look/screens.gd](tools/look/screens.gd) in a debug build on each map. It draws every screen and prints any error.
 
 With the local server running, use `node tools/web/play.mjs OUT --race=5,Hard,1` for a full race or `AUTOPILOT=1 SECS=60 node tools/web/play.mjs` for a driving test. `MAP_TEST=full` changes maps in the menu and races on Deosai. Options include `ARGS="&a=weather=rain"`, `PROFILE=1` and `TRACE=1`.
 
