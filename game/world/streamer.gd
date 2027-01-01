@@ -59,6 +59,7 @@ func update(p: Vector2) -> void:
 	_done = _done.slice(budget)
 	_mutex.unlock()
 	for r: Array in ready_now:
+		if _threads: WorkerThreadPool.wait_for_task_completion(_pending[r[0]])
 		_pending.erase(r[0])
 		var node: Node = attach.call(r[0], r[1])
 		live[r[0]] = node
@@ -81,7 +82,7 @@ func _refresh(p: Vector2) -> void:
 	for w: Array in want:
 		_pending[w[1]] = true
 		if _threads:
-			WorkerThreadPool.add_task(_work.bind(w[1]))
+			_pending[w[1]] = WorkerThreadPool.add_task(_work.bind(w[1]))
 		else:
 			_todo.append(w[1])
 	for k: Vector2i in live.keys():
@@ -108,3 +109,10 @@ func _work(key: Vector2i) -> void:
 	_mutex.lock()
 	_done.append([key, out])
 	_mutex.unlock()
+
+
+# Finish readers of the previous mask before World or Track releases it.
+func _exit_tree() -> void:
+	if _threads:
+		for task: int in _pending.values():
+			WorkerThreadPool.wait_for_task_completion(task)

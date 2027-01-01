@@ -1,8 +1,8 @@
 extends Node
-## Autoload `Track`: the 5 km piste. Distance s runs 0..LENGTH from the start line in race direction; lateral is metres right of the centre.
+## Autoload `Track`: the active piste. Distance s runs 0..LENGTH from the start line in race direction; lateral is metres right of the centre.
 
-var length := 5000.0
-var half_width := 5.0
+var length: float
+var half_width: float
 var checkpoints: PackedFloat32Array      ## distances, the first one is the start and finish line
 var points: PackedVector3Array           ## every `step` metres
 var curvature: PackedFloat32Array        ## 1/m, + turns right
@@ -11,10 +11,28 @@ var step := 2.0
 var _mask: PackedByteArray
 var _mask_tex: ImageTexture
 var _count := 0
+var baked_jumps: Array
+# One precomputed sample per baked point. A ford stores depth, not just wet/dry.
+var fords := PackedFloat32Array()
+var peat := PackedByteArray()
+var corrugations := PackedByteArray()
+var limit := PackedFloat32Array()
+var passable := PackedByteArray()
+var warnings: Array = []
+var pilot_speed := PackedFloat32Array()
+var _planned_grip := -1.
+
 
 
 func _enter_tree() -> void:
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world_data/rally.json"))
+	load_map()
+
+
+func load_map() -> void:
+	points.clear()
+	_mask_tex = null
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(World.data_path("rally.json")))
+	baked_jumps = d.get("jumps",World.map_data.crests)
 	length = d.length
 	step = d.step
 	half_width = d.half_width
@@ -24,7 +42,76 @@ func _enter_tree() -> void:
 	_count = points.size()
 	curvature = PackedFloat32Array(d.curvature)
 	sand = PackedFloat32Array(d.sand)
-	_mask = FileAccess.get_file_as_bytes("res://world_data/rally_mask.bin").decompress(World.FINE_N * World.FINE_N * 4, FileAccess.COMPRESSION_DEFLATE)
+	_mask = FileAccess.get_file_as_bytes(World.data_path("rally_mask.bin")).decompress(World.FINE_N * World.FINE_N * 4, FileAccess.COMPRESSION_DEFLATE)
+
+
+	_hazards()
+
+
+func _hazards() -> void:
+	warnings.clear()
+	_planned_grip = -1.
+	for array in [fords,peat,corrugations,limit,passable]:
+		array.resize(_count)
+		array.fill(0)
+	if not World.deosai: return
+	limit.fill(Settings.MAP_CRUISE)
+	passable.fill(1)
+	for key in ["fords","mud","boulders","exposed","washboard","hairpins","crests"]:
+		for area in World.map_data.get(key,[]):
+			var start: float = area.s0 if area is Dictionary else area
+			var end: float = area.s1 if area is Dictionary else area
+			var speed := Settings.MAP_ROUGH_SPEED
+			var note: String = {"fords":"ford","mud":"mud","boulders":"rocks","washboard":"bumps","exposed":"narrow","crests":"crest","hairpins":"hairpin"}[key]
+			match key:
+				"hairpins":
+					speed = Settings.MAP_HAIRPIN_SPEED
+					note += "_right" if curvature_at(start)>0. else "_left"
+				"fords": speed = Settings.MAP_FORD_SPEED
+				"crests": speed = Settings.MAP_CREST_SPEED
+			warnings.append([start,note])
+			for j in range(floori((start-Settings.DRIVE_APPROACH)/step),ceili((end+Settings.DRIVE_RUNOUT)/step)):
+				var i := posmod(j,_count)
+				passable[i] = 0
+				var at := j*step
+				if at>=start-step and at<=end+step:
+					if key=="fords": fords[i] = area.depth
+					if key=="mud": peat[i] = 1
+					if key=="washboard": corrugations[i] = 1
+				if at>=start-speed*Settings.DRIVE_MARGIN and at<=end+speed:
+					limit[i] = minf(limit[i],speed)
+	for i in _count:
+		if absf(curvature[i])>.015: passable[i]=0
+	warnings.sort_custom(func(a,b): return a[0]<b[0])
+
+
+func index(s: float) -> int:
+	return posmod(roundi(s/step),_count)
+
+
+func preview(v: float) -> float:
+	return Settings.MAP_PREVIEW+v*Settings.MAP_LOOK if World.deosai else Settings.DRIVE_PREVIEW+v*Settings.DRIVE_LOOK
+
+
+# Work backwards from each speed restriction, reserving grip for steering
+# and extra room when the road descends. Reuse until the weather changes.
+func speed_plan(grip: float) -> PackedFloat32Array:
+	if _planned_grip==grip: return pilot_speed
+	_planned_grip=grip
+	pilot_speed=limit.duplicate()
+	var corner := (Settings.MAP_CORNER+Settings.DRIVE_ICE_CORNER*Weather.snow)*grip
+	for i in _count:
+		pilot_speed[i]=minf(pilot_speed[i],sqrt(corner/maxf(.001,absf(curvature[i]))))
+	for j in range(_count+ceili(Settings.DRIVE_PLAN/step),-1,-1):
+		var i := j%_count
+		var next := (i+1)%_count
+		var v := pilot_speed[next]
+		var slope := minf(0.,(points[next].y-points[i].y)/step)
+		var turn := minf(1.,v*v*absf(curvature[i])/corner)
+		var braking := Settings.MAP_STOP*grip*sqrt(1.-Settings.RIVAL_ICE_RESERVE*turn*turn)
+		braking = maxf(braking*.45,braking+9.81*slope)
+		pilot_speed[i]=minf(pilot_speed[i],sqrt(v*v+2.*step*braking))
+	return pilot_speed
 
 
 func mask_texture() -> ImageTexture:

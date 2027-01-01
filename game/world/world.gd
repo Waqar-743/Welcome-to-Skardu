@@ -1,6 +1,6 @@
 extends Node
 ## World API. Every system asks this node about the real map; see docs/ARCHITECTURE.md.
-## 1 unit = 1 m, +X east, +Z south, Y = elevation - 2180 m.
+## 1 unit = 1 m, +X east, +Z south, Y = elevation - the selected base altitude.
 
 signal focus_ready              ## ground collision exists under the focus node
 signal quality_changed(level: int)
@@ -8,7 +8,7 @@ signal quality_changed(level: int)
 const N := 2049
 const CELL := 8.0
 const HALF := 8192.0
-const BASE := 2180.0
+var base: float
 const SURF_N := 4096
 const FINE_N := 1537            ## the race area has its own 2 m grid, baked by tools/track/bake_track.py
 const FINE_CELL := 2.0
@@ -20,8 +20,11 @@ var surface: PackedByteArray
 var fine: PackedFloat32Array
 var info: Dictionary
 var landmarks: Dictionary = {}
-const DAY := Settings.DAY             ## low afternoon sun: dunes only show their shape in raking light
-var time_of_day := DAY          ## hours 0..24, advanced by the sky
+const MAPS := ["sarfaranga","deosai"]
+var map_id := "sarfaranga"
+var map_data: Dictionary
+var deosai := false
+var time_of_day: float
 var day_length_minutes := 0.0  ## real minutes per game day; 0 freezes time
 var quality := 1                ## 0 low, 1 medium, 2 high
 var focus: Node3D
@@ -34,14 +37,57 @@ var _sun_map: PackedByteArray
 
 
 func _enter_tree() -> void:
-	heights = _inflate("res://world_data/height.bin", N * N * 4).to_float32_array()
-	surface = _inflate("res://world_data/surface.bin", SURF_N * SURF_N)
-	fine = _inflate("res://world_data/rally_height.bin", FINE_N * FINE_N * 4).to_float32_array()
-	const SUN := "res://world_data/rally_sun.bin"
-	if FileAccess.file_exists(SUN):
-		_sun_map = _inflate(SUN, FINE_N * FINE_N)
-	info = JSON.parse_string(FileAccess.get_file_as_string("res://world_data/world.json"))
-	for l: Dictionary in info.landmarks:
+	var selected := "sarfaranga"
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--map=deosai" and installed("deosai"):
+			selected = "deosai"
+	load_map(selected)
+
+
+func card(id: String) -> Dictionary:
+	var path := "res://maps/%s/map.json" % id
+	if FileAccess.file_exists(path):
+		return JSON.parse_string(FileAccess.get_file_as_string(path))
+	if OS.has_feature("web"):
+		return JSON.parse_string(JavaScriptBridge.eval("JSON.stringify(window.rallyMap.card)"))
+	return {"title":"Deosai Plains","difficulty":"Difficult","length":0}
+
+
+func installed(id: String) -> bool:
+	return id == "sarfaranga" or (id == "deosai" and FileAccess.file_exists("res://maps/deosai/map.json") and FileAccess.file_exists("res://maps/deosai/rally_mask.bin"))
+
+
+func data_path(file: String) -> String:
+	if deosai:
+		var path := "res://maps/deosai/" + file
+		if file not in ["detail.png","gravel.png","drift.png"] or ResourceLoader.exists(path):
+			return path
+	return "res://world_data/" + file
+
+
+func load_map(id: String) -> void:
+	map_id = id
+	deosai = id == "deosai"
+	map_data = JSON.parse_string(FileAccess.get_file_as_string("res://maps/%s/map.json" % id))
+	base = map_data.base
+	time_of_day = map_data.day
+	focus = null
+	focus_pending = true
+	_height_tex = null
+	_fine_tex = null
+	_sun_map.clear()
+	landmarks.clear()
+	water_level.clear()
+	_rock_cells.clear()
+	_rock_tiles.clear()
+	heights = _inflate(data_path("height.bin"), N * N * 4).to_float32_array()
+	surface = _inflate(data_path("surface.bin"), SURF_N * SURF_N)
+	fine = _inflate(data_path("rally_height.bin"), FINE_N * FINE_N * 4).to_float32_array()
+	var sun_path := data_path("rally_sun.bin")
+	if FileAccess.file_exists(sun_path):
+		_sun_map = _inflate(sun_path, FINE_N * FINE_N)
+	info = JSON.parse_string(FileAccess.get_file_as_string(data_path("world.json")))
+	for l: Dictionary in info.get("landmarks", []):
 		l["pos"] = Vector3(l.x, l.y, l.z)
 		landmarks[StringName(l.id)] = l
 
@@ -145,17 +191,18 @@ func landmark(id: StringName) -> Dictionary:
 ## Good within a few metres over this map.
 func geo_to_world(lat: float, lon: float) -> Vector3:
 	# affine fit of UTM 43N around the map centre
-	var de := lon - 75.668
-	var dn := lat - 35.295
-	var x := de * 90925.0 - dn * 747.0 - 3.0
-	var z := -(dn * 110904.0 + de * 617.0) - 2.8
+	var de := lon - float(map_data.longitude)
+	var dn := lat - float(map_data.latitude)
+	var offset: Array = map_data.get("survey_offset", [0.,0.])
+	var x := de * 90925.0 - dn * 747.0 + float(offset[0])
+	var z := -(dn * 110904.0 + de * 617.0) + float(offset[1])
 	return ground(x, z)
 
 
 func world_to_geo(p: Vector3) -> Vector2:
 	var dn := -p.z / 110904.0
 	var de := p.x / 90925.0
-	return Vector2(35.295 + dn, 75.668 + de)
+	return Vector2(map_data.latitude + dn, map_data.longitude + de)
 
 
 func set_focus(node: Node3D) -> void:
@@ -175,6 +222,12 @@ var _rock_cells := {}
 var _rock_tiles := {}
 
 
+func clear_zone(at: Vector2) -> bool:
+	for rect: Array in map_data.clear_rects:
+		if Rect2(rect[0],rect[1],rect[2],rect[3]).has_point(at): return true
+	return false
+
+
 func _place_group(rng: RandomNumberGenerator, x: float, z: float, roadside: bool) -> void:
 	var h := height_at(x,z)
 	var hollow := (height_at(x-16,z)+height_at(x+16,z)+height_at(x,z-16)+height_at(x,z+16))*.25-h
@@ -187,23 +240,41 @@ func _place_group(rng: RandomNumberGenerator, x: float, z: float, roadside: bool
 		var at := Vector2(px,pz)
 		if not FINE.has_point(at) or is_water(px,pz):
 			continue
-		if Rect2(4048,-2754,230,151).has_point(at):
+		if clear_zone(at):
 			continue
 		var r := radius if j == 0 else (rng.randi_range(5,8)*.1 if j == 1 else rng.randf_range(.08,.29))
 		# The CPU mask rounds to a 2 m vertex. Allow its full diagonal error.
 		if absf(Track.lateral_at(px,pz)) < Track.half_width+3.5+r+1.5:
 			continue
 		var stone := Vector3(px,r,pz)
-		var tile := Vector2i((at/256.).floor())
-		if not _rock_tiles.has(tile):
-			_rock_tiles[tile] = PackedVector3Array()
-		_rock_tiles[tile].append(stone)
-		if r < .5:
-			continue
-		var key := Vector2i((at/ROCK_CELL).floor())
-		if not _rock_cells.has(key):
-			_rock_cells[key] = PackedVector3Array()
-		_rock_cells[key].append(stone)
+		_register_rock(stone)
+
+
+func _register_rock(stone: Vector3) -> void:
+	var at := Vector2(stone.x,stone.z)
+	var tile := Vector2i((at/256.).floor())
+	if not _rock_tiles.has(tile):
+		_rock_tiles[tile] = PackedVector3Array()
+	_rock_tiles[tile].append(stone)
+	if stone.y < .5:
+		return
+	var key := Vector2i((at/ROCK_CELL).floor())
+	if not _rock_cells.has(key):
+		_rock_cells[key] = PackedVector3Array()
+	_rock_cells[key].append(stone)
+
+
+
+func _moraine(rng: RandomNumberGenerator) -> void:
+	for zone: Dictionary in map_data.boulders:
+		for station in range(int(zone.s0),int(zone.s1),Settings.MAP_ROCK_GAP):
+			for side: int in [-1,1]:
+				var radius := .1*rng.randi_range(7,14)
+				var width := Track.half_width + Settings.MAP_RUNOFF + radius + rng.randf_range(0.,2.)
+				var p := Track.pose_at(station+rng.randf_range(-2.,2.),side*width).origin
+				if clear_zone(Vector2(p.x,p.z)) or is_water(p.x,p.z): continue
+				if Track.locate(p).distance < Track.half_width+radius+Settings.MAP_RUNOFF: continue
+				_register_rock(Vector3(p.x,radius,p.z))
 
 
 func rock_tiles() -> Dictionary:
@@ -219,6 +290,7 @@ func rock_tiles() -> Dictionary:
 			var side := 1. if rng.randf()<.5 else -1.
 			var p := Track.pose_at(s+rng.randf()*spacing,side*rng.randf_range(11.,38.)).origin
 			_place_group(rng,p.x,p.z,true)
+		if deosai: _moraine(rng)
 	return _rock_tiles
 
 
