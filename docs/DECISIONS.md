@@ -583,3 +583,51 @@ The tyre goes from 1,368 to 1,816 triangles. The seated pilot goes from 5,548 to
 | Edge fades with one accent slash for selection, totals aligned right and replay buttons always visible | Opaque cards or keyboard-only replay | Keeps the landscape in view and seeking available after the key hints expire. |
 | Corner instruments, a single health icon, a smaller map and no full-frame vignette | Keep every instrument icon and heavy backing | Give the road more space and reduce texture switches and blended pixels. |
 | Local velocity angle with a slip and speed threshold, degree-seconds per slide, air time on landing | Raw tyre slip score or a live jump timer | Rejects wheelspin, bumps and reverse. The landing gets priority. Readings never enter the race rules or record. |
+
+# Deosai Plains, 1 January 2027
+
+## Landscape and stage
+
+| Chosen | Other options | Why |
+| --- | --- | --- |
+| Circumnavigate Sheosar clockwise | Bara Pani, Kala Pani, one-bank loop | The lake provides a persistent landmark, with the road climbing out of sight of it before revealing it again. There is room for an east saddle switchback facing Nanga Parbat. The bridge sites have more open floor and much less standing water. |
+| 6,480 m and twelve 540 m sectors | Ten longer sectors, variable spacing | Simple marker spacing keeps a gate between most hazards. The 7 m track has three linked opposing hairpins and a broad start straight. |
+| DEM median lake level, optical boundary | Published tourist elevations, road polygons | Published heights vary by over 100 m. Sampling the same datum as the land avoids a large discontinuity. |
+| Three modelled melt channels at DEM lows | Repurpose the actual park bridges | The bridges are many kilometres outside this lake circuit. Two hollows drain towards the lake, the south spillway drains away. |
+| Four-date L2A median | A single sunny frame | Cloud and shadow rejection still leaves a valid pixel everywhere. Keep terrain shade separate from albedo. |
+| 71 km DSM ring with denser WNW samples | Stop at 30 km, painted skyline, increase camera far plane | The peak is about 66 km away. Project along rays into the existing 40 km far plane, with curvature of Earth and elevation-preserving angles about the lake. |
+| No tree or secondary street geometry | Extrude the through road as a second drivable ribbon | The circuit follows parts of the jeep corridor. Another intersecting mesh would cut across the graded road. OSM routes affect only distant ground colour. |
+| Packed lateral and water mask, station in surface alpha, mud and corrugations in existing splat | More terrain samplers | Preserve compatibility with the browser sampler limit. |
+| Clock at 16.65 solar hours and 82% engine output | Midday light, stronger altitude penalty | Afternoon shadows show grass and the road crown. A moderate power loss leaves climbing room in the less powerful cars. This is a gameplay tune. |
+| Fixed-width start apron and wider shoulders at crests | Narrow continuous verge | The grid fits a full start. Grading extends to 12 m from the centre at jump landings and on the outside of tight curves. |
+| Seven groups of spectators | Ten groups | Three candidate sites failed the visibility or slope test. |
+| Cube reflections at s2220, 4 m above the road | Analytic sky gradient, multiple probes | The eastern saddle gives a long view across the plateau. One 2,048 × 1,024 image per weather mode fits the download budget. |
+| 624 bearings and 75 range samples | Even sampling, a larger ring mesh | A smaller step around the WNW massif recovers the peak profile at 92,352 triangles. |
+
+## Picture
+
+| Chosen | Other options | Why |
+|---|---|---|
+| A branch on each map's own ground material, with a small alpine include | A second terrain shader, new sampler arrays | The two stages use the same displacement, road mask, weather and light code. The browser has no sampler to spare. |
+| Centred grey detail in drift RGB for short turf, dry sedge and cobbles. Track grey plus signed slopes in gravel RGB | Separate PBR sets for every cover type | Two 512² tiles fit the download budget. Satellite colour, slope and dampness drive the broader field colours. Rotated projections help break up the repeat. |
+| Soft-edged paired ruts and islands of grass between them | A manicured racing line or uniform gravel | The 7 m route needs to read as a jeep track with wider, loose shoulders. |
+| One summer cumulus bank with the sun calculated separately | Painted peaks in a skybox, live volumetric clouds | The skyline remains LAND's terrain. A single sky lookup can show fine cloud edges on integrated graphics. |
+| Keep most summer snowfall on wind-sheltered turf and let vehicles press through it | Uniform winter coverage | Retains a route through the white and leaves enough turf visible to tell the maps apart. |
+| Raised check post, stowed barrier, two woven shelters and ropes | More service vehicles and tents | Marks the park entrance. Geometry shares the event sector's existing draw. |
+| Front and back rows of padded coats mixed with the existing wool shawls | All new people | Preserves seated and family poses while giving the most visible spectators warm layers. |
+| Small groups of 7–32 cm sedges and cushion flowers, dithered alpha cutout | Individual triangle blades, blended flower planes | Short meadow plants only need geometry near the tyres. Alpha coverage falls off before mip levels turn foliage into dots. |
+| Grounded wildlife portraits, simple mesh birds, no wildlife collision | Physical animal actors crossing the road | A marmot ducks when any car approaches. A whole-circuit check excludes the bear from the road and nearby hairpins. |
+| Pennants for the gates and painted pictograms ahead of hazards | Sponsor panels, text-only warnings | A simple shape can be read early. Shared colours and lettering match the existing rally artwork. |
+| Original photos from the running game, English block letters with Urdu underneath | Painted selection cards, text in the photographs | A player sees the actual surfaces they will drive on. Lettering can be drawn over different photos at different UI sizes. |
+
+## Driving and loading
+
+| Chosen | Other options | Why |
+| --- | --- | --- |
+| A Change map button, M shortcut and two large cards | Fit the cards into the showroom | Keep the jeep visible, the start control in place and the two routes easy to compare. |
+| Retain the old map throughout the download and cover the scene only during the swap | Tear down the running world immediately | Cancelling and retrying keep the original route intact. A single mounted pack serves repeat visits in this tab. |
+| Separate Deosai pack with ten megabyte parts | Same forty megabyte threshold as the base game | Retry only a small failed part. Keep all route textures out of the first visit except the menu artwork. |
+| Prefix Deosai record and ghost keys | Migrate player files | Every existing Sarfaranga replay and time keeps its original name. |
+| One target speed per baked road point, with a backward braking pass | Reduce top speed throughout | Straights remain quick, downhill approaches get earlier braking, and the three hairpins still require the driver to slow down. |
+| Wet brakes for a short time after each shallow crossing | Deep river recovery rule | A driver can cross on the throttle and needs additional stopping room on the bank. |
+| Distance and symbol on the HUD plus a spoken warning | Voice alone | The player can mute speech and still anticipate hidden obstacles. |
