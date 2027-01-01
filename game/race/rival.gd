@@ -19,6 +19,15 @@ class Plan:
 		var n := Track.points.size() >> 1
 		corner=(Settings.RIVAL_CORNER+Settings.DRIVE_ICE_CORNER*Weather.snow)*grip
 		decel=Settings.RIVAL_DECEL*grip
+		if World.deosai:
+			corner=(Settings.MAP_CORNER+Settings.DRIVE_ICE_CORNER*Weather.snow)*grip
+			decel=Settings.MAP_STOP*grip
+			var safe := Track.speed_plan(grip)
+			for i in n:
+				line.append(clampf(Track.curvature[i*2]*55.,-1.,1.)*Settings.MAP_APEX)
+				speed.append(minf(safe[i*2],safe[i*2+1]))
+			small=speed.duplicate()
+			return
 		for i in n:
 			var j := i*2
 			var k := Track.curvature[j]
@@ -27,8 +36,7 @@ class Plan:
 			line.append(clampf(bend*55.,-1.,1.)*Settings.RIVAL_APEX*(1.-sand*Settings.RIVAL_SAND))
 			speed.append(minf(Settings.DRIVE_CRUISE,sqrt(corner/maxf(.001,absf(k))))*(1.-sand*Settings.RIVAL_SAND))
 		small=speed.duplicate()
-		var data: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://world_data/rally.json"))
-		for mark in data.get("jumps",c.jump_marks()):
+		for mark in Track.baked_jumps:
 			var crest: float=mark.s if mark is Dictionary else mark
 			for j in range(floori((crest-Settings.DRIVE_MARGIN*Settings.DRIVE_JUMP)/stride),ceili((crest+Settings.DRIVE_RUNOUT)/stride)):
 				var i := posmod(j,n)
@@ -88,6 +96,8 @@ var rng := RandomNumberGenerator.new()
 var top := 0.
 var phase := 0
 var assist := false
+var shoulder := Settings.RIVAL_SHOULDER
+var clearance := Settings.RIVAL_SPACE
 
 func reset(grid_s: float,offset: float,level: int) -> void:
 	completed=0
@@ -114,6 +124,10 @@ func reset(grid_s: float,offset: float,level: int) -> void:
 	var tuning: Dictionary=Settings.DIFFICULTY[level]
 	aggression=1. if assist else tuning.aggression
 	var share: float=tuning.snow_pace if Weather.snow>0. else tuning.pace
+	if World.deosai:
+		share=Settings.MAP_PACE[level]
+		shoulder=Track.half_width-Settings.MAP_EDGE
+		clearance=Settings.MAP_PASS
 	pace=share*(1.+float(Settings.RIVAL_STYLE[slot])*Settings.RIVAL_SPREAD) if not assist else 1.
 	pace_cap=INF
 	stopping=plan.decel
@@ -151,23 +165,23 @@ func _gap(other: RallyCar) -> float:
 
 # Reject occupied corridors, including traffic coming up from behind.
 func _room(at: float,traffic: Array,lead: RallyCar) -> float:
-	if absf(at)>Settings.RIVAL_SHOULDER: return -INF
+	if absf(at)>shoulder: return -INF
 	var score := -absf(at)*.3-absf(at-car.road_side)
 	for other: RallyCar in traffic:
 		if other==car or other==lead or not other.visible: continue
 		var gap := _gap(other)
 		if gap < -Settings.RIVAL_MERGE or gap>_gap(lead)+Settings.RIVAL_MERGE: continue
-		var clearance := absf(other.road_side-at)
-		if clearance<Settings.RIVAL_SPACE*.85: return -INF
-		score+=minf(clearance,Settings.RIVAL_SPACE*2.)
+		var space := absf(other.road_side-at)
+		if space<clearance*.85: return -INF
+		score+=minf(space,clearance*2.)
 	return score
 
 func _traffic(traffic: Array,v: float) -> void:
 	limit=INF
 	var nearest := maxf(Settings.RIVAL_MERGE,v*Settings.RIVAL_PASS)
 	var lead: RallyCar
-	var left_edge := -Settings.RIVAL_SHOULDER
-	var right_edge := Settings.RIVAL_SHOULDER
+	var left_edge := -shoulder
+	var right_edge := shoulder
 	var pos := car.global_position
 	var tangent := Track.dir_at(car.s)
 	var across := Vector3(-tangent.z,0.,tangent.x)
@@ -180,30 +194,32 @@ func _traffic(traffic: Array,v: float) -> void:
 		var delta := other.road_side-car.road_side
 		var separation := absf(delta)
 		if absf(gap)<Settings.RIVAL_MERGE and separation>car.half.x+other.half.x:
-			if delta>0.: right_edge=minf(right_edge,other.road_side-Settings.RIVAL_SPACE)
-			else: left_edge=maxf(left_edge,other.road_side+Settings.RIVAL_SPACE)
+			if delta>0.: right_edge=minf(right_edge,other.road_side-clearance)
+			else: left_edge=maxf(left_edge,other.road_side+clearance)
 		if gap<=0.: continue
 		var speed := maxf(0.,other.linear_velocity.dot(tangent))
 		var closing := maxf(0.,v-speed)
 		var room := gap-car.half.y-other.half.y
 		var headway := Settings.RIVAL_FOLLOW*(1.2-aggression*.5)
+		if World.deosai: headway+=Settings.MAP_HEADWAY
 		var danger := closing*closing/(2.*stopping)+closing*headway
 		var overlap := separation<car.half.x+other.half.x+Settings.RIVAL_BUFFER
 		if overlap and (room<danger or room<v*headway):
 			limit=minf(limit,maxf(0.,speed+(room-maxf(danger,v*headway))*.85))
 		if gap>nearest and room>danger+v*headway: continue
-		if separation>Settings.RIVAL_SPACE or (speed>v and speed>2.): continue
+		if separation>clearance or (speed>v and speed>2.): continue
 		if not lead or gap<_gap(lead): lead=other
-	if not passing and lead and (v>2. or lead.linear_velocity.length()<.5):
-		var left := lead.road_side-Settings.RIVAL_SPACE
-		var right := lead.road_side+Settings.RIVAL_SPACE
+	var room_to_pass := not World.deosai or Track.passable[Track.index(car.s)]!=0 or (lead!=null and lead.linear_velocity.length()<.5)
+	if room_to_pass and not passing and lead and (v>2. or lead.linear_velocity.length()<.5):
+		var left := lead.road_side-clearance
+		var right := lead.road_side+clearance
 		var a := _room(left,traffic,lead)
 		var b := _room(right,traffic,lead)
 		if maxf(a,b)>-INF:
 			passing=lead
 			pass_side=-1. if a>b or (a==b and side<0.) else 1.
 	if passing:
-		var at := passing.road_side+pass_side*Settings.RIVAL_SPACE
+		var at := passing.road_side+pass_side*clearance
 		if _room(at,traffic,passing)>-INF:
 			desired=at
 		else:
@@ -221,7 +237,7 @@ func _traffic(traffic: Array,v: float) -> void:
 			if absf(x-desired)<width:
 				desired=x-signf(x)*width
 				if absf(x-car.road_side)<width: limit=minf(limit,v*Settings.RIVAL_LIFT)
-	desired=clampf(desired,-Settings.RIVAL_SHOULDER,Settings.RIVAL_SHOULDER)
+	desired=clampf(desired,-shoulder,shoulder)
 
 func update_detail(eye: Vector3) -> void:
 	var d := eye.distance_to(car.global_position)
@@ -234,13 +250,14 @@ func update_detail(eye: Vector3) -> void:
 	car.model.set_detail(car.detail)
 
 func decide(traffic: Array,player_distance: float,eye: Vector3,v: float) -> void:
-	var ahead := Settings.DRIVE_PREVIEW+v*Settings.DRIVE_LOOK
+	var ahead := Track.preview(v)
 	var station := car.s+ahead
 	var i := int(fposmod(station,Track.length)/plan.stride)
 	desired=side
 	if not assist:
 		update_detail(eye)
 		var curve := plan.line[i]
+		if World.deosai and Track.passable[i*2]==0: desired*=.5
 		desired+=curve
 		if Weather.snow>0.: desired*=Settings.RIVAL_ICE_LINE
 		var look := fposmod(car.s+v*Settings.DRIVE_MARGIN,Track.length)/plan.stride
@@ -261,7 +278,7 @@ func decide(traffic: Array,player_distance: float,eye: Vector3,v: float) -> void
 			next_error+=_interval()
 			duration=Settings.RIVAL_ERROR
 			error=rng.randi_range(0,3)
-		if duration>0.:
+		if duration>0. and (not World.deosai or Track.passable[i*2]!=0):
 			match error:
 				0: target+=Settings.RIVAL_LATE
 				1: desired-=signf(curve if absf(curve)>.1 else side)*Settings.RIVAL_WIDE
@@ -270,7 +287,7 @@ func decide(traffic: Array,player_distance: float,eye: Vector3,v: float) -> void
 		if pace_cap<INF:
 			var surface_limit := sqrt(1.-Settings.DRIVE_SAND_LOSS*car.surface)
 			target=minf(target,planned*pace_cap*surface_limit)
-		if absf(car.road_side)>Settings.RIVAL_SHOULDER: target*=Settings.RIVAL_LIFT
+		if absf(car.road_side)>shoulder: target*=Settings.RIVAL_LIFT
 	_traffic(traffic,v)
 
 func drive(dt: float,traffic: Array,player_distance: float,eye: Vector3) -> void:
@@ -284,7 +301,7 @@ func drive(dt: float,traffic: Array,player_distance: float,eye: Vector3) -> void
 		car.pilot_offset=lane
 		car.pilot_limit=limit
 		return
-	var at := car.s+Settings.DRIVE_PREVIEW+v*Settings.DRIVE_LOOK
+	var at := car.s+Track.preview(v)
 	var dir := Track.dir_at(at)
 	var aim := Track.pos_at(at)+Vector3(-dir.z,0.,dir.x)*lane
 	var delta := car.global_basis.transposed()*(aim-car.global_position)
