@@ -13,15 +13,24 @@ func check(ok,what):
 func shade(c,track):
 	# Midway through the long shadow before the 1772 m jump.
 	var model=c.model
-	c.place(track.pose_at(1680.))
+	var w=root.get_node("World")
+	var shadow=w.map_data.get("shadow_test",0.)
+	var original=w._sun_map
+	if w.deosai:
+		# Open plateau. Exercise the same car response with controlled lighting.
+		w._sun_map=original.duplicate()
+		w._sun_map.fill(0)
+	c.place(track.pose_at(shadow))
 	model._process(Settings.CAR_SUN_TIME)
 	check(model.sun_target<.25 and model.sun_level>model.sun_target and model.sun_level<1.,"enter dune shade gradually")
 	for mat in [model.paint,model.glass,model.tyre_finish]:
 		check(mat.get_shader_parameter("sun_visibility")==model.sun_level,"shared sun visibility")
 	var dark=model.sun_level
+	if w.deosai: w._sun_map.fill(255)
 	c.place(track.pose_at(0.))
 	model._process(Settings.CAR_SUN_TIME+1./Settings.CAR_SUN_RATE)
 	check(model.sun_target>.95 and model.sun_level>dark,"return to sun")
+	w._sun_map=original
 
 func walls(c,track):
 	var pose=track.pose_at(20)
@@ -223,11 +232,7 @@ func flow(track):
 func _run():
 	await process_frame
 	var track=root.get_node("Track")
-	var marks
-	if "jumps" in track:
-		marks=track.get("jumps")
-	else:
-		marks=JSON.parse_string(FileAccess.get_file_as_string("res://world_data/rally.json")).jumps
+	var marks=track.baked_jumps
 	check(not marks.is_empty(),"jump markers")
 	root.get_node("Weather").set_mode(&"clear")
 	var scene=load("res://vehicles/rally_car.tscn")

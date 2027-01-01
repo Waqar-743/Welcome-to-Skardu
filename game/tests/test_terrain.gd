@@ -1,19 +1,20 @@
 extends SceneTree
 
 var failed := false
+var errors := {}
 
 func _initialize() -> void:
 	_run.call_deferred()
 
 func check(ok: bool, msg: String) -> void:
 	if not ok:
-		if not failed:
-			push_error(msg)
+		if not failed or msg not in errors:
+			errors[msg]=true
+			if errors.size()<20: push_error(msg)
 		failed = true
 
 func check_spectators(w: Node, track: Node) -> void:
-	var event: Script = load("res://event/event.gd")
-	var groups: Array = event.get_script_constant_map()["GROUPS"]
+	var groups: Array = w.map_data.crowd
 	for group: Array in groups:
 		var s: int = group[0]
 		var side: int = group[1]
@@ -45,17 +46,17 @@ func _run() -> void:
 			var outside := q + (p - Vector2(768,768)) * .000001
 			rim = maxf(rim, absf(w.fine[int(p.y)*1537+int(p.x)] - w.height_at(outside.x,outside.y)))
 	check(rim < .01, "Fine rim height discontinuity %f" % rim)
-	check(track.length == 5000 and track.checkpoints.size() >= 2 and track.checkpoints[0] == 0, "Track dimensions")
+	check(track.length == w.map_data.length and track.half_width == w.map_data.half_width and track.checkpoints.size() >= 2 and track.checkpoints[0] == 0, "Track dimensions")
 	var prev := -1.0
 	for s: float in track.checkpoints:
 		check(s > prev and s < track.length, "Checkpoint ordering")
 		prev = s
 	var grade := 0.0
-	for i in 5000:
+	for i in int(track.length):
 		var p: Vector3 = track.pose_at(i).origin
 		var next: Vector3 = track.pose_at(i+1).origin
 		grade = maxf(grade, absf(next.y-p.y)/Vector2(p.x-next.x,p.z-next.z).length())
-		check(not w.is_water(p.x,p.z), "Water at %d" % i)
+		check(not w.is_water(p.x,p.z) or track.fords[track.index(i)]>0., "Deep water on road at %d" % i)
 		var uv: Vector2 = (Vector2(p.x,p.z)-w.FINE.position)*.5
 		var j := int(uv.y)*1537+int(uv.x)
 		var f := uv-uv.floor()
@@ -65,11 +66,21 @@ func _run() -> void:
 		if i%17 == 0:
 			var offset := float(i%9-4)
 			var hit: Dictionary = track.locate(track.pose_at(i,offset).origin)
-			check(absf(wrapf(hit.s-i,-2500,2500))<.5 and absf(hit.lateral-offset)<.2,"Pose round trip at %d" % i)
+			check(absf(wrapf(hit.s-i,-track.length*.5,track.length*.5))<.5 and absf(hit.lateral-offset)<.2,"Pose round trip at %d" % i)
 	check(grade < .28, "Maximum grade %f" % grade)
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world_data/rally.json"))
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(w.data_path("rally.json")))
 	var jumps: Array = data.get("jumps",[])
-	check(jumps.size() >= 5 and jumps.size() <= 7, "Expected 5 to 7 baked jumps")
+	if w.deosai:
+		check(track.length>=6000. and track.length<=6500. and track.half_width==3.5,"Deosai length and width")
+		check(w.map_data.hairpins.size()>=2 and not jumps.is_empty(),"Hairpins and jumps")
+		check(w.map_data.fords.size()>=3,"At least three fords")
+		for ford in w.map_data.fords:
+			var middle: float = (ford.s0+ford.s1)*.5
+			var at: Vector3 = track.pos_at(middle)
+			var depth: float = ford.level-w.height_at(at.x,at.z)
+			check(depth>0. and depth<=.45 and track.fords[track.index(middle)]>0.,"Ford depth %s"%depth)
+	else:
+		check(jumps.size() >= 5 and jumps.size() <= 7, "Expected 5 to 7 baked jumps")
 	var last_jump := 120.
 	for crest: float in jumps:
 		check(crest >= last_jump and crest < track.length,"Jump order or start clearance")
@@ -85,8 +96,12 @@ func _run() -> void:
 	check(not rocks.is_empty(),"Missing solid rocks")
 	for stone: Vector3 in rocks:
 		var clearance: float = absf(track.lateral_at(stone.x,stone.z))-stone.y-track.half_width
-		check(clearance >= 3.5,"Rock inside road clearance at %s" % stone)
-		check(not Rect2(4048,-2754,230,151).has_point(Vector2(stone.x,stone.z)),"Paddock rock")
+		if w.deosai and clearance<3.5:
+			var flat := Vector3(stone.x,0,stone.z)
+			var loc: Dictionary = track.locate(flat)
+			check(absf(loc.lateral)>=track.half_width+stone.y+1.,"Moraine rock obstructs road")
+		else: check(clearance >= 3.5,"Rock inside road clearance at %s" % stone)
+		check(not w.clear_zone(Vector2(stone.x,stone.z)),"Paddock rock")
 		var local: PackedVector3Array = w.rocks_near(stone.x,stone.z,.1)
 		check(local.has(stone),"Missing rock in local query")
 	print("terrain jumps=",jumps," rocks=",rocks.size())

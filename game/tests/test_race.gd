@@ -58,7 +58,7 @@ func rules(race,track):
 		move_to(race,track,track.checkpoints[i]+2)
 	move_to(race,track,track.length-2,16)
 	move_to(race,track,2,16)
-	check(race.screen=="drive" and race.missed and race.route.uncounted and race.gate==10,"wide finish")
+	check(race.screen=="drive" and race.missed and race.route.uncounted and race.gate==track.checkpoints.size(),"wide finish")
 	race.handle(KEY_R)
 	check(race.progress<track.length and race.progress>track.length-20,"return before finish")
 	move_to(race,track,2)
@@ -111,7 +111,8 @@ func rules(race,track):
 	move_to(race,track,260)
 	move_to(race,track,1050)
 	check(absf(race.progress-1050)<2 and race.missed and race.gate==1 and race.run.splits.is_empty(),"infield skips no gates")
-	for s in [1600,2250,2900,3500,4000,4510,4998,2]: move_to(race,track,s)
+	for s in range(1500,int(track.length)-20,500): move_to(race,track,s)
+	for s in [track.length-2.,2.]: move_to(race,track,s)
 	check(race.screen=="drive" and race.route.uncounted and race.missed and not race.record,"lap not counted")
 	race.handle(KEY_R)
 	check(race.gate==1 and race.progress<line and race.progress>line-20,"back to first miss after finish")
@@ -161,6 +162,11 @@ func screen_inputs(race):
 	pad.button_index=JOY_BUTTON_DPAD_UP
 	race._input(pad)
 	pad.button_index=JOY_BUTTON_A
+	race._input(pad)
+	check(race.screen=="maps","pad maps")
+	pad.button_index=JOY_BUTTON_B
+	race._input(pad)
+	pad.button_index=JOY_BUTTON_Y
 	race._input(pad)
 	check(race.screen=="controls","pad controls")
 	pad.button_index=JOY_BUTTON_B
@@ -301,6 +307,7 @@ func grid_rules(r,track):
 	var d=field.drivers[0]
 	var stopped=field.drivers[1].car
 	stopped.s=fposmod(d.car.s+20.,track.length)
+	if root.get_node("World").deosai: d.car.road_side=0.6
 	stopped.road_side=d.car.road_side
 	var block=field.drivers[2].car
 	block.s=d.car.s
@@ -333,7 +340,7 @@ func grid_rules(r,track):
 	# Sweep through two laps while the real cars stay stationary between calls.
 	finish_lap(r,track)
 	check(r.lap==2 and r.gate==1 and r.screen=="drive" and r.best_lap>0.,"second lap")
-	check(r.rank==1 and r.progress<4. and r.run.splits.size()==10,"lap reset and live order")
+	check(r.rank==1 and r.progress<4. and r.run.splits.size()==track.checkpoints.size(),"lap reset and live order")
 	d.completed=2
 	d.total=1.
 	d.best=.5
@@ -347,7 +354,7 @@ func grid_rules(r,track):
 	check(r.screen=="result" and r.rank==2 and r.standings.size()==6,"race result")
 	check_rows(r.hud)
 	check(r.standings[1].player and r.standings[2].estimate and is_inf(r.standings[-1].total),"finish, estimate and wreck")
-	check(r.record and r.run.splits.size()==20 and not r.ghost.visible,"race splits")
+	check(r.record and r.run.splits.size()==2*track.checkpoints.size() and not r.ghost.visible,"race splits")
 	var cfg=ConfigFile.new()
 	check(cfg.load(r.records_path)==OK,"saved records")
 	var saved=cfg.get_value("records",r.path.get_file(),Vector2.ZERO)
@@ -431,7 +438,7 @@ func _run():
 	check(race.prefs[0]==(quality+1)%3,"quality click")
 	click_row(race,8,1,MOUSE_BUTTON_LEFT)
 	check(race.screen=="menu","settings back")
-	for key in [KEY_UP,KEY_UP,KEY_ENTER,KEY_RIGHT]: race.handle(key)
+	for key in [KEY_UP,KEY_UP,KEY_UP,KEY_ENTER,KEY_RIGHT]: race.handle(key)
 	check(race.screen=="settings","settings")
 	race.handle(KEY_ESCAPE)
 	race.handle(KEY_ENTER)
@@ -464,14 +471,14 @@ func _run():
 	check(paused and race.screen=="controls","help pauses driving")
 	race.handle(KEY_ESCAPE)
 	check(not paused and race.screen=="drive","help resumes driving")
-	race.advance(4999,0,.02)
+	race.advance(track.length-1,0,.02)
 	check(not race.wrong,"one tick")
 	race.advance(0,0,.1)
-	for i in 49: race.advance(4999-i,0,.02)
+	for i in 49: race.advance(track.length-1-i,0,.02)
 	check(not race.wrong,"wrong way before 1s")
-	race.advance(4950,0,.02)
+	race.advance(track.length-50,0,.02)
 	check(race.wrong,"wrong way")
-	race.advance(4951,0,.02)
+	race.advance(track.length-49,0,.02)
 	check(not race.wrong,"wrong way cleared")
 	race.retry()
 	race.switch("drive")
@@ -481,16 +488,16 @@ func _run():
 	race.switch("drive")
 	var v=31.7
 	race.run.record(0,0,race.car.ghost_state())
-	for i in range(1,10000):
+	for i in range(1,ceili(track.length*60/v)+3):
 		var s=i*v/60.0
 		race.car.transform=track.pose_at(s)
-		race.advance(fposmod(s,5000),0,1.0/60)
+		race.advance(fposmod(s,track.length),0,1.0/60)
 		if race.screen=="result": break
 	check(race.screen=="result" and race.record,"result")
-	check(absf(race.elapsed-5000/v)<.005,"finish")
-	for i in race.run.splits.size(): check(absf(race.run.splits[i]-(i+1)*500/v)<.005,"split")
+	check(absf(race.elapsed-track.length/v)<.005,"finish")
+	for i in race.run.splits.size(): check(absf(race.run.splits[i]-(track.checkpoints[i+1] if i+1<track.checkpoints.size() else track.length)/v)<.005,"split")
 	var g=race.Replay.new()
-	check(g.restore(race.path,10),"load")
+	check(g.restore(race.path,track.checkpoints.size()),"load")
 	if g.best:
 		check(g.frames.size()/g.STRIDE==floori(g.best*15)+1,"sampling rate")
 		check(absf(g.time_at(4000)-4000/v)<.005,"live delta")
@@ -503,11 +510,11 @@ func _run():
 	f.seek(8)
 	f.store_32(1234)
 	f.close()
-	check(not race.Replay.new().restore(race.path,10),"bad checksum")
+	check(not race.Replay.new().restore(race.path,track.checkpoints.size()),"bad checksum")
 	f=FileAccess.open(race.path,FileAccess.WRITE)
 	f.store_string("broken")
 	f.close()
-	check(not race.Replay.new().restore(race.path,10),"corrupt")
+	check(not race.Replay.new().restore(race.path,track.checkpoints.size()),"corrupt")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(race.path))
 	race.difficulty=0
 	check_rows(race.hud)

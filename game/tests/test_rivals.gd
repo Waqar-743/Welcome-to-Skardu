@@ -75,7 +75,8 @@ func race(mode,level,lap_count=2):
 	var tag="%s %s"%[mode,Settings.DIFFICULTY[level].title]
 	if mode!=&"clear" and level==2:
 		for d in drivers: check_grip(d,root.get_node("Track"),weather,tag)
-	for tick in 27000*lap_count:
+	var alpine=root.get_node("World").deosai
+	for tick in (42000 if alpine else 27000)*lap_count:
 		await physics_frame
 		if r.screen=="count": continue
 		if lap_count==5 and r.lap!=seen:
@@ -121,6 +122,7 @@ func race(mode,level,lap_count=2):
 			report.append("%.2f/+%d"%[d.best,d.penalty])
 		else: report.append("DNF" if d.car.damage.broken else "TIMEOUT")
 	check(not laps.is_empty(),tag+" no rival finishers")
+	if alpine: check(laps.size()==5 and r.screen=="result" and not r.damage.broken,tag+" six finishers")
 	laps.sort()
 	var median=laps[laps.size()>>1] if not laps.is_empty() else INF
 	print("%-14s %2d %7.2f %3d %5.2f %7.2f   %s"%[tag,r.rank,r.best_lap,moves,longest/60.,median,"  ".join(report)])
@@ -143,6 +145,11 @@ func _run():
 	Engine.max_physics_steps_per_frame=512
 	Engine.max_fps=60
 	print("Weather/level   P  player chg  idle  median    rivals best lap/+penalty (seconds)")
+	if "--single" in OS.get_cmdline_user_args():
+		Engine.time_scale=100
+		await race(&"clear",1,1)
+		quit(int(failures>0))
+		return
 	for mode in root.get_node("Weather").MODES:
 		var medians=[]
 		for level in 3:
