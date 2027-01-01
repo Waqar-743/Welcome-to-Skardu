@@ -448,7 +448,7 @@ func animate(angle: float,spin: float,travel: PackedFloat32Array,turns := Packed
 		if car is RigidBody3D and not car.controls_enabled and car.s<5. and car.linear_velocity.length_squared()<1.:
 			set_grime(0.)
 		elif metres>.0001:
-			set_grime(grime+metres/5000.)
+			set_grime(grime+metres/Track.length)
 		paint.set_shader_parameter("brakes",1.7 if car.brake_amount>.1 else 0.)
 		if detail>0: return
 		look_angle=angle

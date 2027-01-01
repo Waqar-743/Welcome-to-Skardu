@@ -14,6 +14,7 @@ var throttle := 0.
 var brake_amount := 0.
 var slip := 0.
 var sand := 0.
+var mud := false
 var on_ground := true
 var wading := false
 var travel := PackedFloat32Array([0,0,0,0])
@@ -45,6 +46,10 @@ func pose(run,t: float,dt: float) -> void:
 	var c := place_at(run,i+1)
 	var d := place_at(run,i+2)
 	var state: PackedFloat32Array = run.sample(t)
+	if World.deosai:
+		var offset: int=clampi(i,0,run.frames.size()/run.STRIDE-1)*run.STRIDE
+		var station: float=run.frames.decode_float(offset+24)
+		mud = Track.peat[Track.index(station)]!=0 and absf(Track.lateral_at(b.x,b.z))<=Track.half_width+Settings.MAP_RUNOFF
 	# Recovery moves the car in one frame, so the curve must not swing across the jump.
 	if a.distance_to(b)>4.: a = b
 	if c.distance_to(d)>4.: d = c

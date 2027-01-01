@@ -36,10 +36,16 @@ var _wake := 0.
 var _rng := RandomNumberGenerator.new()
 
 
+static func clear_maps() -> void:
+	_detail = null
+	_surface = null
+	_mask = null
+
+
 static func _load_maps() -> void:
 	if _detail != null: return
-	_detail = preload("res://world_data/detail.png").get_image()
-	_surface = preload("res://world_data/rally_surface.png").get_image()
+	_detail = load(World.data_path("detail.png")).get_image()
+	_surface = load(World.data_path("rally_surface.png")).get_image()
 	# Use the CPU copy, avoiding readback of the half float GPU texture.
 	_mask = Image.create_from_data(World.FINE_N,World.FINE_N,false,Image.FORMAT_RGH,Track._mask)
 
@@ -80,7 +86,7 @@ static func depth_at(x: float, z: float) -> float:
 	var dust := _tile(uv/26.)
 	var basin := _tile(uv/173.).g
 	var edge := absf(_linear(_mask,cell).r)+(dust.g-.5)*1.18+(basin-.5)*1.7
-	var piste := 1.-smoothstep(3.45,6.1,edge)
+	var piste := 1.-smoothstep(Track.half_width-1.55,Track.half_width+1.1,edge)
 	var hollow := dust.r*.54+basin*.32+.095*(_tile(uv/7.1).g-.5)
 	var crown := _tile(uv/4.9+Vector2(.17,.64)).r
 	hollow += piste*(.073-.118*smoothstep(.28,.73,crown))
@@ -258,9 +264,10 @@ func _process(dt: float) -> void:
 	if _clock>_drop_end:
 		_drops.visible_instance_count = 0
 		_next = 0
-	if Weather.wetness==0. and p.y>24. and _drip<=0. and not _count:
+	if Weather.wetness==0. and p.y>float(World.map_data.get("splash_ceiling",INF))+2. and _drip<=0. and not _count:
 		_sheet.visible_instance_count = 0
 		return
+	var muddy: bool = "mud" in car and car.mud
 	var speed: float = car.speed_kmh()/3.6
 	var forward := -t.basis.z.slide(Vector3.UP).normalized()
 	var side := forward.cross(Vector3.UP)
@@ -280,7 +287,7 @@ func _process(dt: float) -> void:
 		var power := minf(1.55,ratio*ratio*(1.+slip*Settings.DUST_SLIDE)*Settings.DUST_SPLASH_FORCE)
 		var floor_y := World.height_at(at.x,at.z)
 		var level := -1000.
-		if at.y<22.:
+		if at.y<World.map_data.get("splash_ceiling",INF):
 			var cell := (Vector2(at.x,at.z)-World.FINE.position)*.5
 			if cell.x>=0. and cell.y>=0. and maxf(cell.x,cell.y)<1536.:
 				level = _linear(_mask,cell).g
@@ -323,8 +330,8 @@ func _process(dt: float) -> void:
 		elif not river and _drip>0. and k<_drip*.19:
 			var lip := at+lateral*.17+Vector3.UP*.59
 			_scatter(lip,forward*speed*.65+lateral*k+Vector3.DOWN*.51,.54)
-		elif contact and Weather.wetness>0. and pace>Settings.DUST_ROLL:
-			var soil: float = car.wheel_surface[i] if _measured else car.sand
+		elif contact and (muddy or Weather.wetness>0.) and pace>Settings.DUST_ROLL:
+			var soil: float = 1. if muddy else (car.wheel_surface[i] if _measured else car.sand)
 			var fan := Settings.DUST_MUD_FAN*(.32+.68*k+.3*slip)
 			var lift := Settings.DUST_MUD_LIFT*(.5+.5*k+.13*slip)
 			var size := Settings.DUST_MUD_DROP_SIZE*minf(1.,pace/(.75*Settings.DUST_SPLASH_SPEED))*sqrt(pressure)

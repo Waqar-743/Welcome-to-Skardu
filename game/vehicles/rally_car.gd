@@ -9,7 +9,10 @@ const DATA := [
 	["wagon","Shigar 42","Station wagon","Heavy and planted across the fast plain.","d8ccb0",Settings.DRIVE_POWER[1],Settings.DRIVE_GRIP[1],Settings.DRIVE_MASS[1],Settings.DRIVE_TOP[1],.82,1.43,2.39],
 	["pickup","Braldu 63","Double cab","Long travel and a lively unladen rear axle.","496978",Settings.DRIVE_POWER[2],Settings.DRIVE_GRIP[2],Settings.DRIVE_MASS[2],Settings.DRIVE_TOP[2],.81,1.54,2.58],
 	["compact","Kacho 28","Three-door","A light, narrow truck for the tight sections.","7c886a",Settings.DRIVE_POWER[3],Settings.DRIVE_GRIP[3],Settings.DRIVE_MASS[3],Settings.DRIVE_TOP[3],.69,1.08,1.77]]
-const FALLBACK_CRESTS := [620,1290,1780,3560,4180]
+var ford_depth := 0.
+var wet_brakes := 0.
+var mud := false
+var washboard := false
 const Splash := preload("splash.gd")
 const Controls := preload("controls.gd")
 const RATIOS := Settings.DRIVE_RATIOS
@@ -169,6 +172,10 @@ func place(t: Transform3D,station := INF) -> void:
 	launched = false
 	damage.clear_contact()
 	wading = false
+	ford_depth = 0.
+	wet_brakes = 0.
+	mud = false
+	washboard = false
 	hold = false
 	placed = true
 	wheel_speed.fill(0)
@@ -222,10 +229,10 @@ func shift(g: int) -> void:
 
 func jump_marks() -> Variant:
 	if "jumps" in Track: return Track.get("jumps")
-	return FALLBACK_CRESTS
+	return World.map_data.crests
 
 func pilot(v: float) -> Vector3:
-	var ahead := Settings.DRIVE_PREVIEW+maxf(v,0)*Settings.DRIVE_LOOK
+	var ahead := Track.preview(maxf(v,0))
 	var aim := Track.pos_at(s+ahead)
 	if pilot_offset!=0.:
 		var tangent := Track.dir_at(s+ahead)
@@ -234,12 +241,16 @@ func pilot(v: float) -> Vector3:
 	var turn := atan2(delta.x,-delta.z)
 	var grip := ground_grip()
 	var target := minf(Settings.DRIVE_CRUISE,pilot_limit)
+	if World.deosai:
+		var plan := Track.speed_plan(grip)
+		target=minf(target,minf(plan[Track.index(s)],plan[Track.index(s+v*Settings.DRIVE_MARGIN)]))
+		return Vector3(clampf(turn*Settings.DRIVE_AIM/steer_angle,-1,1),clampf((target-v)*Settings.DRIVE_PILOT_GAS,0,1),clampf((v-target)*Settings.DRIVE_PILOT_BRAKE,0,1))
 	for jump in jump_marks():
 		var crest: float = jump.s if jump is Dictionary else jump
 		var gap := wrapf(crest-s,-Track.length*.5,Track.length*.5)
 		if gap>Settings.DRIVE_APPROACH or gap < -Settings.DRIVE_RUNOUT: continue
 		var jump_limit := Settings.DRIVE_SHORT_JUMP if id==&"compact" else Settings.DRIVE_JUMP
-		if absf(crest-4180.)<Settings.DRIVE_APPROACH: jump_limit = Settings.DRIVE_TIGHT_JUMP
+		if absf(crest-World.map_data.tight_crest)<Settings.DRIVE_APPROACH: jump_limit = Settings.DRIVE_TIGHT_JUMP
 		target = minf(target,jump_limit)
 	for j in range(0,Settings.DRIVE_PLAN+1,Settings.DRIVE_STRIDE):
 		var curve := absf(Track.curvature_at(s+j))
@@ -318,6 +329,7 @@ func drive(v: float,dt: float) -> float:
 	var torque := float(spec[5])*Settings.DRIVE_TORQUE*(1.-Settings.DRIVE_TAPER*pow((rpm-Settings.DRIVE_PEAK)/Settings.DRIVE_BAND,2))
 	var power := torque*ratio*Settings.DRIVE_FINAL*clutch*throttle*lerpf(Settings.DRIVE_LAUNCH,1.,smoothstep(Settings.DRIVE_LOW,Settings.DRIVE_HIGH,absf(v)))
 	power *= 1.-smoothstep(redline-Settings.DRIVE_LIMIT_BAND,redline,coupled)
+	if World.deosai: power *= World.map_data.power_scale
 	return power*maxf(0.,power_scale)-signf(v)*clutch*mass*(1.-throttle)*absf(ratio)*Settings.DRIVE_OVERRUN
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -497,7 +509,18 @@ func _physics_process(dt: float) -> void:
 	var force := drive(v,dt)
 	var speed := linear_velocity.length()
 	var river := World.water_y(global_position.x,global_position.z)
-	wading = World.is_water(global_position.x,global_position.z) and global_position.y<maxf(river,World.height_at(global_position.x,global_position.z))+Settings.DRIVE_RIVER_REACH
+	if World.deosai:
+		var at := Track.index(s)
+		var close := absf(road_side)<=Track.half_width+Settings.MAP_RUNOFF
+		var contact := global_position.y < World.height_at(global_position.x,global_position.z)+Settings.DRIVE_RIVER_REACH
+		ford_depth = Track.fords[at] if close and contact else 0.
+		mud = close and contact and Track.peat[at]!=0
+		washboard = close and Track.corrugations[at]!=0
+		wet_brakes = maxf(0.,wet_brakes-dt)
+		if ford_depth>0.:
+			wet_brakes = Settings.MAP_WET_TIME
+			apply_central_force(-linear_velocity.slide(Vector3.UP)*mass*Settings.MAP_FORD_DRAG*ford_depth)
+	wading = ford_depth<=0. and World.is_water(global_position.x,global_position.z) and global_position.y<maxf(river,World.height_at(global_position.x,global_position.z))+World.map_data.get("river_reach",Settings.DRIVE_RIVER_REACH)
 	if wading:
 		force *= Settings.DRIVE_RIVER_POWER
 		apply_central_force(-linear_velocity*mass*Settings.DRIVE_RIVER_DRAG)
@@ -517,6 +540,8 @@ func _physics_process(dt: float) -> void:
 		wheel_surface[i] = smoothstep(Track.half_width-Settings.DRIVE_EDGE,Track.half_width+Settings.DRIVE_EDGE,edge)
 		surface += wheel_surface[i]*.25
 		var ground := World.height_at(p.x,p.z)
+		if washboard:
+			ground += Settings.MAP_WASHBOARD*sin((s+arm.dot(tangent))*TAU/Settings.MAP_RIPPLE)
 		var afloat := wading and river-Settings.DRIVE_RIVER_DEPTH>ground
 		travel[i] = clampf((river-Settings.DRIVE_RIVER_DEPTH if afloat else ground)-p.y,-Settings.SPRING_DROOP,Settings.SPRING_BUMP)
 		normals[i] = Vector3.UP if afloat else (shared if rival else World.normal_at(p.x,p.z))
@@ -524,6 +549,9 @@ func _physics_process(dt: float) -> void:
 	if not rival or sample_tick%6==1:
 		wet_sample = Splash.depth_at(global_position.x,global_position.z)
 	var resistance := Settings.DRIVE_ROLL+surface*(Settings.DRIVE_SAND_ROLL+Settings.DRIVE_DEEP*sand)+wet_sample*Settings.DRIVE_WATER
+	if World.deosai:
+		resistance = Settings.DRIVE_ROLL+Settings.MAP_GRAVEL_ROLL+surface*Settings.MAP_TURF_ROLL+wet_sample*Settings.DRIVE_WATER
+		if mud: resistance += Settings.MAP_MUD_DRAG*(1.+Weather.wetness)
 	var rated := float(spec[8])/3.6
 	var scale_factor := maxf(power_scale,Settings.DRIVE_MIN_SCALE)
 	var coefficient := Settings.DRIVE_DRAG+Settings.DRIVE_EXTRA_DRAG*smoothstep(Settings.DRIVE_DRAG_START,1.,speed/(rated*scale_factor))
@@ -534,6 +562,7 @@ func _physics_process(dt: float) -> void:
 	var support := 0.
 	var skid := 0.
 	var grip := ground_grip()*float(spec[6])*Settings.DRIVE_MU
+	if mud: grip *= 1.-Settings.MAP_MUD_LOSS
 	if guided: grip *= 1.+Settings.DRIVE_KEEN*absf(steer)*(1.-maxf(rotation_help,loose))*(1.-lock_amount)*(1.-donut)
 	_slide_inputs(v,speed,lateral,beta,grip,dt)
 	var traction := Vector3.ZERO
@@ -570,7 +599,7 @@ func _physics_process(dt: float) -> void:
 		var side := vel.dot(right)
 		var angle := atan2(side,maxf(absf(along),Settings.DRIVE_SIDE_REF))
 		var locked := lock_amount if rear else 0.
-		var brake := maxf(brake_amount,locked)
+		var brake := maxf(brake_amount*(1.-Settings.MAP_WET_LOSS*wet_brakes/Settings.MAP_WET_TIME),locked)
 		if not rear: brake *= lerpf(1.,Settings.DRIFT_FRONT,loose)
 		var demand := force*.25*(1.+donut if rear else 1.-donut)
 		demand -= mass*brake*Settings.DRIVE_BRAKE*clampf(along/Settings.DRIVE_ABS,-1,1)
@@ -584,7 +613,8 @@ func _physics_process(dt: float) -> void:
 		var ratio := (wheel_speed[i]-along)/ref
 		var stiffness := lerpf(Settings.DRIVE_REAR,Settings.DRIFT_LOCK_STIFF,locked) if rear else Settings.DRIVE_FRONT
 		var tyre := Vector2(ratio*Settings.DRIVE_LONG,-angle*stiffness)
-		var mu := grip*(1.-Settings.DRIVE_SAND_LOSS*wheel_surface[i])*(1.+Settings.DRIVE_LOAD*(1.-wheel_load[i]))
+		var loss := Settings.MAP_TURF_LOSS if World.deosai else Settings.DRIVE_SAND_LOSS
+		var mu := grip*(1.-loss*wheel_surface[i])*(1.+Settings.DRIVE_LOAD*(1.-wheel_load[i]))
 		var budget := lerpf(1.,scrub,brake)
 		budget = lerpf(budget,Settings.DRIFT_LOCKED,locked)
 		budget *= lerpf(1.,scrub,smoothstep(Settings.DRIFT_SCRUB_START,Settings.DRIFT_SCRUB_FULL,absf(angle))*(1.-brake))
