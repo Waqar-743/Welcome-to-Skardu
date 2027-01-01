@@ -17,7 +17,7 @@ trap 'rm -rf "$tmp"' EXIT
 site=$tmp/site
 mkdir "$site"
 if [[ -f build/web/index.pck ]]; then
-  cp build/web/index.{html,pck} "$site/"
+  cp build/web/index.{html,pck} build/web/deosai.{json,pck} "$site/"
   node tools/web/split.mjs "$site"
 fi
 if [[ -z ${PYTHON:-} ]]; then

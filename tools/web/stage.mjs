@@ -6,7 +6,7 @@ import {join} from 'node:path';
 const src = 'build/web', dst = process.argv[2];
 const files = new Set(fs.readdirSync(src));
 for (const name of files) {
-  if (name !== 'index.pck' && fs.lstatSync(join(src, name)).size > 95_000_000)
+  if (!['index.pck','deosai.pck'].includes(name) && fs.lstatSync(join(src, name)).size > 95_000_000)
     throw Error(`${name} exceeds 95 MB`);
 }
 function stage(name, size) {
@@ -38,11 +38,16 @@ if (executable !== 'index' || !fileSizes['index.wasm']) throw Error('Invalid Web
 stage('index.wasm', fileSizes['index.wasm']);
 for (const name of ['index.js', 'index.audio.worklet.js', 'index.audio.position.worklet.js',
   'index.icon.png', 'index.apple-touch-icon.png', 'index.png', 'icon.png', 'loading.jpg', 'credits.html']) stage(name);
-const {parts, total} = JSON.parse(fs.readFileSync(await hashed(manifest[1], 'json'), 'utf8'));
-let bytes = 0;
-for (const {file, size} of parts) {
-  if (!Number.isInteger(size) || size < 1 || size > 40_000_000) throw Error('Invalid part size');
-  await hashed(file, 'bin', size);
-  bytes += size;
+const map = html.match(/const mapManifest = '([^']+)'/);
+const card = html.match(/const mapCard = (\{.*\});/);
+if (!map || !card || map[1] === manifest[1]) throw Error('Missing separate Deosai download');
+for (const [name, expected] of [[manifest[1], fileSizes['index.pck']], [map[1], JSON.parse(card[1]).total]]) {
+  const {parts, total} = JSON.parse(fs.readFileSync(await hashed(name, 'json'), 'utf8'));
+  let bytes = 0;
+  for (const {file, size} of parts) {
+    if (!Number.isInteger(size) || size < 1 || size > 40_000_000) throw Error('Invalid part size');
+    await hashed(file, 'bin', size);
+    bytes += size;
+  }
+  if (!bytes || bytes !== total || total !== expected) throw Error('Pack size mismatch');
 }
-if (!bytes || bytes !== total || total !== fileSizes['index.pck']) throw Error('Pack size mismatch');
