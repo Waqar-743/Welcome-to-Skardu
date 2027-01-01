@@ -9,11 +9,11 @@ if (raceFlag) args.append('a', raceFlag.slice(2));
 const race = args.getAll('a').find(x => x.startsWith('race='));
 const out = process.argv.slice(2).find(x => !x.startsWith('--')) || 'build/webplay'; fs.mkdirSync(out, { recursive: true });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sar-')), port = 9344, wait = ms => new Promise(r => setTimeout(r, ms));
-const p = spawn(exe, [`--user-data-dir=${dir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', '--window-size=1366,768', '--window-position=0,0', ...(process.env.HEADLESS ? ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : []), ...(process.env.CHROME_ARGS || '').split(' ').filter(Boolean), 'about:blank'], { stdio: 'ignore' });
+const p = spawn(exe, [`--user-data-dir=${dir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', '--window-size=' + (process.env.VIEWPORT || '1366,768'), '--window-position=0,0', ...(process.env.HEADLESS ? ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : []), ...(process.env.CHROME_ARGS || '').split(' ').filter(Boolean), 'about:blank'], { stdio: 'ignore' });
 try {
   let tab; for (let i = 0; i < 40 && !tab; i++) { await wait(500); try { tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page'); } catch {} }
   const ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); let id = 0; const on = {}, log = [];
-  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) on[d.id]?.(d); else if (d.method === 'Log.entryAdded') log.push('ERROR browser ' + d.params.entry.level + ': ' + d.params.entry.text); else if (d.method === 'Runtime.consoleAPICalled') log.push(d.params.args.map(a => a.value).join(' ')); };
+  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) on[d.id]?.(d); else if (d.method === 'Log.entryAdded') log.push(d.params.entry.level.toUpperCase() + ' browser ' + d.params.entry.text); else if (d.method === 'Runtime.exceptionThrown') log.push('ERROR exception ' + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text)); else if (d.method === 'Runtime.consoleAPICalled') log.push(d.params.args.map(a => a.value).join(' ')); };
   const cdp = (method, params = {}) => new Promise(r => { on[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
   const js = async e => (await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result.result?.value;
   const gd = code => js(`gd(${JSON.stringify(code)})`);
@@ -29,7 +29,9 @@ try {
     P.linkProgram=function(p){const x=(p.sh||[]).map(s=>s.src||'').join(' ');LK.push([Math.round(performance.now()),(x.match(/#define [A-Z_0-9]+/g)||[]).slice(0,40).map(d=>d.slice(8)).join(' '),[...new Set(x.match(/\\bm_[a-z_0-9]+/g)||[])].slice(0,9).join(' ')]);return l.call(this,p)}})()` });
   const t0 = Date.now(); await cdp('Page.navigate', { url: `${process.env.BASE || "http://127.0.0.1:8070"}/index.html?a=perf&${args}` });
   while (!log.some(l => l.startsWith('PERF')) && Date.now() - t0 < 180000) await wait(300);
-  console.log('running after', ((Date.now() - t0) / 1000).toFixed(1), 's'); if (race) {
+  console.log('running after', ((Date.now() - t0) / 1000).toFixed(1), 's'); if (process.env.MAP_TEST) {
+    await (await import('./maps.mjs')).testMaps({gd, js, tap, wait, log, shot, frames, t0});
+  } else if (race) {
     const limit = (+process.env.SECS || 120 + 480 * (+race.split(',')[2] || 1)) * 1000;
     const start = Date.now();
     const result = () => log.find(l => l.startsWith('RACE '));
@@ -56,4 +58,7 @@ try {
   }
   if (process.env.TRACE) { console.log('getParameter', await js('JSON.stringify(Object.entries(PQ).sort((a,b)=>b[1][1]-a[1][1]).slice(0,8))')); console.log('links', await js('LK.length')); console.log(await js("LK.slice(-14).map(x=>x.join(' | ')).join('\\n')")); }
   console.log(log.filter(l => l.startsWith('PERF')).slice(-2).join('\n')); console.log('errors:', [...new Set(log.filter(l => /error/i.test(l)))].slice(0, 12).join('\n') || 'none');
+} catch (e) {
+  console.error(e);
+  process.exitCode = 1;
 } finally { process.platform === 'win32' ? spawn('taskkill', ['/F', '/T', '/PID', p.pid]) : p.kill('SIGKILL'); await wait(1500); try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} process.exit(process.exitCode || 0); }
