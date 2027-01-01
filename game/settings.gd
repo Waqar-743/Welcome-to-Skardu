@@ -587,3 +587,44 @@ const PILOT_LEAN := .095 # Tilt the head farther under acceleration in radians.
 const PILOT_DELAY := .16 # Take more seconds to follow a change of load.
 const PILOT_BREATH := .003 # Lift the chest farther with each breath in metres.
 const PILOT_RATE := .23 # Take more breaths per second.
+
+# LOOK
+const DEOSAI_DECLINATION := .30 # Higher angles move the summer sun north. Keep LAND's baked shadows in sync.
+const DEOSAI_HAZE := .000045 # Higher values hide more of the distant slopes.
+const DEOSAI_STORM_HAZE := .00071 # Higher values bring the low cloud closer in rain and snow.
+const DEOSAI_SNOW := .86 # Higher values bury more of the alpine turf.
+const DEOSAI_CLUMPS := 138 # More clumps per hundred metres fill in the shoulders.
+const DEOSAI_REACH := 84. # Larger radii keep distant flowers in view longer.
+const DEOSAI_MARMOT_ALERT := 51. # Larger distances make marmots stand up sooner.
+const DEOSAI_MARMOT_DIVE := 19. # Larger distances make marmots hide earlier.
+const DEOSAI_BEAR_GAP := 108. # Larger distances keep the bear farther from any part of the track.
+
+# MAPS
+const MAP_GRIP := [.94,.90,.87] # Higher keeps more gravel grip in clear, rain and snow.
+const MAP_TURF_LOSS := .31 # Higher loses more grip when wheels leave the gravel.
+const MAP_TURF_ROLL := .74 # Higher slows the car more in grass.
+const MAP_GRAVEL_ROLL := .08 # Higher slows the car more on gravel.
+const MAP_MUD_LOSS := .22 # Higher loses more grip in peat.
+const MAP_MUD_DRAG := .69 # Higher makes peat harder to drive through.
+const MAP_FORD_DRAG := .52 # Higher slows a moving car more per metre of water depth.
+const MAP_WET_TIME := 2.3 # Higher takes longer to dry the brakes after a ford.
+const MAP_WET_LOSS := .28 # Higher takes away more braking effort just after water.
+const MAP_WASHBOARD := .024 # Higher adds taller ripples at wheel contact, in metres.
+const MAP_RIPPLE := 2.2 # Higher spreads washboard ridges farther apart in metres.
+const MAP_ROCK_GAP := 8 # Higher spreads the rocks along the moraine farther apart.
+const MAP_RUNOFF := 1.4 # Higher leaves more shoulder before the moraine.
+const MAP_PACE := [.81,.92,1.] # Higher drives a larger share of the safe speed on each level.
+const MAP_CRUISE := 28.5 # Higher increases straight-line speed for automatic drivers.
+const MAP_CORNER := 4.2 # Higher takes a faster line through gravel bends.
+const MAP_STOP := 3.6 # Higher starts braking later in the approach to a hazard.
+const MAP_FORD_SPEED := 13. # Higher enters the stream faster, in metres per second.
+const MAP_ROUGH_SPEED := 18. # Higher takes the rocks, washboard and peat faster.
+const MAP_CREST_SPEED := 21.5 # Higher takes blind crests faster.
+const MAP_HAIRPIN_SPEED := 11.5 # Higher enters a hairpin faster.
+const MAP_APEX := .4 # Higher moves the racing line farther inside a bend.
+const MAP_EDGE := 1.05 # Higher keeps the driver farther from the edge in a pass.
+const MAP_PASS := 2.67 # Higher leaves more room between passing vehicles.
+const MAP_HEADWAY := .32 # Higher adds more seconds between cars on a narrow approach.
+const MAP_PREVIEW := 3.8 # Higher looks farther down the road at low speed.
+const MAP_LOOK := .46 # Higher increases preview distance at high speed.
+const MAP_NOTE := 115. # Higher shows hazard warnings earlier, in metres.
