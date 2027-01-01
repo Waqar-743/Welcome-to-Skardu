@@ -180,7 +180,7 @@ func _draw():
 	draw_set_transform(-offset)
 	draw_texture_rect(hud.corner,Rect2(0,0,460,194),false)
 	for entry in ICONS:
-		if hud.textures.has(entry[0]) and entry[1].x<900: draw_texture_rect(hud.textures[entry[0]],entry[1],false)
+		if hud.textures.has(entry[0]) and entry[1].position.x<900: draw_texture_rect(hud.textures[entry[0]],entry[1],false)
 	if not r.rivals: _text(self,230,61,"Time trial")
 	draw_set_transform(Vector2(-offset.x,720+offset.y),0.,Vector2(1,-1))
 	draw_texture_rect(hud.corner,Rect2(0,0,260,252),false)
@@ -192,7 +192,7 @@ func _draw():
 	draw_rect(Rect2(1048,593,154,5),hud.TRACK)
 	draw_rect(Rect2(1012,680,236,6),hud.TRACK)
 	for entry in ICONS:
-		if hud.textures.has(entry[0]) and entry[1].x>900: draw_texture_rect(hud.textures[entry[0]],entry[1],false)
+		if hud.textures.has(entry[0]) and entry[1].position.x>900: draw_texture_rect(hud.textures[entry[0]],entry[1],false)
 	_text(self,1124,664,r.OPTIONS[3][r.prefs[3]],18)
 
 func _text(layer,x,y,s,pt=20,colour=null):
