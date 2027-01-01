@@ -1,8 +1,6 @@
 extends "res://event/camp.gd"
 ## Track station, viewing side, and number of spectators at full detail.
-const GROUPS=[[9,-1,24],[19,1,22],[40,-1,19],[65,-1,17],[440,1,23],[615,1,16],
-	[2130,-1,22],[2230,1,15],[2480,1,24],[2720,-1,16],[2880,1,21],
-	[4180,1,19],[4270,1,24],[4430,-1,17],[4981,-1,21]]
+var GROUPS: Array = World.map_data.crowd
 var cloth=ShaderMaterial.new()
 var crowd=ShaderMaterial.new()
 var rng=RandomNumberGenerator.new()
@@ -13,31 +11,40 @@ var race
 var count=0
 var parked=[]
 
+func atlas(file):
+	var extra="res://event/deosai/"+file
+	return load(extra if World.deosai and ResourceLoader.exists(extra) else "res://event/"+file)
+
 func _ready():
 	rng.seed=748
 	cloth.shader=preload("cloth.gdshader")
 	crowd.shader=preload("crowd.gdshader")
-	cloth.set_shader_parameter("signs",load("res://event/signs.webp"))
-	crowd.set_shader_parameter("atlas",load("res://event/crowd.webp"))
+	cloth.set_shader_parameter("signs",atlas("signs.webp"))
+	crowd.set_shader_parameter("atlas",atlas("crowd.webp"))
 	cloth.set_shader_parameter("weave",load("res://props/characters/linen.webp"))
 	Weather.changed.connect(weather)
 	weather(Weather.mode)
-	for sector in 10:
+	for sector in Track.checkpoints.size():
 		batch.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var s=sector*500
+		var s=Track.checkpoints[sector]
+		var end=Track.length if sector==Track.checkpoints.size()-1 else Track.checkpoints[sector+1]
+		if World.deosai: load("res://event/deosai/post.gd").warnings(self,s,end)
 		if sector==0:
 			gate()
-			tent(Track.pose_at(22,-24).rotated_local(UP,PI*.5),0)
-			tent(Track.pose_at(39,24).rotated_local(UP,-PI*.5),1)
-			tent(Track.pose_at(55,-24).rotated_local(UP,PI*.5),2)
+			if World.deosai and ResourceLoader.exists("res://event/deosai/post.gd"):
+				load("res://event/deosai/post.gd").build(self)
+			else:
+				tent(Track.pose_at(22,-24).rotated_local(UP,PI*.5),0)
+				tent(Track.pose_at(39,24).rotated_local(UP,-PI*.5),1)
+				tent(Track.pose_at(55,-24).rotated_local(UP,PI*.5),2)
 			park()
 		for side in [-1,1]:
-			flag(Track.pose_at(s,7*side),3.9,side,10+sector if sector else 20)
-		for k in range(s+20,s+500,20):
+			flag(Track.pose_at(s,(Track.half_width+2.)*side),3.9,side,(10+sector if sector<12 else 10) if World.deosai else (10+sector if sector else 20))
+		for k in range(int(s)+20,int(end),20):
 			var turn=Track.curvature_at(k)
 			if abs(turn)<.0025: continue
 			var side=-sign(turn)
-			flag(Track.pose_at(k,side*6.5),1.25,side,20)
+			flag(Track.pose_at(k,side*(Track.half_width+1.5)),1.25,side,10 if World.deosai else 20)
 			if abs(turn)>.009 and k%60==0:
 				var t=Track.pose_at(k,side*10)
 				beam(t.origin,t*Vector3(0,2,0),.037,BAMBOO)
@@ -49,7 +56,7 @@ func _ready():
 					beam(q+x*.3+UP*.13,q-x*.2+UP*.52,.112,BLUE)
 					beam(q+x*.3+UP*.91,q-x*.2+UP*.52,.112,BLUE)
 		for g in GROUPS.size():
-			if GROUPS[g][0]>=s and GROUPS[g][0]<s+500: cluster(g)
+			if GROUPS[g][0]>=s and GROUPS[g][0]<end: cluster(g)
 		var node=MeshInstance3D.new()
 		node.mesh=batch.commit()
 		node.material_override=cloth
@@ -132,7 +139,7 @@ func _process(_dt):
 func cluster(g):
 	var s=GROUPS[g][0]
 	var side=GROUPS[g][1]
-	var n=GROUPS[g][2]
+	var n=int(GROUPS[g][2])
 	solid(Track.pose_at(s,15*side),UP*.4,Vector3(6.9,3,17.5)) # fence and everyone behind it
 	for j in range(-8,9,4):
 		var a=Track.pose_at(s+j,11.6*side).origin
@@ -164,7 +171,7 @@ func cluster(g):
 			t.origin.y+=.026
 		if i==cols-1 and g in [0,1,4,14]:
 			rows.append([t,[2,12,3,13][g%4],0.0,false])
-			flag(t.translated(t.basis.x*.36),2.32,1,20)
+			flag(t.translated(t.basis.x*.36),2.32,1,10 if World.deosai else 20)
 		else:
 			var priority=float(posmod(col*5+row*3,cols*4))/(cols*4)
 			if pose>=15 or (row==1 and col%3==0): priority*=.25
