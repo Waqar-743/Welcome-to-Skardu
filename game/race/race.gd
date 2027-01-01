@@ -24,6 +24,11 @@ var capture = ""
 var capture_delay = 0.0
 
 var sweep = 0.0
+var request_map := false
+var download_error := ""
+var download_bytes := 0
+var download_size := 0
+var mounting := false
 var opening := false
 var warm_menu := 0
 var steady := 0
@@ -158,10 +163,12 @@ func _ready():
 		if race_arg!="": parse_race(race_arg)
 	apply()
 	read_best()
+	if capture=="maps": open_maps()
 	if capture=="settings":
 		switch("settings")
 	opening=not testing and preview!=null and DisplayServer.get_name()!="headless"
-	if auto and not opening: start()
+	if not opening and request_map: choose_map("deosai")
+	elif auto and not opening: start()
 	elif not opening and not testing: _reveal()
 
 # Event builds a deep box for each whole spectator pen, even with the
@@ -204,8 +211,9 @@ func parse_race(value: String):
 			if parts[1].to_lower()==Settings.DIFFICULTY[i].title.to_lower(): difficulty=i
 
 func remember():
-	if testing or auto: return
+	if testing or auto or request_map: return
 	var cfg=ConfigFile.new()
+	cfg.set_value("last","map",World.map_id)
 	cfg.set_value("last","car",str(vehicles[index].id))
 	cfg.set_value("last","weather",weather)
 	cfg.set_value("last","rivals",rivals)
@@ -214,8 +222,8 @@ func remember():
 	for i in prefs.size(): cfg.set_value("options",str(i),prefs[i])
 	cfg.save("user://rally.cfg")
 
-func save_path():
-	return "user://%s_%s_%s_%d_%d.sar"%["race" if rivals else "trial",vehicles[index].id,Weather.MODES[weather],laps,difficulty]
+func save_path(id=World.map_id):
+	return "user://%s%s_%s_%s_%d_%d.sar"%["" if id=="sarfaranga" else id+"_","race" if rivals else "trial",vehicles[index].id,Weather.MODES[weather],laps,difficulty]
 
 func legacy_path():
 	return "user://stage_%s_%s.sar"%[vehicles[index].id,Weather.MODES[weather]]
@@ -225,7 +233,7 @@ func read_best():
 	var saved: Vector2=records.get_value("records",key.get_file(),Vector2.ZERO)
 	menu_best=saved.x
 	menu_lap=saved.y
-	if testing or rivals or laps>1 or menu_best: return
+	if World.deosai or testing or rivals or laps>1 or menu_best: return
 	var old=legacy_path()
 	if not times.has(old):
 		var last=Replay.new()
@@ -349,7 +357,7 @@ func _prepare():
 			if not testing and Weather.mode!=Weather.MODES[weather]: Weather.set_mode(Weather.MODES[weather])
 			pb=Replay.new()
 			if not testing and not rivals:
-				if not pb.restore(path,Track.checkpoints.size()*laps) and laps==1:
+				if not pb.restore(path,Track.checkpoints.size()*laps) and laps==1 and not World.deosai:
 					pb.restore(legacy_path(),Track.checkpoints.size())
 		1:
 			car=load(CAR).instantiate() if real else Dummy.new()
@@ -665,7 +673,8 @@ func advance(s: float,distance: float,dt: float):
 		else:
 			route.gate+=1
 			route.good=line
-			audio.play(["checkpoint","good_pace","keep_pushing","checkpoint","shah_baash","on_track","well_done","keep_pushing","last_sector"][gate-2],true)
+			var calls=["checkpoint","good_pace","keep_pushing","checkpoint","shah_baash","on_track","well_done","keep_pushing"]
+			audio.play("last_sector" if gate==Track.checkpoints.size() else calls[(gate-2)%calls.size()],true)
 	else:
 		# Ignore distant extensions of this line on unrelated bends. A cut
 		# that jumps over the expected station still requires a return.
@@ -785,7 +794,7 @@ func _auto_recover(dt: float):
 		auto_idle=0.
 
 func live():
-	return preview!=null and (screen=="menu" or (screen in ["settings","controls"] and back=="menu"))
+	return preview!=null and (screen=="menu" or (screen in ["settings","controls","maps","download"] and back=="menu"))
 
 func _reveal():
 	hold_pose=Settings.COVER_FADE
@@ -806,7 +815,8 @@ func _opening_frame(dt: float):
 		if (steady>=5 and dt<.1) or steady_time>Settings.MENU_SETTLED:
 			opening=false
 			_reveal()
-			if auto: start()
+			if request_map: choose_map("deosai")
+			elif auto: start()
 	warm_menu+=1
 
 func _result_view(dt: float):
@@ -828,7 +838,60 @@ func _result_view(dt: float):
 	camera.look_at_from_position(eye,centre)
 	camera.rotate_object_local(Vector3.UP,atan(offset*2.*tan(deg_to_rad(camera.fov*.5))*width))
 
+func open_maps():
+	back="menu"
+	switch("maps")
+	row=World.MAPS.find(World.map_id)
+
+
+func choose_map(id: String):
+	request_map=false
+	if id==World.map_id:
+		switch("menu")
+		return
+	download_error=""
+	download_bytes=0
+	download_size=0
+	switch("download")
+	if World.installed(id):
+		mounting=true
+		get_parent().change_map.call_deferred(id)
+	elif OS.has_feature("web"):
+		JavaScriptBridge.eval("window.rallyMap.start()")
+	else:
+		download_error="The Deosai data is missing. Install the map and retry."
+
+
+func cancel_download():
+	if OS.has_feature("web"): JavaScriptBridge.eval("window.rallyMap.cancel()")
+	open_maps()
+	remember()
+
+
+func _download():
+	if mounting or download_error or not OS.has_feature("web"): return
+	var job=JavaScriptBridge.get_interface("window").rallyMap
+	download_bytes=int(job.loaded)
+	download_size=int(job.total)
+	if job.error:
+		download_error=str(job.error)
+		return
+	if not job.done: return
+	# /tmp is the browser's in-memory file system. The HTTP cache holds
+	# the content-addressed chunks. Never put a second pack in player saves.
+	var file=FileAccess.open("/tmp/deosai.pck",FileAccess.WRITE)
+	var ok=file!=null and file.store_buffer(JavaScriptBridge.js_buffer_to_packed_byte_array(job.data))
+	if file: file.close()
+	job.data=null
+	if not ok or not ProjectSettings.load_resource_pack("/tmp/deosai.pck",false) or not World.installed("deosai"):
+		download_error="Could not open the Deosai download. Retry or return to Sarfaranga."
+		return
+	mounting=true
+	get_parent().change_map.call_deferred("deosai")
+
+
 func _process(_dt):
+	if screen=="download": _download()
 	if opening:
 		_opening_frame(_dt)
 		return
@@ -934,7 +997,28 @@ func _input(e):
 		handle(e.keycode)
 
 func handle(k):
-	if pending.is_valid() or screen=="finish": return
+	if pending.is_valid() or screen=="finish" or mounting: return
+	if screen=="download":
+		if k==KEY_ESCAPE: cancel_download()
+		elif k in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN] and download_error: row=1-row
+		elif k in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
+			if download_error and row==0: choose_map("deosai")
+			else: cancel_download()
+		return
+	if screen=="maps":
+		if k==KEY_ESCAPE:
+			switch("menu")
+		elif k in [KEY_LEFT,KEY_RIGHT]:
+			row=1 if k==KEY_RIGHT else 0
+		elif k in [KEY_UP,KEY_DOWN]:
+			row=posmod(row+(1 if k==KEY_DOWN else -1),3)
+		elif k in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
+			if row<2: choose_map(World.MAPS[row])
+			else: switch("menu")
+		return
+	if screen=="menu" and k==KEY_M:
+		open_maps()
+		return
 	if k==KEY_K and screen in ["menu","pause","count","drive"]:
 		hud.help_from=screen
 		if screen!="pause": back=screen
@@ -1004,6 +1088,7 @@ func handle(k):
 			elif ok and row==0:
 				audio.play("beep")
 				start()
+			elif ok and row==8: open_maps()
 			elif ok and row==7: handle(KEY_K)
 			elif ok:
 				back="menu"

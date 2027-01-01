@@ -26,7 +26,7 @@ func prepare(catalog):
 	add_child(eye)
 	if DisplayServer.get_name()!="headless":
 		for m in Weather.MODES:
-			var path="res://world/panorama_%s.webp"%m
+			var path=Weather.panorama(m)
 			if ResourceLoader.exists(path): panoramas.append(load(path))
 	for spec in catalog:
 		var model=load("res://vehicles/model.gd").new()

@@ -11,11 +11,8 @@ const WIDTH=416
 const ROW_H=48
 const MENU=[Rect2(72,364,402,98),Rect2(632,474,456,62),
 	Rect2(390,602,232,84),Rect2(670,602,236,84),Rect2(956,602,232,84),
-	Rect2(72,602,264,84),Rect2(1152,34,56,56),Rect2(968,34,168,56)]
+	Rect2(72,602,264,84),Rect2(1152,34,56,56),Rect2(968,34,168,56),Rect2(72,34,266,56)]
 const REPLAY_KEYS=[KEY_C,KEY_LEFT,KEY_RIGHT,KEY_ESCAPE]
-# Put the number outside the bend, clear of both the road and the car.
-const TAGS=[Vector2(0,52),Vector2(-37,37),Vector2(37,37),Vector2(-45,-26),Vector2(-45,-26),Vector2(-50,-28),
-	Vector2(52,0),Vector2(45,26),Vector2(54,-32),Vector2(32,-52)]
 const CARS=["jeep","suv","pickup","car"]
 const SETTING_ICONS=["quality","resolution","volume","speedometer","camera_shake","ghost","fps","voice"]
 const MENU_KEYS=[
@@ -34,7 +31,7 @@ const VIEWS=["Chase","Far chase","Cockpit","Bonnet","Onboard"]
 const VIEW_ICONS=["view_chase","view_far","view_cockpit","view_bonnet","view_onboard"]
 const SHOT_ICONS={5:"view_chase",6:"view_drone",7:"view_onboard"}
 # First row, vertical pitch and row count. Drawing and pointer input share these.
-const LAYOUT={"menu":[0,0,8],"controls":[616,52,1],"settings":[168,52,9],"pause":[248,52,4],"result":[480,52,3],"wreck":[296,52,3]}
+const LAYOUT={"menu":[0,0,9],"maps":[0,0,3],"download":[0,0,2],"controls":[616,52,1],"settings":[168,52,9],"pause":[248,52,4],"result":[480,52,3],"wreck":[296,52,3]}
 var driving
 var viewport_size=Vector2.ZERO
 var alerts=[]
@@ -42,6 +39,8 @@ var bold=FontVariation.new()
 var plate=GradientTexture2D.new()
 var cap_width={}
 var photos={}
+var cards=[]
+var tags=PackedVector2Array()
 var wash=GradientTexture2D.new()
 var zoom_time=0.
 var gates=[]
@@ -106,8 +105,13 @@ func _ready():
 	wash.gradient=Gradient.new()
 	wash.gradient.offsets=PackedFloat32Array([0.,.44,.72,1.])
 	wash.gradient.colors=PackedColorArray([Color(DARK,.91),Color(DARK,.6),Color(DARK,.45),Color(DARK,.3)])
+	for id in World.MAPS:
+		cards.append(World.card(id))
+		for key in [id,"title_"+id]: load_map_icon(key)
+	for key in ["map","ford","mud","boulders","altitude","narrow"]: load_map_icon("icon_"+key)
 	for mode in Weather.MODES:
 		var file="res://ui/stage_%s.webp"%mode
+		if World.deosai: file=World.data_path("stage_%s.webp"%mode)
 		if ResourceLoader.exists(file): photos[mode]=load(file)
 	driving=preload("driving.gd").new()
 	add_child(driving)
@@ -126,6 +130,30 @@ func _ready():
 	for p in route: road.append((p-Vector2(128,600))*4.25+Vector2(866,352))
 	for station in Track.checkpoints:
 		gates.append((dot_at(Track.pos_at(station))-Vector2(128,600))*4.25+Vector2(866,352))
+
+	for i in gates.size():
+		if World.map_data.has("tags"):
+			var offset=World.map_data.tags[i]
+			tags.append(Vector2(offset[0],offset[1]))
+		else:
+			# Look for a clear number position, avoiding the route and earlier numbers.
+			var best=0.
+			var place=Vector2.RIGHT*52.
+			for j in 12:
+				var offset=Vector2.RIGHT.rotated(j*PI/6.)*52.
+				var pt=gates[i]+offset
+				if not Rect2(540,46,670,630).has_point(pt): continue
+				var score=52.
+				for p in road: score=minf(score,p.distance_to(pt))
+				for k in tags.size(): score=minf(score,pt.distance_to(gates[k]+tags[k])*.6)
+				if score>best:
+					best=score
+					place=offset
+			tags.append(place)
+
+func load_map_icon(key):
+	var path="res://ui/maps/"+key+".webp"
+	if ResourceLoader.exists(path): textures[key]=load(path)
 
 func gradient(tex,dir,alpha):
 	tex.width=64
@@ -183,7 +211,7 @@ func _process(dt):
 			guide_left=Settings.GUIDE_TIME
 		if r.screen=="drive": guide_left=maxf(0.,guide_left-dt)
 		driving.update_values(dt,size_px)
-		var key=[r.screen,size_px,r.dip,r.wrong,r.missed,r.route.river,r.route.uncounted,r.route.rim,show_recover(),
+		var key=[r.screen,size_px,r.audio.hazard,r.audio.warning_range,r.dip,r.wrong,r.missed,r.route.river,r.route.uncounted,r.route.rim,show_recover(),
 			guide_left>0.,r.flash>0.,r.run.splits.size(),r.false_start and r.field.clock<Settings.START_WARNING,
 			r.screen=="count" and "staged_hand" in r.car and r.car.staged_hand,last_mode,hint_left>0.,
 			Engine.get_frames_per_second() if r.prefs[6] else -1]
@@ -216,7 +244,14 @@ func panel(rect):
 
 func masthead():
 	stripes(76,105)
-	label(130,119,"S K A R D U     /     5.00 KM",SMALL)
+	label(130,119,location(),SMALL)
+	if World.deosai:
+		if textures.has("title_deosai"):
+			pic("title_deosai",72,156,462,115.5)
+		else:
+			strong(72,220,"DEOSAI",82)
+			strong(74,278,"PLAINS",50,SUN)
+		return
 	draw_texture_rect(title_mark,Rect2(72,147,462,148.5),false)
 	draw_string(urdu,Vector2(328,282),"سرفرنگا ریلی",HORIZONTAL_ALIGNMENT_LEFT,-1,40,PAPER)
 
@@ -227,7 +262,7 @@ func stripes(x,y):
 
 func heading(text,y):
 	stripes(76,y-76)
-	label(130,y-62,"S K A R D U     /     5.00 KM",SMALL)
+	label(130,y-62,location(),SMALL)
 	strong(72,y,text,TITLE)
 
 func strong(x,y,s,pt,c=PAPER):
@@ -266,7 +301,12 @@ func stamp(t):
 	var h=roundi(t*100)
 	return "%02d:%02d.%02d"%[h/6000,h/100%60,h%100]
 
+func location():
+	var name="D E O S A I" if World.deosai else "S K A R D U"
+	return name+"     /     %.2f KM"%(Track.length*.001)
+
 func rows(page):
+	if page=="download" and not r.download_error: return 1
 	if page=="wreck" and r.difficulty!=0: return 2
 	if page=="result" and not r.can_replay(): return 2
 	return LAYOUT[page][2]
@@ -280,6 +320,10 @@ func recover_rect():
 
 func row_rect(page,i):
 	if page=="menu": return MENU[i]
+	if page=="maps":
+		if i==2: return Rect2(72,608,184,56)
+		return Rect2(72+i*580,160,556,410)
+	if page=="download": return Rect2(342+312*i,464,284,56)
 	var layout=LAYOUT[page]
 	var first=layout[0]
 	if page=="result" and (r.rivals or r.laps>1): first=248+36*r.standings.size()
@@ -287,13 +331,13 @@ func row_rect(page,i):
 
 func target(page,i):
 	var rect=row_rect(page,i)
-	if page==last_page and not r.testing:
+	if page==last_page and not r.testing and page not in ["maps","download"]:
 		rect.position.y+=entering(group(page,i))*Settings.PAGE_TRAVEL
 		if page=="menu" and i==0: rect.position.y+=push(i)
 	return rect
 
 func group(page,i):
-	if page=="menu": return [1,2,3,3,3,3,4,4][i]
+	if page=="menu": return [1,2,3,3,3,3,4,4,0][i]
 	return 1+mini(i,4)
 
 func hit(page,p):
@@ -437,13 +481,80 @@ func menu(window):
 	rise(3)
 	strip()
 	rise(4)
-	for i in [6,7]:
+	for i in [6,7,8]:
 		draw_rect(MENU[i],DARK.lerp(Color("694427"),focus_weights[i]))
 		if r.row==i: box(MENU[i].position.x,87,MENU[i].size.x,3,SUN)
+	pic("icon_map" if textures.has("icon_map") else "checkpoint",84,46,32,32)
+	label(126,69,"Change map     M",19)
+	arrow(312,62,1,SUN)
 	pic("settings",1163,45,34,34)
 	pic("keyboard",980,46,32,32)
 	label(1020,69,"Controls   K",19)
 	reset_draw()
+
+func maps(window):
+	draw_rect(window,Color(DARK,.92))
+	stripes(80,92)
+	strong(136,114,"CHOOSE MAP",TITLE)
+	for i in cards.size():
+		var card=cards[i]
+		var id=World.MAPS[i]
+		var rect=target("maps",i)
+		var x=rect.position.x
+		var selected=r.row==i
+		var active=World.map_id==id
+		draw_rect(rect,Color("1a2d39"))
+		var photo=textures.get(id,photos.get(&"clear"))
+		if photo:
+			draw_texture_rect(photo,Rect2(x,160,556,313),false)
+			draw_texture_rect(foot,Rect2(x,253,556,220),false)
+		if active:
+			box(x+18,178,124,32,DARK)
+			centre(x+18,201,124,"CURRENT",SMALL,SUN)
+		elif id=="deosai" and not World.installed(id) and OS.has_feature("web"):
+			var mb=JavaScriptBridge.get_interface("window").rallyMap.total/1000000.
+			box(x+18,178,176,32,DARK)
+			centre(x+18,201,176,"GET  %.1f MB"%mb,SMALL)
+		if textures.has("title_"+id):
+			pic("title_"+id,x+24,364,372,93)
+		else:
+			strong(x+24,438,str(card.title).to_upper(),42)
+		strong(x+24,507,"%.2f KM"%(card.length*.001),24)
+		label(x+168,506,str(card.difficulty).to_upper(),20,SUN if id=="deosai" else AHEAD)
+		var best=r.records.get_value("records",r.save_path(id).get_file(),Vector2.ZERO).x
+		if active: best=r.menu_best
+		pic("record",x+24,520,26,26)
+		label(x+62,542,"Best  "+(stamp(best) if best else "--:--.--"),20,MUTED)
+		if selected:
+			draw_rect(rect,SUN,false,4)
+			arrow(x+520,519,1,SUN)
+	var back=target("maps",2)
+	draw_rect(back,ROW if r.row!=2 else TRACK)
+	pic("back",86,620,32,32)
+	label(132,645,"Back",BODY,SUN if r.row==2 else PAPER)
+	cap("ARROWS","Select map",802,630,80)
+	cap("ENTER","Confirm",1024,630,80)
+
+func download(window):
+	draw_rect(window,Color(DARK,.96))
+	stripes(346,220)
+	strong(402,244,"DEOSAI PLAINS",TITLE)
+	var error=r.download_error
+	var ratio=float(r.download_bytes)/maxi(1,r.download_size)
+	if error:
+		strong(342,316,"Download interrupted",28,SUN)
+		draw_multiline_string(font,Vector2(342,364),error,HORIZONTAL_ALIGNMENT_LEFT,596,BODY,3,PAPER)
+	else:
+		var loading=r.mounting or ratio>=1.
+		label(342,334,"Preparing the map" if loading else "Downloading map")
+		if r.download_size and not loading:
+			right(938,334,"%.1f / %.1f MB"%[r.download_bytes*1e-6,r.download_size*1e-6],BODY)
+		gauge(342,364,596,1. if loading else ratio)
+	if r.mounting: return
+	for i in rows("download"):
+		var rect=target("download",i)
+		draw_rect(rect,SUN if i==r.row else ROW)
+		centre(rect.position.x,501,284,"Retry" if error and i==0 else "Cancel",BODY,DARK if i==r.row else PAPER)
 
 func controls():
 	heading("CONTROLS",116)
@@ -481,7 +592,7 @@ func stage_card():
 		if travelled.size()>1: draw_polyline(travelled,SUN,7,true)
 	for i in gates.size():
 		var p=gates[i]
-		var tag=p+(TAGS[i] if i<TAGS.size() else Vector2(52,0))
+		var tag=p+tags[i]
 		draw_line(p,tag,DARK,3,true)
 		draw_circle(p,8,DARK)
 		draw_circle(p,5,SUN if progress>=Track.checkpoints[i]/Track.length else PAPER)
@@ -492,8 +603,8 @@ func stage_card():
 	pic(car_icon(),at.x-17,at.y-17,34,34)
 	rise(1)
 	stripes(80,184)
-	strong(136,198,"SKARDU",BODY)
-	strong(72,302,"5.00",108)
+	strong(136,198,World.map_data.title.to_upper(),BODY)
+	strong(72,302,"%.2f"%(Track.length*.001),108)
 	strong(312,302,"KM",42,SUN)
 	rise(2)
 	box(76,336,414,1,TRACK)
@@ -649,6 +760,9 @@ func warning_bar(icon,text,y=32):
 	label(1000,y+36,text,BODY,SUN)
 
 func warnings():
+	if r.audio.hazard:
+		var icon={"ford":"ford","mud":"mud","rocks":"boulders","hairpin_left":"narrow","hairpin_right":"narrow","narrow":"narrow","crest":"altitude","bumps":"boulders"}[r.audio.hazard]
+		warning_bar("icon_"+icon,r.audio.warning,166)
 	if r.route.uncounted: warning_bar("lap_invalid","Lap not counted",96)
 	if r.route.rim: warning_bar("edge","Turn back")
 	elif r.missed: warning_bar("missed","Missed checkpoint")
@@ -714,6 +828,8 @@ func _draw():
 		draw_texture_rect(edge,Rect2(window.position,Vector2(end-window.position.x,window.size.y)),false)
 	match page:
 		"menu": menu(window)
+		"maps": maps(window)
+		"download": download(window)
 		"loading":
 			stage_background(window)
 			stage_card()
