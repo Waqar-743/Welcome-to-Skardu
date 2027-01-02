@@ -57,6 +57,7 @@ class Route:
 	var eligible := true ## the whole race
 	var clean := true ## this lap
 	var uncounted := false
+	var cut := -1. # where the car left the road for a shortcut
 	var left_start := false
 	var previous := Vector3.ZERO
 	var searched := Vector3.INF
@@ -423,7 +424,6 @@ func _begin_dolly():
 		camera.prepare_dolly(grid,1. if field.player_slot%2 or not field.plan else -1.)
 	switch("sweep")
 	if skip_dolly: _count()
-	else: audio.play("get_ready",true)
 
 func _count():
 	retry()
@@ -495,7 +495,7 @@ func retry():
 	route.previous=grid_origin
 	countdown=Settings.START_SECONDS
 	audio.reset()
-	audio.play("tay_yaar",true)
+	audio.play("get_ready",true)
 	audio.play("beep")
 	if profile:
 		sample_start=Time.get_ticks_usec()
@@ -545,13 +545,16 @@ func _impact(_kind: int, kmh: float, _point: Vector3):
 
 func reset_car():
 	if screen!="drive" or damage.broken: return
-	var target=progress if missed else minf(route.good,progress)
+	var target=route.cut if route.cut>=0. else (progress if missed else minf(route.good,progress))
 	_recover(minf(target,next_gate()-Settings.RECOVER_GAP),Settings.RECOVER_PENALTY)
 
 func _recover(target: float,cost: int):
 	target=field.free_station(target,car)
 	if not is_finite(target): return
+	field.protect()
 	progress=target
+	auto_anchor=race_distance()
+	auto_idle=0.
 	route.good=target
 	if car is RallyCar: car.place(Track.pose_at(target),target)
 	else: car.place(Track.pose_at(target))
@@ -561,12 +564,14 @@ func _recover(target: float,cost: int):
 	elapsed+=cost
 	route.missed=false
 	route.uncounted=false
+	route.cut=-1.
 	route.river=false
 	route.stuck=false
 	route.rim=false
 	route.stationary=0.
 	route.reversing=0.
 	route.wrong=false
+	rank=field.position(self)
 	flash=0.
 	run.record(elapsed,race_distance(),car.ghost_state())
 	audio.seek(progress)
@@ -639,12 +644,21 @@ func advance(s: float,distance: float,dt: float):
 	route.reversing=route.reversing+dt if delta<-.25*dt else 0.
 	route.wrong=route.reversing>=1.-.000001
 	var line=next_gate()
+	if route.cut<0. and delta>Settings.ROAD_CUT and car.global_position.distance_to(route.previous)<Settings.ROAD_SEARCH:
+		# The nearest road is now another leg of a loop. Gates count again from where the car left.
+		route.cut=old
+		route.missed=true
+		route.eligible=false
+		route.clean=false
+	elif route.cut>=0. and progress<=route.cut+Settings.ROAD_SEARCH:
+		route.cut=-1.
+		route.missed=false
 	var pos: Vector3=car.global_position
 	var before=route.previous
 	route.previous=pos
 	var pass_at=crossing(before,pos,line)
 	var finish=gate==Track.checkpoints.size()
-	if pass_at.y<=Settings.CHECKPOINT_WIDTH+.0005:
+	if route.cut<0. and pass_at.y<=Settings.CHECKPOINT_WIDTH+.0005:
 		# Re-anchor after a loop cut or a return through a missed checkpoint.
 		progress=line+wrapf(s-line,-Track.length*.5,Track.length*.5)
 		route.missed=false
@@ -673,7 +687,7 @@ func advance(s: float,distance: float,dt: float):
 		else:
 			route.gate+=1
 			route.good=line
-			var calls=["checkpoint","good_pace","keep_pushing","checkpoint","shah_baash","on_track","well_done","keep_pushing"]
+			var calls=["checkpoint","good_pace","keep_pushing","checkpoint","good_pace","on_track","well_done","keep_pushing"]
 			audio.play("last_sector" if gate==Track.checkpoints.size() else calls[(gate-2)%calls.size()],true)
 	else:
 		# Ignore distant extensions of this line on unrelated bends. A cut
@@ -760,7 +774,7 @@ func tick(dt):
 		field.step(self,dt)
 		_drive(dt)
 		if screen=="drive":
-			rank=1+field.ahead(lap-1,gate,progress)
+			rank=field.position(self)
 			if auto and (race_arg!="" or simulation): _auto_recover(dt)
 	elif screen=="result" and simulation:
 		field.step(self,dt)
@@ -790,8 +804,6 @@ func _auto_recover(dt: float):
 		auto_idle=0.
 	if auto_idle>=Settings.RECOVER_WAIT:
 		reset_car()
-		auto_anchor=race_distance()
-		auto_idle=0.
 
 func live():
 	return preview!=null and (screen=="menu" or (screen in ["settings","controls","maps","download"] and back=="menu"))
