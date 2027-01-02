@@ -63,10 +63,12 @@ Deosai downloads only when you first choose it (about 29 MB). Fords slow the car
 Choose from four 4×4s and clear, rainy or snowy weather. Race 1 to 5 rivals over 1 to 5 laps on Easy, Medium or Hard. Set rivals to zero for a time trial against your ghost.
 
 - Moving before GO costs 5 seconds.
-- Pass between every pair of flags. If you miss a checkpoint, go back through it or the lap won't count.
+- Pass between every pair of flags. If you miss a checkpoint or cut across a loop of the road, go back or press R, or the lap won't count.
 - Rivals race for position. They block, lean on your car and ram it, rarely on Easy. On Hard two can attack at once. They leave you alone in the tightest bends, fords and boulder fields.
 - You can drive anywhere, but open ground away from the road holds the car to about 100 km/h.
 - Hard hits reduce health and engine power. A crash above 115 km/h wrecks the car. At zero health, restart or, on Easy, return to the last checkpoint (+10 seconds).
+
+![A rival leaning on the jeep on Deosai](docs/images/rival-contact.jpg)
 
 The browser saves best times by car, weather, laps and difficulty, separately for races and time trials.
 
