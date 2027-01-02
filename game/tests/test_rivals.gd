@@ -12,7 +12,7 @@ func check(ok,what):
 
 func check_grip(d,track,weather,tag):
 	var plan=d.plan
-	var grip=9.81*d.car.ground_grip()*float(d.car.spec[6])*Settings.DRIVE_MU
+	var grip=9.81*d.car.ground_grip()*float(d.car.spec[6])*Settings.DRIVE_MU*d.car.extra_grip
 	var scrub=Settings.DRIVE_SCRUB-Settings.DRIVE_WET_SCRUB*weather.wetness-Settings.DRIVE_ICE_SCRUB*weather.snow
 	var cap=d.pace_cap*d.pace_cap
 	check(plan.corner*cap<=grip and plan.decel*cap<=grip*scrub+Settings.DRIVE_ROLL+.0001,tag+" wet grip cap")
@@ -44,7 +44,7 @@ func check_storage(r,nodes,stations,tag):
 		check(c.wheels.size()==4 and c.wheel_speed.size()==4 and c.travel.size()==4,tag+" wheel storage")
 	print(tag," nodes=",get_node_count()," splits=",run.splits.size()," replay bytes=",run.frames.size())
 
-func race(mode,level,lap_count=2):
+func race(mode,level,lap_count=2,race_seed=4723):
 	var weather=root.get_node("Weather")
 	weather.set_mode(mode)
 	var r=load("res://race/race.tscn").instantiate()
@@ -57,6 +57,7 @@ func race(mode,level,lap_count=2):
 	r.difficulty=level
 	r.auto=true
 	r.start()
+	r.field.race_seed=race_seed
 	r.retry()
 	var drivers=r.field.drivers
 	var cars=r.field.traffic
@@ -69,6 +70,8 @@ func race(mode,level,lap_count=2):
 	var order=[]
 	var moves=0
 	var longest=0
+	var peak_attackers=0
+	var impacts=0
 	for c in cars:
 		anchors.append(c.position)
 		order.append(c.s)
@@ -79,6 +82,10 @@ func race(mode,level,lap_count=2):
 	for tick in (42000 if alpine else 27000)*lap_count:
 		await physics_frame
 		if r.screen=="count": continue
+		if "--recover" in OS.get_cmdline_user_args() and impacts<2 and r.progress>[800.,3000.][impacts]:
+			r.damage.strike(40.,Vector3.LEFT,Vector3.RIGHT)
+			r.reset_car()
+			impacts+=1
 		if lap_count==5 and r.lap!=seen:
 			seen=r.lap
 			check_storage(r,nodes,stations,tag+" lap "+str(seen))
@@ -96,6 +103,12 @@ func race(mode,level,lap_count=2):
 				idle[i]+=1
 				longest=maxi(longest,idle[i])
 		if all_done: break
+		if tick%6==0:
+			var active=0
+			for d in drivers:
+				if d.move!=d.RACING: active+=1
+			peak_attackers=maxi(peak_attackers,active)
+			if active: check(r.field._safe(r),tag+" unsafe move")
 		if tick%30==0:
 			var now=[r.race_distance()]
 			for d in drivers: now.append(d.distance())
@@ -107,6 +120,7 @@ func race(mode,level,lap_count=2):
 					if (now[i]>now[j])!=(order[i]>order[j]): moves+=1
 			order=now
 		if r.screen=="wreck": break
+	check(peak_attackers<=(2 if level==2 else 1),tag+" too many attackers")
 	check(longest<=720,tag+" stopped over 12 seconds")
 	check(r.screen=="result" or r.damage.broken,tag+" player timeout")
 	if level==1: check(moves>=3,tag+" fewer than three changes")
@@ -126,6 +140,24 @@ func race(mode,level,lap_count=2):
 	laps.sort()
 	var median=laps[laps.size()>>1] if not laps.is_empty() else INF
 	print("%-14s %2d %7.2f %3d %5.2f %7.2f   %s"%[tag,r.rank,r.best_lap,moves,longest/60.,median,"  ".join(report)])
+	var best=INF
+	var wrecks=int(r.damage.broken)
+	var stuck=0
+	var attempts=0
+	var returns=0
+	var rival_hits=0
+	for d in drivers:
+		if d.total: best=minf(best,d.total)
+		wrecks+=int(d.car.damage.broken)
+		stuck+=int(not d.done())
+		attempts+=d.moves
+		returns+=int(d.penalty/Settings.RECOVER_PENALTY)
+		rival_hits+=d.car.damage.car_hits
+	if r.screen=="result" and not r.damage.broken:
+		check(r.standings[r.rank-1].player,tag+" HUD and results differ")
+	print("SEED ",JSON.stringify([mode,level,race_seed,r.rank,r.elapsed,r.elapsed-best,attempts,r.damage.car_hits,100.-r.damage.health,wrecks,r.penalty,returns,stuck,peak_attackers,rival_hits]))
+	if "--recover" in OS.get_cmdline_user_args():
+		check(impacts==2 and r.rank==1 and r.screen=="result","Easy comeback")
 	if lap_count==5:
 		check(seen==5 and not r.damage.broken and r.screen=="result",tag+" five laps required")
 		check_storage(r,nodes,stations,tag+" finish")
@@ -137,7 +169,8 @@ func race(mode,level,lap_count=2):
 			check(d.car.visible and not d.done() and not d.retired and d.completed==0,tag+" restart grid")
 	paused=false
 	r.free()
-	return median
+	# Hunters give up time on purpose to race the player. The quickest rival sets the level's pace.
+	return laps[0] if not laps.is_empty() else INF
 
 func _run():
 	await process_frame
@@ -145,18 +178,36 @@ func _run():
 	Engine.max_physics_steps_per_frame=512
 	Engine.max_fps=60
 	print("Weather/level   P  player chg  idle  median    rivals best lap/+penalty (seconds)")
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--seeds="): continue
+		var count=int(arg.trim_prefix("--seeds="))
+		for i in count:
+			for level in [2,1,0]:
+				Engine.time_scale=100
+				await race(&"clear",level,1,4723+i)
+		for mode in [&"rain",&"snow"]:
+			Engine.time_scale=100
+			await race(mode,2,1)
+		print("Seed failures ",failures)
+		quit(int(failures>0))
+		return
+	if "--recover" in OS.get_cmdline_user_args():
+		Engine.time_scale=100
+		await race(&"clear",0,1)
+		quit(int(failures>0))
+		return
 	if "--single" in OS.get_cmdline_user_args():
 		Engine.time_scale=100
 		await race(&"clear",1,1)
 		quit(int(failures>0))
 		return
 	for mode in root.get_node("Weather").MODES:
-		var medians=[]
+		var paces=[]
 		for level in 3:
 			Engine.time_scale=100
-			medians.append(await race(mode,level))
-		check(medians[0]>medians[1] and medians[1]>medians[2],str(mode)+" pace order "+str(medians))
-		print(mode," Medium to Hard improvement %.2f%%"%[100.*(1.-medians[2]/medians[1])])
+			paces.append(await race(mode,level))
+		check(paces[0]>paces[1] and paces[1]>paces[2],str(mode)+" pace order "+str(paces))
+		print(mode," Medium to Hard improvement %.2f%%"%[100.*(1.-paces[2]/paces[1])])
 	if "long" in OS.get_cmdline_user_args():
 		Engine.time_scale=100
 		await race(&"clear",1,5)

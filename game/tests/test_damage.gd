@@ -50,7 +50,7 @@ func walls(c,track):
 	c.racing=true
 	check(c.collision_mask==6,"race mask")
 	c.controls_enabled=true
-	for speed in [20,45,85]:
+	for speed in [20,45,85,140]:
 		impacts.clear()
 		d.repair()
 		check(c.model.glass.get_shader_parameter("dent_count")==0,"repair clears lamp dents")
@@ -59,7 +59,7 @@ func walls(c,track):
 		for tick in 50:
 			await physics_frame
 			if not impacts.is_empty(): break
-		var expected={20:d.LIGHT,45:d.MEDIUM,85:d.HEAVY}[speed]
+		var expected={20:d.LIGHT,45:d.MEDIUM,85:d.HEAVY,140:d.HEAVY}[speed]
 		print(c.id," wall ",speed," ",impacts," health ",d.health)
 		check(d.last_hit==expected and impacts.size()==1,str(c.id)+" wall "+str(speed))
 		if speed==20: check(d.health>=92 and d.health<=98 and d.count==0,"light hit")
@@ -71,13 +71,14 @@ func walls(c,track):
 				check(c.model.glass.get_shader_parameter(key)==c.model.paint.get_shader_parameter(key),"lamp matches body "+key)
 			c.place(pose)
 			check(d.count==1 and c.power_scale<1.,"R keeps damage")
-		if speed==85:
-			check(d.broken,"heavy hit")
+		if speed==85: check(not d.broken and d.health>25 and d.health<65,"heavy hit leaves a damaged car")
+		if speed==140:
+			check(d.broken,"wrecking hit")
 			c.controls_enabled=false
 			Engine.time_scale=Settings.CRASH_SLOW
 			for tick in 90: await physics_frame
 			Engine.time_scale=1.
-			check(c.transform.is_finite() and c.speed_kmh()<85 and c.angular_velocity.is_finite(),"stable slow collision")
+			check(c.transform.is_finite() and c.speed_kmh()<140 and c.angular_velocity.is_finite(),"stable slow collision")
 			c.controls_enabled=true
 	# A vehicle-layer obstacle gives the same impulse with a reduced damage factor.
 	wall.collision_layer=4
@@ -89,6 +90,58 @@ func walls(c,track):
 	wall.free()
 	d.repair()
 	check(c.power_scale==1. and d.health==100. and d.count==0 and d.smoke==0.,"full repair")
+
+func swipe(track):
+	var r=load("res://race/race.tscn").instantiate()
+	r.testing=true
+	r.simulation=true
+	root.add_child(r)
+	r.rivals=4
+	r.difficulty=2
+	r.start()
+	r.retry()
+	r.tick(3.)
+	var d=r.field.drivers[3]
+	r.field.clock=Settings.RIVAL_DUEL_WAIT+1.
+	d.aggression=1.
+	r.car.command=Vector3(0,1,0)
+	for c in [r.car,d.car]:
+		var offset=1.2 if c==d.car else -1.2
+		c.place(track.pose_at(40.,offset),40.)
+		c.linear_velocity=track.dir_at(40.)*20.
+		c.gear=3
+	d.lane=1.2
+	d.progress=40.
+	r.progress=40.
+	var pushed=0.
+	var swiped=false
+	for tick in 105:
+		await physics_frame
+		swiped=swiped or d.move==d.SWIPE
+		pushed=maxf(pushed,-1.2-r.car.road_side)
+	print("Swipe displacement ",pushed," hp ",r.damage.health," rival ",d.car.damage.health)
+	check(swiped and d.rest>0. and not d.move,"swipe then release")
+	check(pushed>.2 and r.damage.car_hits==1 and d.car.damage.car_hits==1,"door contact pushes and damages both cars")
+	r.free()
+
+func rear_contact(track):
+	var cars=[]
+	for i in 2:
+		var c=load("res://vehicles/rally_car.tscn").instantiate()
+		c.setup(&"jeep")
+		c.racing=true
+		root.add_child(c)
+		c.controls_enabled=true
+		c.place(track.pose_at(70.-i*7.),70.-i*7.)
+		cars.append(c)
+	# Even a large speed difference must leave both drivers in the race.
+	cars[1].linear_velocity=track.dir_at(63.)*45.
+	for tick in 20: await physics_frame
+	for c in cars:
+		check(c.damage.car_hits==1 and c.damage.health<100. and not c.damage.broken,"one car hit, no instant wreck")
+		check(c.damage.count>0,"panel dent")
+	check(cars[0].linear_velocity.length()>5.,"rear impact pushes the other car")
+	for c in cars: c.free()
 
 func jumps(c,track,marks):
 	var landings=[]
@@ -153,7 +206,7 @@ func recovery(r,track):
 	c.free()
 
 func crash(r):
-	r.damage.strike(80.,Vector3.FORWARD,Vector3.BACK)
+	r.damage.strike(130.,Vector3.FORWARD,Vector3.BACK)
 	r.tick(1./60.)
 	check(r.screen=="slow" and Engine.time_scale==Settings.CRASH_SLOW,"slow motion")
 	check(not r.route.eligible,"wreck invalidates best")
@@ -244,6 +297,8 @@ func _run():
 		await walls(c,track)
 		if not marks.is_empty(): await jumps(c,track,marks)
 		c.free()
+	await rear_contact(track)
+	await swipe(track)
 	flow(track)
 	print("Damage failures ",fails)
 	quit(int(fails>0))

@@ -65,6 +65,10 @@ func _run() -> void:
 		check(track.mask_texture()!=null and world.fine_texture()!=null,"Missing GPU textures")
 		var saved=ConfigFile.new()
 		check(saved.load(settings)==OK and saved.get_value("last","map","")==key,"Remember map")
+		if turn>0: check(main.race.difficulty==2,"Remember Hard across maps")
+		main.race.row=3
+		for i in 2-main.race.difficulty: main.race.handle(KEY_RIGHT)
+		check(saved.load(settings)==OK and saved.get_value("last","difficulty",-1)==2,"Save difficulty")
 		var nodes=get_node_count()
 		var objects=Performance.get_monitor(Performance.OBJECT_COUNT)
 		var bytes=OS.get_static_memory_usage()
@@ -90,6 +94,9 @@ func _run() -> void:
 			if world.map_id==expected: break
 		check(world.map_id==expected and old.get_ref()==null,"Old world survived")
 	check(world.map_id!=initial,"Failed to alternate maps")
+	# Let the mixer release the menu loop before tearing down the last world.
+	main.race.audio.shutdown()
+	await create_timer(.3).timeout
 	main.free()
 	if had:
 		var f=FileAccess.open(settings,FileAccess.WRITE)

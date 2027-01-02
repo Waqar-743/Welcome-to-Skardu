@@ -20,7 +20,8 @@ func run() -> void:
 		if arg.begins_with("--out="): out = arg.trim_prefix("--out=")
 	DirAccess.make_dir_recursive_absolute(out)
 	await process_frame
-	root.add_child(load("res://main.tscn").instantiate())
+	var main = load("res://main.tscn").instantiate()
+	root.add_child(main)
 	for i in 60: await process_frame
 	r = get_first_node_in_group("rally_control")
 	for page: String in ["menu","maps","settings","controls"]:
@@ -55,4 +56,7 @@ func run() -> void:
 	r.watch(true)
 	for i in 200: await process_frame
 	await snap("replay")
+	# Let the audio mixer release streams after the replay closes.
+	main.queue_free()
+	await create_timer(.3).timeout
 	quit()

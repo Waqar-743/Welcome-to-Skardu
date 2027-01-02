@@ -39,6 +39,8 @@ func _run() -> void:
 	var track := root.get_node("Track")
 	var weather := root.get_node("Weather")
 	check_spectators(w,track)
+	var tick_distance := float(Settings.DRIVE_TOP.max())/(3.6*Engine.physics_ticks_per_second)
+	check(tick_distance<track.step,"Rival projection must cover one tick at top speed")
 	var rim := 0.0
 	for i in 1537:
 		for p: Vector2 in [Vector2(i,0),Vector2(0,i),Vector2(i,1536),Vector2(1536,i)]:

@@ -42,6 +42,26 @@ func finish_lap(race,track):
 		move_to(race,track,line-3)
 		move_to(race,track,line+3)
 
+func shortcut(race,track):
+	# Cross the open ground inside Deosai's hairpins from one leg to another.
+	race.retry()
+	race.switch("drive")
+	for s in range(0,1700,4): move_to(race,track,s,0.,.02)
+	var gate=race.gate
+	var from=track.pos_at(1700.)
+	var to=track.pos_at(2100.)
+	var count=ceili(from.distance_to(to)/4.)
+	for i in count+1:
+		race.car.position=from.lerp(to,float(i)/count)
+		race.tick(.02)
+	check(race.missed and race.route.cut>1600. and race.hud.show_recover(),"shortcut noticed")
+	for s in range(2100,2200,4): move_to(race,track,s,0.,.02)
+	check(race.missed and race.gate==gate,"no gate after a shortcut")
+	race.handle(KEY_R)
+	check(not race.missed and race.route.cut<0. and race.progress<1760.,"back to where the road was left")
+	for s in range(int(race.progress),2200,4): move_to(race,track,s,0.,.02)
+	check(race.gate==gate+1 and not race.missed,"gate counts on the road")
+
 func rules(race,track):
 	var line=track.checkpoints[1]
 	race.retry()
@@ -264,6 +284,51 @@ func check_dolly(r):
 	camera._process(0.)
 	check(last.is_equal_approx(camera.global_transform) and is_equal_approx(lens,camera.fov),"dolly ends on chase")
 
+func duel_rules(r,track):
+	var f=r.field
+	var p=r.car
+	p.s=40.
+	p.on_ground=true
+	p.road_side=0.
+	p.linear_velocity=track.dir_at(p.s)*20.
+	check(not f._safe(r),"launch protection")
+	f.clock=Settings.RIVAL_DUEL_WAIT+1.
+	check(f._safe(r),"clear straight")
+	p.linear_velocity=Vector3.ZERO
+	check(not f._safe(r),"stopped player")
+	if root.get_node("World").deosai:
+		for at in [1000.,1694.,5100.]:
+			p.s=at
+			p.linear_velocity=track.dir_at(at)*20.
+			check(not f._safe(r),"no attacks in hazards")
+	p.s=40.
+	p.linear_velocity=track.dir_at(p.s)*20.
+	# Each specialist always chooses their preferred move at full aggression.
+	for i in [1,3,2]:
+		var d=f.drivers[i]
+		d.car.s=p.s+[0.,9.,-6.,0.][i]
+		d.car.road_side=2.
+		d.aggression=1.
+		d.can_attack=true
+		d._duel(23. if i==2 else 20.)
+		check(d.move==[d.RACING,d.BLOCK,d.RAM,d.SWIPE][i],"driver speciality "+d.driver)
+		if i==1:
+			p.road_side=-1.
+			d._duel(20.)
+			check(d.cover==0.,"one block per move")
+			p.road_side=0.
+		d.disengage()
+		d._duel(20.)
+		check(d.move==d.RACING and d.rest>0.,"no repeated move")
+	var fast=f.drivers[1].car
+	fast.place(track.pose_at(120.),120.)
+	fast.linear_velocity=track.dir_at(120.)*35.
+	check(f.free_station(150.,p)<120.,"recover behind approaching traffic")
+	r.reset_car()
+	check(not f._safe(r) and f.protected_until>f.clock,"recovery protection")
+	r.retry()
+	r.tick(3.)
+
 func grid_rules(r,track):
 	r.parse_race("5,Medium,2")
 	r.simulation=true
@@ -304,6 +369,7 @@ func grid_rules(r,track):
 	r.retry()
 	r.tick(3.)
 	check(r.penalty==0 and not r.false_start and r.rank==6,"clean restart")
+	duel_rules(r,track)
 	var d=field.drivers[0]
 	var stopped=field.drivers[1].car
 	stopped.s=fposmod(d.car.s+20.,track.length)
@@ -326,6 +392,23 @@ func grid_rules(r,track):
 	d.gate=2
 	d.progress=530.
 	check(field.ahead(0,1,820.)==1,"gates outrank distance")
+	# Estimated time only matters in the last sector. The player and
+	# rival have identical pace here apart from a one metre lead.
+	r.lap=2
+	r.route.gate=track.checkpoints.size()
+	r.progress=track.length-10.
+	r.elapsed=400.
+	field.clock=400.
+	d.completed=1
+	d.gate=r.gate
+	d.progress=r.progress+1.
+	check(field.position(r)==2,"final sector lead")
+	d.penalty=3
+	check(field.position(r)==1 and field.results(r)[0].player,"penalty changes HUD and result together")
+	r.retry()
+	r.tick(3.)
+	d.gate=2
+	d.progress=530.
 	check(field.ahead(0,2,525.)==1 and field.ahead(0,2,535.)==0,"same gate distance")
 	check(field.ahead(1,1,1.)==0,"lap outranks gates")
 	d.completed=1
@@ -349,7 +432,7 @@ func grid_rules(r,track):
 	d.car.position=track.pos_at(100.)
 	field.step(r,1./60.)
 	check(d.retired and not d.car.visible and field.ahead(1,1,3.)==1,"retired finisher stays ahead")
-	field.drivers[1].car.damage.strike(80.,Vector3.LEFT,Vector3.RIGHT)
+	field.drivers[1].car.damage.strike(130.,Vector3.LEFT,Vector3.RIGHT)
 	finish_lap(r,track)
 	check(r.screen=="result" and r.rank==2 and r.standings.size()==6,"race result")
 	check_rows(r.hud)
@@ -484,6 +567,7 @@ func _run():
 	race.switch("drive")
 	race.path="user://test_event.sar"
 	rules(race,track)
+	if root.get_node("World").deosai: shortcut(race,track)
 	race.retry()
 	race.switch("drive")
 	var v=31.7
