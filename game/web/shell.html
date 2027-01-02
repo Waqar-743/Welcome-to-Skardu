@@ -6,9 +6,8 @@
 <title>Sarfaranga Rally</title><link rel="icon" href="icon.png">
 $GODOT_HEAD_INCLUDE
 <style>
-/* split.mjs embeds the two game fonts for the published build. */
+/* split.mjs embeds the game font for the published build. */
 @font-face{font-family:Plex;src:local("IBM Plex Sans");font-display:swap}
-@font-face{font-family:Naskh;src:local("Noto Naskh Arabic");font-display:swap}
 html,body{margin:0;height:100%;overflow:hidden;background:#131a20;color:#fff5dd}
 #canvas,#load,#photo,#panel{position:absolute;inset:0;width:100%;height:100%;outline:none}
 #load{--preview:url(data:image/webp;base64,UklGRsgBAABXRUJQVlA4ILwBAABwDACdASo4ABgAPtVco02oJSMiLBqrMQAaiWQAnTK3fjlxsSNtdqW0VrPjffTq4bMbjQo/h5WDMPGSmTto3r2fP67jcz2vEpNzzb3rvvYlS6QVLsCKRIuHQpWYwP03+TSxvKUIlHY3b+YQN0AA/btdTN+G+1ukfCi9NuXOGWHSkuOgbC0rDY4/BqMiuvg3T+LR9hPj/7+RDlyVnkZj9xc2eKZcnyAEa3UQQj8j767Ih/Had4n0NJP1qDfri0TLVrDTSR+nAAPMR1yj4zcpQ4rJd+3S5UF3p42KEbc6GuQipih7BQvxHKormJk5bN3wwds/ah9xRQKFpkYGoN+3VV+ryRkLBabDIW7IRFFup8Y2hkahQ22JSU29Qc3/NHjUDMBK0PfhX4jqbs4BkRaY4azQg+EbvU80llMS+pfbMCKn3oFbcz2JccOrBHN4AlSxHNhKHvYVK9SYhMOafRXhYAwiMijObmQ6+tRQg4939uyjgF4EvziZ/yXVqwplXXcnOZnTHQFNK+bMslTwkQM23dLC9y6iKyPREo0St9iTlN0LbhfW1ref4oSdgVpyhL/goGK/iIiEQWboYfiCQAA=);background:#655648 var(--preview) center/cover;transition:opacity var(--fade,.22s) steps(3,end) .12s}
@@ -22,7 +21,6 @@ header{top:22%;width:min(55vw,90vh)}
 header svg{display:block;width:100%;aspect-ratio:420/135}
 .place{display:flex;align-items:center;gap:1em;letter-spacing:.18em;font-weight:bold;margin-bottom:1.5em}
 .place:before{content:"";width:2em;height:.82em;background:repeating-linear-gradient(90deg,#ffa54e 0 24%,transparent 24% 38%);transform:skew(-18deg)}
-[lang=ur]{position:absolute;left:56%;bottom:1%;font: min(4vw,6.64vh)/1.35 Naskh,serif;white-space:nowrap}
 footer{bottom:6%}
 #status,#data{display:flex;align-items:baseline;gap:1em}
 #amount{margin-left:auto;color:#e4ded2;font-variant-numeric:tabular-nums}
@@ -41,7 +39,7 @@ a{color:#ded9ce;margin-left:auto}
 body>.motion{display:block}
 .pulse{position:absolute;left:76em;top:530em;width:12em;height:12em;background:#ffa54e;animation:hop 2s steps(3,jump-none) infinite alternate}
 @keyframes hop{to{transform:translateX(40em)}}
-@media(max-width:640px){header{width:86vw;top:16%}[lang=ur]{font-size:6vw}.place{letter-spacing:.05em}#amount{display:none}#percent{margin-left:auto}}
+@media(max-width:640px){header{width:86vw;top:16%}.place{letter-spacing:.05em}#amount{display:none}#percent{margin-left:auto}}
 </style>
 </head>
 <body>
@@ -64,15 +62,15 @@ body>.motion{display:block}
 <path transform="translate(330 0)" d="M7 0H35V12H13V53H23V37H18V26H35V64H7L0 57V7Z"/>
 <path transform="translate(370 0)" d="M9 0H29L38 64H25L24 52H14L13 64H0ZM15 41H23L19 9Z"/>
 </g>
-<g transform="translate(12 71) skewX(-10)" fill="#ffa54e" fill-rule="evenodd">
+<g transform="translate(12 71) skewX(-10) scale(1.2 1)" fill="#ffa54e" fill-rule="evenodd">
 <path transform="translate(0 0)" d="M0 0H28L35 7V33L29 39L36 64H22L16 41H13V64H0ZM13 11V30H22V11Z"/>
 <path transform="translate(41 0)" d="M9 0H29L38 64H25L24 52H14L13 64H0ZM15 41H23L19 9Z"/>
 <path transform="translate(84 0)" d="M0 0H13V52H31V64H0Z"/>
 <path transform="translate(120 0)" d="M0 0H13V52H31V64H0Z"/>
 <path transform="translate(149 0)" d="M0 0H14L20 25L26 0H39L26 40V64H13V40Z"/>
+<path d="M198 0H340V11H198ZM198 20H299V31H198ZM198 40H258V51H198Z"/>
 </g>
 </svg>
-<div lang="ur" dir="rtl">سرفرنگا ریلی</div>
 </header>
 <footer>
 <div id="status"><div id="msg" role="status">Loading Sarfaranga…</div><span id="amount">Game data</span><span id="percent">0%</span></div>
@@ -95,7 +93,7 @@ photo.decode().then(() => {
   if (photo.naturalWidth !== 2100 || photo.naturalHeight !== 900) photo.classList.add('sharp');
 }, () => {});
 const tip = document.getElementById('tip');
-const notes = [tip.textContent, 'Tap the brake and steer to start a drift. More throttle makes it wider.', 'Tap Space to pull the handbrake into a tight turn.'];
+const notes = [tip.textContent, 'Use the arrows or WASD to steer without drifting.', 'Hold Space and steer left or right to drift.'];
 let note = 0;
 const tips = setInterval(() => { tip.textContent = notes[++note % notes.length]; }, 6500);
 </script>

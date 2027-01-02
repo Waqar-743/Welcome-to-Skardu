@@ -92,7 +92,7 @@ func update_values(dt,size_px):
 		wait=maxf(0.,wait+1./maxf(1.,Settings.HUD_RATE))
 		_sample()
 		if r.screen=="drive" and r.car is RallyCar:
-			var degrees=slide(r.car.global_basis,r.car.linear_velocity,r.car.slip,r.car.on_ground)
+			var degrees=slide(r.car.global_basis,r.car.linear_velocity,r.car.slip,r.car.on_ground) if r.car.drift_side!=0. else 0
 			if degrees>0 and not (hold>Settings.FEAT_FADE and read_key.begins_with("AIR")):
 				points_total+=degrees*drift_time*Settings.SLIDE_POINTS
 				_report("DRIFT   %d°    %d pts"%[degrees,roundi(points_total)])

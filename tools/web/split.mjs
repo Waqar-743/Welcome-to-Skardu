@@ -12,12 +12,8 @@ if (!html.includes("const manifest = ''") || !html.includes("const mapManifest =
 const card = JSON.parse(fs.readFileSync('deosai.json', 'utf8'));
 if (!card.length || fs.statSync('deosai.pck').size !== card.total) throw Error('Invalid Deosai metadata');
 
-// Keep the two title baselines identical to the first live menu frame.
-if (html) for (const face of ['Plex', 'Naskh']) {
-  const font = fs.readFileSync(new URL('../../game/fonts/' + face + '.ttf', import.meta.url));
-  const family = face === 'Plex' ? 'IBM Plex Sans' : 'Noto Naskh Arabic';
-  html = html.replace('local("' + family + '")', 'url(data:font/ttf;base64,' + font.toString('base64') + ')');
-}
+const font = fs.readFileSync(new URL('../../game/fonts/Plex.ttf', import.meta.url));
+html = html.replace('local("IBM Plex Sans")', 'url(data:font/ttf;base64,' + font.toString('base64') + ')');
 
 function split(pack, limit) {
   const total = fs.statSync(pack).size;

@@ -16,7 +16,8 @@ const REPLAY_KEYS=[KEY_C,KEY_LEFT,KEY_RIGHT,KEY_ESCAPE]
 const CARS=["jeep","suv","pickup","car"]
 const SETTING_ICONS=["quality","resolution","volume","speedometer","camera_shake","ghost","fps","voice"]
 const MENU_KEYS=[
-	["UP / DOWN","Throttle / brake (W S)","RT / LT"],["LEFT / RIGHT","Steer (A D)","Left stick"],["SPACE / SHIFT","Handbrake","A"],
+	["UP / DOWN","Throttle / brake (W S)","RT / LT"],["LEFT / RIGHT","Steer (A D), no drift","Left stick"],
+	["SPACE + turn","Drift left / right","A + stick"],["SPACE","Handbrake","A"],
 	["M","Gearbox","D-pad up"],["Q / E","Down / up a gear","LB / RB"],["C","Camera","Y"],
 	["X","Look back","R3"],["H","Horn","L3"],["R","Recover","X"],
 	["ESC","Pause","Start"],["BACKSPACE","Restart","Back"],["K","Controls","Y in menu"]]
@@ -54,7 +55,6 @@ var road=PackedVector2Array()
 var touch=false
 var r
 var font
-var urdu
 var textures={}
 var route=PackedVector2Array()
 var edge=GradientTexture2D.new()
@@ -88,7 +88,6 @@ func _ready():
 	corner.fill=GradientTexture2D.FILL_SQUARE
 	corner.gradient.offsets=PackedFloat32Array([0.,.48,.72,1.])
 	font=load("res://fonts/Plex.ttf")
-	urdu=load("res://fonts/Naskh.ttf")
 	bold.base_font=font
 	bold.variation_embolden=Settings.HUD_WEIGHT
 	plate.width=128
@@ -211,7 +210,7 @@ func _process(dt):
 			guide_left=Settings.GUIDE_TIME
 		if r.screen=="drive": guide_left=maxf(0.,guide_left-dt)
 		driving.update_values(dt,size_px)
-		var key=[r.screen,size_px,r.audio.hazard,r.audio.warning_range,r.dip,r.wrong,r.missed,r.route.river,r.route.uncounted,r.route.rim,show_recover(),
+		var key=[r.screen,size_px,r.audio.hazard,r.audio.warning_range,r.dip,r.wrong,r.missed,r.route.river,r.route.uncounted,r.route.cut>=0.,r.route.rim,show_recover(),
 			guide_left>0.,r.flash>0.,r.run.splits.size(),r.false_start and r.field.clock<Settings.START_WARNING,
 			r.screen=="count" and "staged_hand" in r.car and r.car.staged_hand,last_mode,hint_left>0.,
 			Engine.get_frames_per_second() if r.prefs[6] else -1]
@@ -253,7 +252,6 @@ func masthead():
 			strong(74,278,"PLAINS",50,SUN)
 		return
 	draw_texture_rect(title_mark,Rect2(72,147,462,148.5),false)
-	draw_string(urdu,Vector2(328,282),"سرفرنگا ریلی",HORIZONTAL_ALIGNMENT_LEFT,-1,40,PAPER)
 
 func stripes(x,y):
 	for i in 3:
@@ -473,9 +471,14 @@ func menu(window):
 		if spec.has("stats"):
 			var top=roundi(spec.stats.top_speed*(.62137 if r.prefs[3] else 1.))
 			label(84,581,"Top speed    %d %s"%[top,r.OPTIONS[3][r.prefs[3]]],SMALL)
+	elif r.row==3:
+		var hints=["Slower rivals, lighter damage and repairs","Rivals block and bump. No repairs","Fast rivals can box you in. Heavy damage"]
+		label(84,564,hints[r.difficulty],SMALL,SUN)
 	elif r.row==5 and Weather.mode==&"rain":
 		pic("rain_lamps",84,550,26,26)
 		label(120,572,"Lamps on",SMALL)
+	else:
+		label(84,564,"Arrows / WASD steer cleanly. SPACE + left / right to drift.",SMALL)
 	rise(2)
 	vehicle_card()
 	rise(3)
@@ -561,7 +564,7 @@ func controls():
 	for i in MENU_KEYS.size():
 		rise(1+i/3)
 		var key=MENU_KEYS[i]
-		var y=163+i*36
+		var y=163+i*34
 		cap(key[0],key[1],72,y-16,122)
 		right(488,y,key[2],SMALL,MUTED)
 	reset_draw()
@@ -765,7 +768,7 @@ func warnings():
 		warning_bar("icon_"+icon,r.audio.warning,166)
 	if r.route.uncounted: warning_bar("lap_invalid","Lap not counted",96)
 	if r.route.rim: warning_bar("edge","Turn back")
-	elif r.missed: warning_bar("missed","Missed checkpoint")
+	elif r.missed: warning_bar("missed","Shortcut. Go back" if r.route.cut>=0. else "Missed checkpoint")
 	elif r.route.river: warning_bar("river","In the river")
 	elif r.wrong: warning_bar("wrong_way","Wrong way")
 	elif r.flash>0 and not r.run.splits.is_empty():
@@ -798,7 +801,7 @@ func notices(page):
 		label(600,668,VIEWS[last_mode])
 	elif page=="drive" and guide_left>0.:
 		panel(Rect2(358,630,564,58))
-		centre(358,666,564,"ARROWS   Drive      SPACE   Handbrake      K   Controls",BODY)
+		centre(358,666,564,"Arrows / WASD   Drive     SPACE + left / right   Drift",BODY)
 	if r.false_start and r.field.clock<Settings.START_WARNING:
 		panel(Rect2(456,248,368,56))
 		pic("false_start",472,260,32,32)
