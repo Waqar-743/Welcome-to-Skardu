@@ -17,6 +17,9 @@ var pushes := PackedVector4Array()
 var count := 0
 var cursor := 0
 var cooldown := 0.
+var rubbing := 0.
+var shove := 0.
+var car_hits := 0
 var last_hit := NONE
 
 func _init() -> void:
@@ -30,11 +33,14 @@ func repair(value := 100.) -> void:
 	broken = false
 	count = 0
 	cursor = 0
+	car_hits = 0
 	clear_contact()
 	changed.emit()
 
 func clear_contact() -> void:
 	cooldown = 0.
+	rubbing = 0.
+	shove = 0.
 	scrape = 0.
 	last_hit = NONE
 
@@ -45,6 +51,8 @@ func contacts(state: PhysicsDirectBodyState3D, previous: Vector3) -> void:
 	if broken: return
 	cooldown = maxf(0.,cooldown-state.step)
 	var change := state.linear_velocity-previous
+	var touching := false
+	var panel := false
 	var strongest := 0.
 	var point := Vector3.ZERO
 	var normal := Vector3.ZERO
@@ -55,14 +63,32 @@ func contacts(state: PhysicsDirectBodyState3D, previous: Vector3) -> void:
 		scrape = maxf(scrape,smoothstep(Settings.SCRAPE_SPEED,Settings.SCRAPE_FULL,relative.slide(n).length()))
 		var speed := absf(change.dot(n))*3.6
 		var other := state.get_contact_collider_object(i) as CollisionObject3D
-		if other and other.collision_layer & 4: speed *= Settings.CAR_CONTACT_DAMAGE
+		var vehicle := other is RigidBody3D and (other.collision_layer & 4)!=0
+		if vehicle:
+			# A swipe spreads its impulse across many small steps. Only
+			# charge once until the cars have separated and cooled down.
+			touching = true
+			if rubbing>0.: continue
+			shove += state.get_contact_impulse(i).length()*state.inverse_mass*3.6
+			speed = maxf(speed,shove)
+			if speed<Settings.CAR_TAP: continue
+			speed = minf(Settings.CAR_TAP_LIMIT,Settings.CRASH_LIGHT+speed*Settings.CAR_CONTACT_DAMAGE)
+		elif other and other.collision_layer & 4: speed *= Settings.CAR_CONTACT_DAMAGE
 		if speed<=strongest: continue
+		panel = vehicle
 		strongest = speed
 		point = state.get_contact_local_position(i)
 		normal = n
+	if not touching:
+		shove = 0.
+		rubbing = maxf(0.,rubbing-state.step)
 	if strongest<Settings.CRASH_LIGHT: return
 	var inv := state.transform.affine_inverse()
+	var before := health
 	strike(strongest,inv*point,inv.basis*normal)
+	if panel and health<before:
+		rubbing = Settings.CAR_TAP_WAIT
+		car_hits+=1
 
 func strike(kmh: float, point: Vector3, inward: Vector3) -> void:
 	if broken or kmh<Settings.CRASH_LIGHT: return
@@ -85,8 +111,11 @@ func strike(kmh: float, point: Vector3, inward: Vector3) -> void:
 		pushes[cursor] = Vector4(push.x,push.y,push.z,Settings.DENT_DARK)
 		count = mini(count+1,SLOTS)
 		cursor = (cursor+1)%SLOTS
+	if kind==HEAVY:
+		loss = Settings.CRASH_HEAVY_LOSS
+		severity = clampf(inverse_lerp(Settings.CRASH_HEAVY,Settings.CRASH_TOTAL,kmh),0.,1.)
 	health = maxf(0.,health-lerpf(loss.x,loss.y,severity)*multiplier)
-	broken = kind==HEAVY or health<=0.
+	broken = kmh>=Settings.CRASH_TOTAL or health<=0.
 	if broken: health = 0.
 	changed.emit()
 	impact.emit(kind,kmh,point)
