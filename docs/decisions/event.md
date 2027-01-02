@@ -1,7 +1,7 @@
 | Chosen | Other options | Why |
 |---|---|---|
 | Petrol, ivory and orange road emblem, documentary cold desert menu | Metallic racing graphics, moving showroom | Echo the real landscape and keep bright controls distinct |
-| Woven ibex cloth with typeset bilingual names | Lettering generated in the image | Preserve Urdu spelling |
+| Woven ibex cloth with typeset names | Lettering generated in the image | Preserve spelling |
 | Stationary start on the timing line | Rolling start | Repeatable ghost timing |
 | Single local file per combination | Separate times and replays | A damaged replay cannot leave an orphan best |
 | Female navigator and male stage caller | One shared voice | Separate driving guidance from timing |
@@ -18,7 +18,7 @@
 | Cached full detail car visuals with an orbiting camera offset from centre | Physics cars on a rotating platform | Real suspension height, no extra running engines and no churn on hover |
 | Left chevron goes back, label and right chevron advance, wheel edits under the pointer | Separate drop downs | Keep one keyboard and mouse focus, same row bounds and same actions |
 | Three quarter rear atlas, coloured shawl groups and seated rug gatherings | Rotating a single front view or 300 animated rigs | A recognisable family group from both directions within the geometry budget |
-| Truck-art borders in four fabric dyes with type added afterwards | New sponsor logos or generated lettering | Keeps print legible on distant cloth and avoids synthetic Urdu glyphs |
+| Truck-art borders in four fabric dyes with type added afterwards | New sponsor logos or generated lettering | Keeps print legible on distant cloth and avoids misshapen glyphs |
 | Keep the established music opening and extend it with a new instrumental section | Crossfade repeated 16 second takes | Retain the existing menu identity without repeating the tune every few seconds |
 | Reuse the original traffic GLBs assembled into parked meshes | Import every separate tyre or build a new simplified freight truck | Preserve the enamel and the correct axle offsets without per-wheel draw calls |
 | Shader-driven seven-segment board in the scenery surface | SubViewport timer or separate 3D labels | Updates with the physics clock, avoids a second render target |

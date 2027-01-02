@@ -2,7 +2,7 @@
 
 | Chosen | Other options | Why |
 | --- | --- | --- |
-| Two lines of hand-drawn, forward-sloping capitals, with the Urdu beside RALLY | Set both titles in Plex, or use a mountain badge | The narrow cuts give the long name room to breathe. The two SVGs are original lettering drawn for this game. |
+| Two lines of hand-drawn, forward-sloping capitals | Set both titles in Plex, or use a mountain badge | The narrow cuts give the long name room to breathe. The two SVGs are original lettering drawn for this game. |
 | Warm ivory, apricot and charcoal, with three slash marks at the stage heading | Team colours or white on black | They pick up the low sun and the existing icon inks. Reserve mint for good news and GO. |
 | Existing clear dune photograph as an inline first paint, rejecting the old 2100 × 900 shot | Empty colour or the old blurred title image | The cover works even before the new game photograph arrives. The capture tool also prints a matching small preview for the manager to substitute. |
 | Kesar on the right shoulder from station 3690, 17° vertical lens, one second of real wheel dust | Chase camera at the gate, or a parked jeep | Sun on the sand, room for the lettering and a clear line of sight across the shoulder. The capture hides the pilot. |

@@ -144,7 +144,7 @@ Collected from the working notes. Where two rows disagree, the later one is in t
 | Chosen | Other options | Why |
 |---|---|---|
 | Petrol, ivory and orange road emblem, documentary cold desert menu | Metallic racing graphics, moving showroom | Echo the real landscape and keep bright controls distinct |
-| Woven ibex cloth with typeset bilingual names | Lettering generated in the image | Preserve Urdu spelling |
+| Woven ibex cloth with typeset names | Lettering generated in the image | Preserve spelling |
 | Stationary start on the timing line | Rolling start | Repeatable ghost timing |
 | Single local file per combination | Separate times and replays | A damaged replay cannot leave an orphan best |
 | Female navigator and male stage caller | One shared voice | Separate driving guidance from timing |
@@ -161,7 +161,7 @@ Collected from the working notes. Where two rows disagree, the later one is in t
 | Cached full detail car visuals with an orbiting camera offset from centre | Physics cars on a rotating platform | Real suspension height, no extra running engines and no churn on hover |
 | Left chevron goes back, label and right chevron advance, wheel edits under the pointer | Separate drop downs | Keep one keyboard and mouse focus, same row bounds and same actions |
 | Three quarter rear atlas, coloured shawl groups and seated rug gatherings | Rotating a single front view or 300 animated rigs | A recognisable family group from both directions within the geometry budget |
-| Truck-art borders in four fabric dyes with type added afterwards | New sponsor logos or generated lettering | Keeps print legible on distant cloth and avoids synthetic Urdu glyphs |
+| Truck-art borders in four fabric dyes with type added afterwards | New sponsor logos or generated lettering | Keeps print legible on distant cloth and avoids misshapen glyphs |
 | Keep the established music opening and extend it with a new instrumental section | Crossfade repeated 16 second takes | Retain the existing menu identity without repeating the tune every few seconds |
 | Reuse the original traffic GLBs assembled into parked meshes | Import every separate tyre or build a new simplified freight truck | Preserve the enamel and the correct axle offsets without per-wheel draw calls |
 | Shader-driven seven-segment board in the scenery surface | SubViewport timer or separate 3D labels | Updates with the physics clock, avoids a second render target |
@@ -567,7 +567,7 @@ The tyre goes from 1,368 to 1,816 triangles. The seated pilot goes from 5,548 to
 
 | Chosen | Other options | Why |
 | --- | --- | --- |
-| Two lines of hand-drawn, forward-sloping capitals, with the Urdu beside RALLY | Set both titles in Plex, or use a mountain badge | The narrow cuts give the long name room to breathe. The two SVGs are original lettering drawn for this game. |
+| Two lines of hand-drawn, forward-sloping capitals | Set both titles in Plex, or use a mountain badge | The narrow cuts give the long name room to breathe. The two SVGs are original lettering drawn for this game. |
 | Warm ivory, apricot and charcoal, with three slash marks at the stage heading | Team colours or white on black | They pick up the low sun and the existing icon inks. Reserve mint for good news and GO. |
 | Existing clear dune photograph as an inline first paint, rejecting the old 2100 × 900 shot | Empty colour or the old blurred title image | The cover works even before the new game photograph arrives. The capture tool also prints a matching small preview for the manager to substitute. |
 | Kesar on the right shoulder from station 3690, 17° vertical lens, one second of real wheel dust | Chase camera at the gate, or a parked jeep | Sun on the sand, room for the lettering and a clear line of sight across the shoulder. The capture hides the pilot. |
@@ -618,7 +618,7 @@ The tyre goes from 1,368 to 1,816 triangles. The seated pilot goes from 5,548 to
 | Small groups of 7–32 cm sedges and cushion flowers, dithered alpha cutout | Individual triangle blades, blended flower planes | Short meadow plants only need geometry near the tyres. Alpha coverage falls off before mip levels turn foliage into dots. |
 | Grounded wildlife portraits, simple mesh birds, no wildlife collision | Physical animal actors crossing the road | A marmot ducks when any car approaches. A whole-circuit check excludes the bear from the road and nearby hairpins. |
 | Pennants for the gates and painted pictograms ahead of hazards | Sponsor panels, text-only warnings | A simple shape can be read early. Shared colours and lettering match the existing rally artwork. |
-| Original photos from the running game, English block letters with Urdu underneath | Painted selection cards, text in the photographs | A player sees the actual surfaces they will drive on. Lettering can be drawn over different photos at different UI sizes. |
+| Original photos from the running game, English block letters | Painted selection cards, text in the photographs | A player sees the actual surfaces they will drive on. Lettering can be drawn over different photos at different UI sizes. |
 
 ## Driving and loading
 
@@ -631,3 +631,16 @@ The tyre goes from 1,368 to 1,816 triangles. The seated pilot goes from 5,548 to
 | One target speed per baked road point, with a backward braking pass | Reduce top speed throughout | Straights remain quick, downhill approaches get earlier braking, and the three hairpins still require the driver to slow down. |
 | Wet brakes for a short time after each shallow crossing | Deep river recovery rule | A driver can cross on the throttle and needs additional stopping room on the bank. |
 | Distance and symbol on the HUD plus a spoken warning | Voice alone | The player can mute speech and still anticipate hidden obstacles. |
+
+## Driving and rivals, second version
+
+| Chosen | Other options | Why |
+| --- | --- | --- |
+| Arrow keys only steer. Space with a direction drifts | Drift from braking, lifting or full lock | A player who only wants to take a bend never slides by surprise. |
+| Full lock keeps 40% of the engine's pull | Cut all power at full lock | Holding an arrow key through a long bend no longer feels like braking. |
+| 160 to 170 km/h top speed and about 6 s to 100 | Keep the earlier 125 km/h | The old cars never felt fast. Brakes are stronger to match. |
+| Above Easy, two drivers by grid place hunt the player. Two may attack at once on Hard, one on Medium | Every rival attacks | The player is always under pressure while the others race for the win. |
+| No contact near fords, boulders, crests, hairpins or sharp bends | Attack anywhere | A hit there ends in a wreck the player can't avoid. |
+| Crashes from 60 to 115 km/h cost 35 to 75 health, above that the car is wrecked | Wreck at 60 km/h | With faster cars the old limit ended most careless races at the first mistake. |
+| Open ground beyond 3 to 9 m beside the road brakes the car towards 100 km/h | Invisible walls, time penalties | Cutting across the desert was faster than the road. |
+| All lettering and speech in English | Bilingual signs | Asked for by the owner. |

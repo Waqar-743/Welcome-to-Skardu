@@ -40,7 +40,7 @@ Order of importance from the owner: 1. the real map and realistic picture, 2. cr
 
 - `race.gd`: flow, gates, laps, false start, wrong way, recovery, results, saved times (`user://race_times.cfg`, one record per car, weather, laps, difficulty, and with or without rivals).
 - `damage.gd`: health, light / medium / heavy hits from Jolt contact impulses, power loss. `crash_fx.gd`, dents in `finish.gdshader`.
-- `field.gd` + `rival.gd`: the grid, ranking and the drivers. Rivals are real `RallyCar` bodies with the same engine and tyres; the difficulty only changes how much of the speed plan they use, how often they err and how small a gap they accept.
+- `field.gd` + `rival.gd`: the grid, ranking and the drivers. Rivals are real `RallyCar` bodies with the same engine and tyres; the difficulty changes how much of the speed plan they use, how often they err, how small a gap they accept, and how many hunt the player (`RIVAL_*`). `Track.contact` marks where they may block, swipe or ram.
 
 ## Settings
 `game/settings.gd` holds every number worth tuning, each with a comment that says what a larger value does. The only exception is `DUNE_HEIGHT` in `tools/track/bake_track.py`, because the ground is baked.
