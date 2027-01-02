@@ -9,7 +9,7 @@ Wikimedia Commons photos were used for reference only. The photos and reference 
 
 Photo-scanned materials from Poly Haven, all CC0, resized and packed into shared textures: [rocks_ground_01](https://polyhaven.com/a/rocks_ground_01), [forrest_ground_01](https://polyhaven.com/a/forrest_ground_01), [aerial_beach_01](https://polyhaven.com/a/aerial_beach_01), [rock_face_03](https://polyhaven.com/a/rock_face_03), [gray_rocks](https://polyhaven.com/a/gray_rocks), [dry_ground_rocks](https://polyhaven.com/a/dry_ground_rocks), [white_rough_plaster](https://polyhaven.com/a/white_rough_plaster), [concrete_wall_007](https://polyhaven.com/a/concrete_wall_007), [rough_plasterbrick_05](https://polyhaven.com/a/rough_plasterbrick_05), [broken_wall](https://polyhaven.com/a/broken_wall), [rough_block_wall](https://polyhaven.com/a/rough_block_wall), [concrete_floor_02](https://polyhaven.com/a/concrete_floor_02), [asphalt_02](https://polyhaven.com/a/asphalt_02), [castle_wall_slates](https://polyhaven.com/a/castle_wall_slates), [weathered_brown_planks](https://polyhaven.com/a/weathered_brown_planks), [worn_corrugated_iron](https://polyhaven.com/a/worn_corrugated_iron).
 
-Fonts for the shop signs: Noto Nastaliq Urdu and Anton, SIL OFL 1.1. Shop names are invented.
+Fonts for the shop signs: Oswald and Anton, SIL OFL 1.1. Shop names are invented.
 
 Map data: contains modified Copernicus Sentinel data 2025, Copernicus DEM, © OpenStreetMap contributors and Overture Maps Foundation (ODbL).
 
@@ -43,5 +43,4 @@ Poly Haven materials used on the sites, all CC0
 
 Fonts
 
-- [Noto Naskh Arabic](https://github.com/google/fonts/tree/main/ofl/notonaskharabic) by The Noto Project Authors, SIL OFL 1.1. Subset renamed Valley Naskh. See game/ui/OFL.txt.
-- [IBM Plex Sans](https://github.com/google/fonts/tree/main/ofl/ibmplexsans) by IBM Corp., SIL OFL 1.1. Static subset renamed Valley Sans. See game/ui/Plex-OFL.txt.
+- [IBM Plex Sans](https://github.com/google/fonts/tree/main/ofl/ibmplexsans) by IBM Corp., SIL OFL 1.1. Static subset renamed Valley Sans. See game/fonts/Plex-OFL.txt.
