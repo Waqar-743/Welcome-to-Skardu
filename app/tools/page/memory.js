@@ -1,0 +1,3 @@
+(async()=>{const g=window.rally.game,w=ms=>new Promise(r=>setTimeout(r,ms)),o=[];const M=['deosai','sarfaranga'],W=['rain','snow','clear'];
+for(let i=0;i<8;i++){const t=performance.now();g.ui.options.map=M[i%2];g.ui.options.weather=W[i%3];g.ui.h?.previewStage?.(M[i%2],W[i%3],'noon');await g.stage(M[i%2],W[i%3],i%2?'noon':'evening',true);await g.garage();await w(800);const s=g.stats(),m=g.engine.renderer.info.memory;o.push([s.place,((performance.now()-t)/1000).toFixed(1)+'s','heap '+(performance.memory.usedJSHeapSize/1e6).toFixed(0),'tex '+m.textures,'geo '+m.geometries,'prog '+g.engine.renderer.info.programs.length].join(' '))}
+return '\n   '+o.join('\n   ')})()
