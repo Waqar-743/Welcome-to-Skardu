@@ -18,6 +18,7 @@ var peat := PackedByteArray()
 var corrugations := PackedByteArray()
 var limit := PackedFloat32Array()
 var passable := PackedByteArray()
+var contact := PackedByteArray() # Places where a shove cannot throw a car off the shelf or into a stream.
 var warnings: Array = []
 var pilot_speed := PackedFloat32Array()
 var _planned_grip := -1.
@@ -51,12 +52,13 @@ func load_map() -> void:
 func _hazards() -> void:
 	warnings.clear()
 	_planned_grip = -1.
-	for array in [fords,peat,corrugations,limit,passable]:
+	for array in [fords,peat,corrugations,limit,passable,contact]:
 		array.resize(_count)
 		array.fill(0)
 	if not World.deosai: return
 	limit.fill(Settings.MAP_CRUISE)
 	passable.fill(1)
+	contact.fill(1)
 	for key in ["fords","mud","boulders","exposed","washboard","hairpins","crests"]:
 		for area in World.map_data.get(key,[]):
 			var start: float = area.s0 if area is Dictionary else area
@@ -74,6 +76,7 @@ func _hazards() -> void:
 				var i := posmod(j,_count)
 				passable[i] = 0
 				var at := j*step
+				if key not in ["mud","washboard"] and at>=start-Settings.MAP_TRUCE and at<=end+Settings.MAP_TRUCE: contact[i] = 0
 				if at>=start-step and at<=end+step:
 					if key=="fords": fords[i] = area.depth
 					if key=="mud": peat[i] = 1
@@ -82,6 +85,7 @@ func _hazards() -> void:
 					limit[i] = minf(limit[i],speed)
 	for i in _count:
 		if absf(curvature[i])>.015: passable[i]=0
+		if absf(curvature[i])>Settings.MAP_TRUCE_BEND: contact[i]=0
 	warnings.sort_custom(func(a,b): return a[0]<b[0])
 
 

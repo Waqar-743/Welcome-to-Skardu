@@ -7,6 +7,8 @@ var plan: Rival.Plan
 var helper: Rival
 var clock := 0.
 var player_slot := 0
+var race_seed := 4723
+var protected_until := 0.
 
 func grid(slot: int) -> Vector2:
 	if not plan: return Vector2.ZERO
@@ -68,10 +70,13 @@ func _grid_driver(d: Rival,level: int) -> void:
 	c.road_side=spot.y
 	c.model.set_detail(0)
 	c.model.set_grime(0.)
-	d.reset(spot.x,spot.y,level)
+	d.reset(spot.x,spot.y,level,race_seed)
+	d.opponent=traffic[0]
 
 func reset(r) -> void:
 	clock=0.
+	protected_until=Settings.RIVAL_DUEL_WAIT
+	if not r.testing: race_seed=randi()
 	if not plan: return
 	for d in drivers: _grid_driver(d,r.difficulty)
 	var spot := grid(player_slot)
@@ -101,7 +106,10 @@ func free_station(s: float,body: Node3D,eye := Vector3.INF) -> float:
 		var p := Track.pos_at(s)
 		var available := eye==Vector3.INF or (p-eye).slide(Vector3.UP).length()>=Settings.RIVAL_HIDDEN
 		for c in traffic:
-			if c!=body and c.visible and (p-c.global_position).slide(Vector3.UP).length()<Settings.RIVAL_CLEAR:
+			if c==body or not c.visible: continue
+			var gap := wrapf(s-c.s,-Track.length*.5,Track.length*.5)
+			var approach := c.linear_velocity.dot(Track.dir_at(c.s))*Settings.RIVAL_APPROACH
+			if (gap>0. and gap<approach+Settings.RIVAL_CLEAR) or (p-c.global_position).slide(Vector3.UP).length()<Settings.RIVAL_CLEAR:
 				available=false
 				break
 		if available: return s
@@ -118,6 +126,8 @@ func _recover(d: Rival,line: float,eye: Vector3) -> void:
 	d.stalled=0.
 	d.trouble=0.
 	d.penalty+=Settings.RECOVER_PENALTY
+	d.disengage()
+	d.rest=Settings.RIVAL_DUEL_WAIT
 	d.passing=null
 	d.lane=0.
 	d.desired=0.
@@ -141,6 +151,7 @@ func _advance(r,d: Rival,dt: float,eye: Vector3) -> void:
 				if d.best==0. or lap<d.best: d.best=lap
 				d.lap_start=t
 				d.completed+=1
+				d.blocks=0
 				d.gate=1
 				d.progress-=Track.length
 				d.anchor-=Track.length
@@ -158,15 +169,40 @@ func _advance(r,d: Rival,dt: float,eye: Vector3) -> void:
 	if maxf(d.stalled,d.trouble)>=Settings.RECOVER_WAIT or d.progress>line+Settings.RECOVER_GAP:
 		_recover(d,line,eye)
 
+func protect() -> void:
+	protected_until=clock+Settings.RIVAL_DUEL_WAIT
+	for d in drivers: d.disengage()
+
+func _safe(r) -> bool:
+	if clock<protected_until or r.screen!="drive" or r.damage.broken or r.missed or r.wrong: return false
+	var player: RallyCar=traffic[0]
+	if not player.on_ground or absf(player.road_side)>Track.half_width-player.half.x: return false
+	var v := player.linear_velocity.dot(Track.dir_at(player.s))
+	if v<Settings.RIVAL_DUEL_SPEED: return false
+	if World.deosai:
+		# No contact on the cliff shelf, streams, crests and hairpins.
+		# Check the full length of the move.
+		for i in ceili(v*Settings.RIVAL_DUEL_TIME/Track.step)+1:
+			if not Track.contact[Track.index(player.s+i*Track.step)]: return false
+	return true
+
 func step(r,dt: float) -> void:
 	var eye: Vector3=r.car.global_position if r.simulation else r.camera.global_position
 	var distance: float=r.race_distance()
 	if helper and r.car.autopilot and r.car.controls_enabled:
 		helper.drive(dt,traffic,distance,eye)
+	var safe := helper!=null and _safe(r)
+	var slots := 2 if r.difficulty==2 else 1
+	# Two drivers stay near the player and fight. The others race for the win.
+	var hunting: bool=r.difficulty>0 and r.screen=="drive" and Track.length*r.laps-distance>Settings.RIVAL_SPRINT
+	for d in drivers:
+		d.hunting=hunting and d.slot in Settings.RIVAL_HUNTERS
+		if d.move!=Rival.RACING: slots-=1
 	for d in drivers:
 		var c := d.car
 		if d.retired: continue
 		if d.done():
+			d.disengage()
 			c.controls_enabled=false
 			d.phase=(d.phase+1)%Rival.INTERVAL
 			if d.phase==0:
@@ -180,7 +216,11 @@ func step(r,dt: float) -> void:
 			continue
 		_advance(r,d,dt,eye)
 		if not d.done():
+			var racing := d.move==Rival.RACING
+			d.can_attack=safe and (not racing or slots>0) and absf(d.distance()-distance)<Settings.RIVAL_DUEL_GAP and c.on_ground
 			d.drive(dt,traffic,distance,eye)
+			if racing and d.move!=Rival.RACING: slots-=1
+		else: d.disengage()
 	clock+=dt
 
 func ahead(laps_done: int,gate: int,s: float) -> int:
@@ -193,17 +233,33 @@ func ahead(laps_done: int,gate: int,s: float) -> int:
 		elif d.progress>s: count+=1
 	return count
 
+func _estimate(d: Rival,length: float) -> float:
+	if d.total>0.: return d.total
+	if d.car.damage.broken: return INF
+	var travelled := clampf(d.distance(),0.,length)
+	var pace := clampf(travelled/maxf(.01,clock),1.,d.top)
+	return clock+(length-travelled)/pace+d.penalty
+
+# Use the result sheet's time order in the final sector when penalties
+# can put a car that crossed first behind a car still on the road.
+func position(r) -> int:
+	if r.lap<r.laps or r.gate!=Track.checkpoints.size() or r.missed:
+		return 1+ahead(r.lap-1,r.gate,r.progress)
+	var length: float=Track.length*r.laps
+	var speed := maxf(1.,r.race_distance()/maxf(.01,clock))
+	var projected: float=r.elapsed+maxf(0.,length-r.race_distance())/speed
+	var rank := 1
+	for d in drivers:
+		if _estimate(d,length)<projected: rank+=1
+	return rank
+
 func results(r) -> Array:
 	var rows := [{driver="WAQAR AHMED",model=r.vehicles[r.index].name,best=r.best_lap,total=r.elapsed,penalty=r.penalty,estimate=false,player=true}]
 	var length: float=Track.length*r.laps
 	for d in drivers:
 		var est := not d.done()
-		var t := d.total
-		if est:
-			var travelled := clampf(d.distance(),0.,length)
-			var pace := clampf(travelled/maxf(.01,clock),1.,d.top)
-			t=clock+(length-travelled)/pace+d.penalty
+		var t := _estimate(d,length)
 		var model: String=r.vehicles[d.spec_index].name.get_slice(" ",0)
-		rows.append({driver=d.driver,model=model+" "+str(d.number),best=d.best,total=t if t else INF,penalty=d.penalty,estimate=est,player=false})
+		rows.append({driver=d.driver,model=model+" "+str(d.number),best=d.best,total=t,penalty=d.penalty,estimate=est,player=false})
 	rows.sort_custom(func(a,b): return a.total<b.total)
 	return rows

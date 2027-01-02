@@ -8,15 +8,19 @@ class Plan:
 	var speed := PackedFloat32Array()
 	var small := PackedFloat32Array()
 	var line := PackedFloat32Array()
+	var push := PackedFloat32Array()
 	var stride := 0.
 	var grip := 1.
 	var corner := 0.
 	var decel := 0.
+	var peak := 0.
 
 	func build(c: RallyCar) -> void:
 		stride=Track.step*2.
 		grip=c.ground_grip()
 		var n := Track.points.size() >> 1
+		push.resize(n)
+		push.fill(INF)
 		corner=(Settings.RIVAL_CORNER+Settings.DRIVE_ICE_CORNER*Weather.snow)*grip
 		decel=Settings.RIVAL_DECEL*grip
 		if World.deosai:
@@ -27,6 +31,7 @@ class Plan:
 				line.append(clampf(Track.curvature[i*2]*55.,-1.,1.)*Settings.MAP_APEX)
 				speed.append(minf(safe[i*2],safe[i*2+1]))
 			small=speed.duplicate()
+			_measure(speed)
 			return
 		for i in n:
 			var j := i*2
@@ -36,14 +41,29 @@ class Plan:
 			line.append(clampf(bend*55.,-1.,1.)*Settings.RIVAL_APEX*(1.-sand*Settings.RIVAL_SAND))
 			speed.append(minf(Settings.DRIVE_CRUISE,sqrt(corner/maxf(.001,absf(k))))*(1.-sand*Settings.RIVAL_SAND))
 		small=speed.duplicate()
-		for mark in Track.baked_jumps:
+		for mark in Track.baked_jumps+[World.map_data.tight_crest]:
 			var crest: float=mark.s if mark is Dictionary else mark
-			for j in range(floori((crest-Settings.DRIVE_MARGIN*Settings.DRIVE_JUMP)/stride),ceili((crest+Settings.DRIVE_RUNOUT)/stride)):
+			var cap := Settings.DRIVE_TIGHT_JUMP if crest==World.map_data.tight_crest else Settings.DRIVE_JUMP
+			for j in range(floori((crest-Settings.DRIVE_MARGIN*cap)/stride),ceili((crest+Settings.DRIVE_RUNOUT)/stride)):
 				var i := posmod(j,n)
-				speed[i]=minf(speed[i],Settings.DRIVE_JUMP)
-				small[i]=minf(small[i],Settings.DRIVE_SHORT_JUMP)
+				speed[i]=minf(speed[i],cap)
+				small[i]=minf(small[i],minf(cap,Settings.DRIVE_SHORT_JUMP))
+			for j in range(floori((crest-Settings.RIVAL_LANDING.x)/stride),ceili((crest+Settings.RIVAL_LANDING.y)/stride)):
+				push[posmod(j,n)]=Settings.RIVAL_CREST
 		_braking(speed)
 		_braking(small)
+		_measure(speed)
+		_measure(small)
+
+	# Turning and slowing share the same grip. Measure once per grid,
+	# including the transition between consecutive gravel speed limits.
+	func _measure(values: PackedFloat32Array) -> void:
+		var scrub := Settings.DRIVE_SCRUB-Settings.DRIVE_WET_SCRUB*Weather.wetness-Settings.DRIVE_ICE_SCRUB*Weather.snow
+		for i in values.size():
+			var v := values[i]
+			var u := values[(i+1)%values.size()]
+			var brake := maxf(0.,v*v-u*u)/(2.*stride*scrub)
+			peak=maxf(peak,Vector2(v*v*Track.curvature[i*2],brake).length())
 
 	func _braking(values: PackedFloat32Array) -> void:
 		# v^2 = u^2 + 2as. Extend across the seam before the backward pass.
@@ -99,7 +119,19 @@ var assist := false
 var shoulder := Settings.RIVAL_SHOULDER
 var clearance := Settings.RIVAL_SPACE
 
-func reset(grid_s: float,offset: float,level: int) -> void:
+enum { RACING, BLOCK, SWIPE, RAM }
+var move := RACING
+var remaining := 0.
+var rest := 0.
+var cover := 0.
+var blocks := 0
+var moves := 0
+var opponent: RallyCar
+var can_attack := false
+var hunting := false
+var chase := 0.
+
+func reset(grid_s: float,offset: float,level: int,race_seed := 4723) -> void:
 	completed=0
 	gate=1
 	progress=grid_s
@@ -123,26 +155,37 @@ func reset(grid_s: float,offset: float,level: int) -> void:
 	target=top
 	var tuning: Dictionary=Settings.DIFFICULTY[level]
 	aggression=1. if assist else tuning.aggression
+	chase=tuning.chase
+	if not assist: car.extra_grip=tuning.grip
 	var share: float=tuning.snow_pace if Weather.snow>0. else tuning.pace
 	if World.deosai:
-		share=Settings.MAP_PACE[level]
+		share=Settings.MAP_WET_PACE[level] if Weather.wetness>0. or Weather.snow>0. else Settings.MAP_PACE[level]
 		shoulder=Track.half_width-Settings.MAP_EDGE
 		clearance=Settings.MAP_PASS
 	pace=share*(1.+float(Settings.RIVAL_STYLE[slot])*Settings.RIVAL_SPREAD) if not assist else 1.
 	pace_cap=INF
 	stopping=plan.decel
-	if Weather.snow>0. or Weather.wetness>0.:
+	if not assist:
 		# Scaling the speeds by k scales both v²/r and the backwards braking
 		# step by k². Bound the combined driver and catch-up factor per chassis.
-		var traction := 9.81*car.ground_grip()*float(car.spec[6])*Settings.DRIVE_MU
-		var lateral := Settings.RIVAL_ICE_TURN if Weather.snow>0. else Settings.RIVAL_WET_TURN
+		var traction := 9.81*car.ground_grip()*float(car.spec[6])*Settings.DRIVE_MU*car.extra_grip
+		var lateral := Settings.RIVAL_ICE_TURN if Weather.snow>0. else (Settings.RIVAL_WET_TURN if Weather.wetness>0. else 1.)
 		var scrub := Settings.DRIVE_SCRUB-Settings.DRIVE_WET_SCRUB*Weather.wetness-Settings.DRIVE_ICE_SCRUB*Weather.snow
 		var braking := traction*scrub+Settings.DRIVE_ROLL
 		stopping=minf(stopping,braking)
-		pace_cap=sqrt(minf(traction*lateral/plan.corner,braking/plan.decel))
+		pace_cap=sqrt(minf(traction/plan.peak,minf(traction*lateral/plan.corner,braking/plan.decel)))
 	mistakes=0. if assist else tuning.mistakes
 	side=0. if assist else float(Settings.RIVAL_LANES[slot])*Settings.RIVAL_OFFSET
-	rng.seed=4723+slot
+	move=RACING
+	remaining=0.
+	rest=0.
+	blocks=0
+	moves=0
+	opponent=null
+	can_attack=false
+	hunting=false
+	rng.seed=race_seed*7+slot
+	if not assist: pace*=1.+rng.randf_range(-Settings.RIVAL_VARIATION,Settings.RIVAL_VARIATION)
 	next_error=_interval()
 	if assist:
 		car.pilot_offset=lane
@@ -176,8 +219,58 @@ func _room(at: float,traffic: Array,lead: RallyCar) -> float:
 		score+=minf(space,clearance*2.)
 	return score
 
+func disengage() -> void:
+	if move==RACING: return
+	move=RACING
+	rest=Settings.RIVAL_DUEL_REST/aggression
+	remaining=0.
+	desired=side
+	limit=INF
+
+# A single committed move. Changing sides in response to a feint costs
+# another opportunity, and each lap has a limited number of blocks.
+func _duel(v: float) -> void:
+	if not opponent or not can_attack or rest>0.: return
+	var gap := _gap(opponent)
+	var delta := car.road_side-opponent.road_side
+	var speed := opponent.linear_velocity.dot(Track.dir_at(opponent.s))
+	var closing := v-speed
+	var reach := car.half.y+opponent.half.y
+	if v<Settings.RIVAL_DUEL_SPEED or speed<Settings.RIVAL_DUEL_SPEED or absf(gap)>Settings.RIVAL_DUEL_GAP or absf(closing)>Settings.RIVAL_DUEL_CLOSE:
+		disengage()
+		return
+	if move==RACING:
+		var choice := RACING
+		if gap < -reach and closing<.5 and blocks<ceili(aggression*2.):
+			choice=BLOCK
+		elif absf(gap)<reach and absf(delta)<clearance+1.:
+			choice=SWIPE
+		elif gap>=reach and closing>.5 and gap-reach<closing*Settings.RIVAL_DUEL_TIME+car.half.y:
+			choice=RAM
+		if choice==RACING: return
+		var odds: Vector3=Settings.RIVAL_DUEL_ODDS[slot]
+		if rng.randf()>odds[choice-1]*aggression*aggression:
+			rest=1.
+			return
+		move=choice
+		moves+=1
+		remaining=Settings.RIVAL_DUEL_TIME
+		passing=null
+		cover=opponent.road_side
+		if move==BLOCK: blocks+=1
+		if move==RAM:
+			var bend := Track.curvature_at(car.s+v*Settings.RIVAL_DUEL_TIME)
+			var inside := signf(bend) if absf(bend)>.003 else signf(delta)
+			cover+=inside*opponent.half.x
+	if move==SWIPE:
+		desired=opponent.road_side-signf(delta)*car.half.x*aggression
+		limit=minf(limit,speed+1.)
+	else: desired=cover
+	if move==RAM: limit=minf(limit,speed+Settings.RIVAL_DUEL_CLOSE)
+
 func _traffic(traffic: Array,v: float) -> void:
 	limit=INF
+	_duel(v)
 	var nearest := maxf(Settings.RIVAL_MERGE,v*Settings.RIVAL_PASS)
 	var lead: RallyCar
 	var left_edge := -shoulder
@@ -188,7 +281,7 @@ func _traffic(traffic: Array,v: float) -> void:
 	if passing and (not passing.visible or _gap(passing) < -Settings.RIVAL_MERGE): passing=null
 	if passing and _gap(passing)>nearest*2.: passing=null
 	for other: RallyCar in traffic:
-		if other==car or not other.visible: continue
+		if other==car or not other.visible or (move!=RACING and other==opponent): continue
 		var gap := _gap(other)
 		if gap < -Settings.RIVAL_MERGE or gap>maxf(nearest,Settings.DRIVE_PLAN): continue
 		var delta := other.road_side-car.road_side
@@ -210,7 +303,7 @@ func _traffic(traffic: Array,v: float) -> void:
 		if separation>clearance or (speed>v and speed>2.): continue
 		if not lead or gap<_gap(lead): lead=other
 	var room_to_pass := not World.deosai or Track.passable[Track.index(car.s)]!=0 or (lead!=null and lead.linear_velocity.length()<.5)
-	if room_to_pass and not passing and lead and (v>2. or lead.linear_velocity.length()<.5):
+	if move==RACING and room_to_pass and not passing and lead and (v>2. or lead.linear_velocity.length()<.5):
 		var left := lead.road_side-clearance
 		var right := lead.road_side+clearance
 		var a := _room(left,traffic,lead)
@@ -263,9 +356,13 @@ func decide(traffic: Array,player_distance: float,eye: Vector3,v: float) -> void
 		var look := fposmod(car.s+v*Settings.DRIVE_MARGIN,Track.length)/plan.stride
 		var j := int(look)
 		var profile: PackedFloat32Array=plan.small if car.id==&"compact" else plan.speed
-		var adjust := clampf(Settings.RIVAL_BAND,0.,.04)
+		var adjust := chase
 		if Weather.snow>0.: adjust=minf(adjust,Settings.RIVAL_ICE_BAND)
-		var band := adjust*clampf((player_distance-distance())/Settings.RIVAL_GAP,-1.,1.)
+		var gap := player_distance-distance()
+		var band := adjust*clampf(gap/Settings.RIVAL_CHASE,0.,1.)
+		# A threatened leader defends. Only a hunter eases off to meet the player.
+		band+=Settings.RIVAL_DEFEND*aggression*(1.-smoothstep(0.,Settings.RIVAL_GAP,absf(gap)))
+		if hunting: band-=Settings.RIVAL_HUNT*smoothstep(Settings.RIVAL_HUNT_NEAR,Settings.RIVAL_HUNT_FAR,-gap)
 		var here := int(car.s/plan.stride)%profile.size()
 		var planned := minf(profile[here],profile[j])
 		if Weather.snow>0.:
@@ -273,7 +370,7 @@ func decide(traffic: Array,player_distance: float,eye: Vector3,v: float) -> void
 			var at := car.s/plan.stride
 			planned=minf(lerpf(profile[here],profile[(here+1)%profile.size()],at-floorf(at)),
 				lerpf(profile[j],profile[(j+1)%profile.size()],look-j))
-		target=planned*pace*(1.+band)
+		target=planned*minf(pace*(1.+band),minf(plan.push[here],plan.push[j]))
 		if distance()>=next_error:
 			next_error+=_interval()
 			duration=Settings.RIVAL_ERROR
@@ -293,9 +390,13 @@ func decide(traffic: Array,player_distance: float,eye: Vector3,v: float) -> void
 func drive(dt: float,traffic: Array,player_distance: float,eye: Vector3) -> void:
 	var v := maxf(0.,-car.global_basis.z.dot(car.linear_velocity))
 	duration-=dt
+	rest-=dt
+	remaining-=dt
+	if move!=RACING and (remaining<=0. or not can_attack): disengage()
 	if phase==0: decide(traffic,player_distance,eye,v)
 	phase=(phase+1)%INTERVAL
 	var change := Settings.RIVAL_ICE_CHANGE if Weather.snow>0. else Settings.RIVAL_CHANGE
+	if move!=RACING and Weather.snow==0.: change=Settings.RIVAL_DUEL_RATE
 	lane=move_toward(lane,desired,change*dt)
 	if assist:
 		car.pilot_offset=lane
@@ -306,6 +407,7 @@ func drive(dt: float,traffic: Array,player_distance: float,eye: Vector3) -> void
 	var aim := Track.pos_at(at)+Vector3(-dir.z,0.,dir.x)*lane
 	var delta := car.global_basis.transposed()*(aim-car.global_position)
 	var turn := clampf(atan2(delta.x,-delta.z)*Settings.DRIVE_AIM/car.steer_angle,-1.,1.)
+	if not car.on_ground: turn=0. # land with straight wheels
 	var goal := minf(minf(top,target),limit)
 	var brake := clampf((v-goal)*Settings.DRIVE_PILOT_BRAKE,0.,1.)
 	if error==3 and absf(turn)>Settings.DRIFT_TRIGGER: brake=maxf(brake,Settings.RIVAL_SLIDE)
