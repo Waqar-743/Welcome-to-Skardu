@@ -7,7 +7,7 @@ def mat(name,col=None,layer=None,rough=.7,scale=1.,mul=(1,1,1),emit=0,metal=0,no
     m=bpy.data.materials.new(name); m.use_nodes=True; n=m.node_tree.nodes; l=m.node_tree.links; b=n["Principled BSDF"]; b.inputs["Roughness"].default_value=rough; b.inputs["Metallic"].default_value=metal
     if layer is not None:
         t=n.new("ShaderNodeTexImage"); t.image=scan; g=n.new("ShaderNodeNewGeometry"); sp=n.new("ShaderNodeSeparateXYZ"); l.new(g.outputs["Position"],sp.inputs[0]); fr=[]
-        for ax in (("X","Z") if not rot else ("Z","X")):
+        for ax in ("X" if not rot else "Z"):
             mm=n.new("ShaderNodeMath"); mm.operation="MULTIPLY"; mm.inputs[1].default_value=scale; l.new(sp.outputs[ax],mm.inputs[0]); f=n.new("ShaderNodeMath"); f.operation="FRACT"; l.new(mm.outputs[0],f.inputs[0]); fr.append(f)
         d=n.new("ShaderNodeMath"); d.operation="MULTIPLY_ADD"; d.inputs[1].default_value=1/16; d.inputs[2].default_value=(15-layer)/16; l.new(fr[1].outputs[0],d.inputs[0]); c=n.new("ShaderNodeCombineXYZ"); l.new(fr[0].outputs[0],c.inputs[0]); l.new(d.outputs[0],c.inputs[1]); l.new(c.outputs[0],t.inputs[0])
         x=n.new("ShaderNodeMix"); x.data_type="RGBA"; x.blend_type="MULTIPLY"; x.inputs[0].default_value=1; l.new(t.outputs[0],x.inputs[6]); x.inputs[7].default_value=(*mul,1); l.new(x.outputs[2],b.inputs["Base Color"])
@@ -129,14 +129,15 @@ for i in range(16):
     A.paste(Image.fromarray(np.uint8(np.clip(a,0,255)),"RGBA"),((i%4)*S,(i//4)*S)); N.paste(Image.composite(n.convert("RGB"),Image.new("RGB",(S,S),(128,128,255)),n.getchannel("A")),((i%4)*S,(i//4)*S))
 A.save("out/facade_color.png"); N.save("out/facade_normal.png"); print("raqm",features.check("raqm"))
 g=lambda u,p: open(p,"wb").write(urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"asset-fetch/1.0"})).read())
-g("https://github.com/google/fonts/raw/main/ofl/notonastaliqurdu/NotoNastaliqUrdu%5Bwght%5D.ttf","u.ttf"); g("https://github.com/google/fonts/raw/main/ofl/anton/Anton-Regular.ttf","e.ttf"); g("https://github.com/google/fonts/raw/main/ofl/oswald/Oswald%5Bwght%5D.ttf","o.ttf")
-T=[("KARAKORAM GENERAL STORE","قراقرم جنرل اسٹور"),("INDUS CLOTH HOUSE","انڈس کلاتھ ہاؤس"),("KHUBANI DRY FRUIT","خوبانی ڈرائی فروٹ"),("SINDHU TEA HOUSE","سندھو چائے خانہ"),("DEOSAI TRAVELS","دیوسائی ٹریولز"),("BALTI KITCHEN","بلتی کچن"),("NEW VALLEY MEDICAL STORE","نیو ویلی میڈیکل اسٹور"),("SHIGAR HARDWARE","شگر ہارڈویئر"),("SATPARA BAKERS","سدپارہ بیکرز"),("GILGIT AUTO WORKS","گلگت آٹو ورکس"),("POPLAR BOOK DEPOT","پاپلر بک ڈپو"),("SNOW LEOPARD CRAFTS","سنو لیپرڈ کرافٹس"),("KHAPLU SHAWLS","خپلو شال ہاؤس"),("APRICOT GUEST HOUSE","ایپریکاٹ گیسٹ ہاؤس"),("K2 MOBILE CENTRE","کے ٹو موبائل سینٹر"),("BALTISTAN TAILORS","بلتستان ٹیلرز")]
+g("https://github.com/google/fonts/raw/main/ofl/anton/Anton-Regular.ttf","e.ttf"); g("https://github.com/google/fonts/raw/main/ofl/oswald/Oswald%5Bwght%5D.ttf","o.ttf")
+T=["KARAKORAM GENERAL STORE","INDUS CLOTH HOUSE","KHUBANI DRY FRUIT","SINDHU TEA HOUSE","DEOSAI TRAVELS","BALTI KITCHEN","NEW VALLEY MEDICAL STORE","SHIGAR HARDWARE","SATPARA BAKERS","GILGIT AUTO WORKS","POPLAR BOOK DEPOT","SNOW LEOPARD CRAFTS","KHAPLU SHAWLS","APRICOT GUEST HOUSE","K2 MOBILE CENTRE","BALTISTAN TAILORS"]
 P=[((20,62,92),(240,235,215)),((150,34,26),(248,232,200)),((232,196,70),(110,24,18)),((26,84,58),(240,232,200)),((236,232,222),(24,58,110)),((90,30,40),(238,210,120)),((238,238,232),(30,110,70)),((34,36,40),(236,196,80))]
 rng=np.random.default_rng(5); o=Image.new("RGB",(1024,1024))
-for i,(e,u) in enumerate(T):
+for i,e in enumerate(T):
     bg,fg=P[i%8]; m=Image.new("RGB",(1024,256),bg); d=ImageDraw.Draw(m); d.rectangle((8,8,1015,247),outline=fg,width=5)
-    fu=ImageFont.truetype("u.ttf",84); w=d.textlength(u,font=fu,direction="rtl",language="ur"); d.text((512-min(w,940)/2,-12),u,font=fu,fill=fg,direction="rtl",language="ur")
-    fe=ImageFont.truetype("e.ttf",54); w=d.textlength(e,font=fe); d.text((512-w/2,166),e,font=fe,fill=fg)
+    fe=ImageFont.truetype("e.ttf",100)
+    fe=ImageFont.truetype("e.ttf",min(140,int(93000/fe.getlength(e))))
+    d.text((512,124),e,font=fe,fill=fg,anchor="mm")
     a=np.asarray(m.resize((512,128),Image.LANCZOS)).astype(float); n=np.asarray(Image.fromarray(np.uint8(rng.random((16,64))*255)).resize((512,128),Image.BICUBIC))/255.; sp=np.asarray(Image.fromarray(np.uint8(rng.random((128,512))*255)).filter(ImageFilter.GaussianBlur(1)))/255.
     dust=np.array([150,135,112.]); k=np.clip(.12+n*.38+(np.linspace(0,1,128)[:,None]**3)*.25,0,.7)[...,None]; a=a*(1-k)+dust*k; a=np.where((sp>.72)[...,None]&(n>.55)[...,None],a*.6+40,a); o.paste(Image.fromarray(np.uint8(np.clip(a,0,255))),((i%2)*512,(i//2)*128))
 o.save("out/signs.png")

@@ -2,7 +2,6 @@
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 import numpy as np
-import subprocess
 source=Path('tools/event/input')
 out=Path('game/event')
 def read(key): return Image.open(next(source.glob('exec-'+key+'*.png')))
@@ -28,49 +27,15 @@ sheet.save(out/'crowd.webp',quality=89,method=5)
 sheet.thumbnail((900,900))
 sheet.save('/content/cutouts.png')
 
-# HarfBuzz shapes the Urdu run before FreeType draws each glyph.
-if not ImageFont.core.HAVE_RAQM:
-    subprocess.check_call('pip install -q uharfbuzz freetype-py',shell=True)
-    import uharfbuzz as hb, freetype
-def label(im,line,px,base,ink,urdu=False,center=615):
-    path=str(source/('Naskh.ttf' if urdu else 'Plex.ttf'))
-    if ImageFont.core.HAVE_RAQM or not urdu:
-        font=ImageFont.truetype(path,px)
-        ImageDraw.Draw(im).text((center,base),line,font=font,anchor='ms',fill=ink,stroke_width=1)
-        return
-    face=freetype.Face(path)
-    face.set_pixel_sizes(0,px)
-    f=hb.Font(hb.Face(open(path,'rb').read()))
-    f.scale=(px*64,px*64)
-    b=hb.Buffer()
-    b.add_str(line)
-    b.guess_segment_properties()
-    b.language='ur'
-    hb.shape(f,b)
-    x=center-sum(p.x_advance for p in b.glyph_positions)/128
-    for info,p in zip(b.glyph_infos,b.glyph_positions):
-        face.load_glyph(info.codepoint,freetype.FT_LOAD_RENDER)
-        g=face.glyph
-        bitmap=g.bitmap
-        if bitmap.width:
-            mask=Image.frombytes("L",(bitmap.width,bitmap.rows),bytes(bitmap.buffer))
-            pos=round(x+p.x_offset/64)+g.bitmap_left,round(base-p.y_offset/64)-g.bitmap_top
-            im.paste(Image.new('RGB',mask.size,ink),pos,mask)
-        x+=p.x_advance/64
+def label(im,line,px,base,ink,center=615):
+    font=ImageFont.truetype(str(source/'Plex.ttf'),px)
+    ImageDraw.Draw(im).text((center,base),line,font=font,anchor='ms',fill=ink,stroke_width=1)
 
 cloth=read('0385')
-signs=[
- ('SARFARANGA RALLY','سرفرنگا ریلی'),
- ('RIDGE TYRES','ریج ٹائر'),
- ('DUNE TEA','ٹیلہ چائے'),
- ('VALLEY DRY FRUITS','وادی کے خشک میوے'),
- ('IBEX WOOL','آئی بیکس اون'),
- ('PEAK GUEST HOUSE','پیک گیسٹ ہاؤس'),
- ('SUMMIT FUEL','سمٹ فیول'),
- ('SPRING GUIDES','بہار گائیڈز'),
- ('GLACIER SHILAJIT','گلیشیئر سلاجیت')]
+signs=['SARFARANGA RALLY','RIDGE TYRES','DUNE TEA','VALLEY DRY FRUITS','IBEX WOOL',
+       'PEAK GUEST HOUSE','SUMMIT FUEL','SPRING GUIDES','GLACIER SHILAJIT']
 board=Image.new('RGB',(1024,12*256))
-for i,(en,ur) in enumerate(signs):
+for i,en in enumerate(signs):
     y=i%4
     ys=[0,317,624,940,1254]
     base=cloth.crop((0,ys[y],1254,ys[y+1])).resize((1024,256))
@@ -79,8 +44,8 @@ for i,(en,ur) in enumerate(signs):
         hsv[:,:,0]+=np.uint8(21 if i<8 else 55)
         base=Image.fromarray(hsv,'HSV').convert('RGB')
     ink='#fff0ce' if y!=2 else '#291e12'
-    label(base,en,64,111,ink)
-    label(base,ur,78,183,ink,True)
+    size=min(103,int(71600/ImageFont.truetype(str(source/"Plex.ttf"),100).getlength(en)))
+    label(base,en,size,128+size//3,ink)
     board.paste(base,(0,256*i))
 for i in range(12):
     tile=cloth.crop((311,364,532,580)).resize((256,256))

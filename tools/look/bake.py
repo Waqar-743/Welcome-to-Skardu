@@ -96,12 +96,11 @@ def sprites():
     save(crowd,EVENT/'crowd.webp',quality=88)
     crowd.resize((720,720)).save('/content/coats.png')
 
-def text(im,xy,line,size,ink,urdu=False):
-    font = ImageFont.truetype('tools/event/input/'+('Naskh' if urdu else 'Plex')+'.ttf',size)
-    assert ImageFont.core.HAVE_RAQM, 'install Pillow with libraqm'
+def text(im,xy,line,size,ink):
+    font = ImageFont.truetype('tools/event/input/Plex.ttf',size)
     d = ImageDraw.Draw(im)
     a,b,c,e = d.textbbox((0,0),line,font=font)
-    d.text((xy[0]-(c+a)/2,xy[1]-(e+b)/2),line,font=font,fill=ink,stroke_width=1 if urdu else 0)
+    d.text((xy[0]-(c+a)/2,xy[1]-(e+b)/2),line,font=font,fill=ink)
 
 def lettermarks():
     icons.ART = Path('tools/look/icons')
@@ -116,7 +115,7 @@ def lettermarks():
                    L="M0 0H13V52H31V64H0Z",D="M0 0H27L36 9V55L27 64H0ZM13 11V53H23V11Z",
                    E="M0 0H34V11H13V26H30V37H13V53H34V64H0Z",
                    O="M8 0H30L38 8V56L30 64H8L0 56V8ZM13 11V53H25V11Z",I="M0 0H14V64H0Z")
-    for r,(id,ur) in enumerate([('sarfaranga','سرفرنگہ'),('deosai','میدان دیوسائی')]):
+    for r,id in enumerate(['sarfaranga','deosai']):
         mark = Image.new('RGBA',(960,240))
         x,paths = 12,[]
         for letter in ('DEOSAI PLAINS' if id=='deosai' else id.upper()):
@@ -128,21 +127,19 @@ def lettermarks():
         width = min(952,int((x-6)*2.08))
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="133" viewBox="0 0 {x-6} 64"><g fill="#fff5dd" fill-rule="evenodd" transform="skewX(-10)">{"".join(paths)}</g></svg>'
         en = Image.open(BytesIO(cairosvg.svg2png(bytestring=svg.encode())))
-        mark.paste(en,(0,3))
-        text(mark,(width/2,187),ur,78,'#ffa54e',True)
+        mark.paste(en,(0,32))
+        ImageDraw.Draw(mark).rectangle((0,190,width,200),fill='#ffa54e')
         save(mark,UI/('title_'+id+'.webp'),lossless=True)
         screen.paste(mark,(0,r*240),mark)
     screen.save('/content/icons.png')
 
 def banners():
     sheet = Image.new('RGB',(1024,3072))
-    labels = [('DEOSAI RALLY','دیوسائی ریلی'),('CHECK POST','چیک پوسٹ'),
-              ('SHEOSAR LAKE','شیوسر جھیل'),('HIGH PLAINS','بلند میدان'),
-              ('SKARDU','سکردو'),('BALTISTAN','بلتستان'),
-              ('DEOSAI','دیوسائی'),('WILD MEADOWS','سبزہ زار'),('SLOW DOWN','آہستہ چلیں')]
+    labels = ['DEOSAI RALLY','CHECK POST','SHEOSAR LAKE','HIGH PLAINS','SKARDU',
+              'BALTISTAN','DEOSAI','WILD MEADOWS','SLOW DOWN']
     colors = ['#114c55','#384b31','#9b391f','#254862','#873630','#997031','#334f42','#813621','#4a3938']
     paper,gold = '#ffefcb','#ffae47'
-    for j,(en,ur) in enumerate(labels):
+    for j,en in enumerate(labels):
         tile = Image.new('RGB',(1024,256),colors[j])
         d = ImageDraw.Draw(tile)
         for y,h in [(13,1),(243,-1)]:
@@ -154,8 +151,8 @@ def banners():
             d.polygon([(side+114,119),(side+146,73),(side+183,124),(side+143,105),(side+136,127)],paper)
             for y in [189,201]:
                 d.line((side+53,y,side+196,y),paper,width=4)
-        text(tile,(512,86),en,67,paper)
-        text(tile,(512,170),ur,74,gold,True)
+        size=min(106,int(55800/ImageFont.truetype("tools/event/input/Plex.ttf",100).getlength(en)))
+        text(tile,(512,128),en,size,paper)
         sheet.paste(tile,(0,256*j))
     for i in range(12):
         tile = Image.new('RGB',(256,256),'#d9521b' if not i else '#155060')

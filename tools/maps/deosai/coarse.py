@@ -64,6 +64,6 @@ for kind in ['flora','roads']:
     (OUT/f'{kind}.bin').write_bytes(b'')
     (OUT/f'{kind}_index.json').write_text('{}')
 world=dict(size=16384,cell=8,n=2049,base=BASE,origin_utm=[CX,CY],origin_lonlat=lonlat(CX,CY),
-           landmarks=[dict(id='sheosar',name='Sheosar Lake',name_ur='شیوسر جھیل',kind='lake',
+           landmarks=[dict(id='sheosar',name='Sheosar Lake',kind='lake',
                            lat=34.99139,lon=75.23667,x=XC,y=level,z=ZC)])
 (OUT/'world.json').write_text(json.dumps(world,indent=2))

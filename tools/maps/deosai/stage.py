@@ -19,7 +19,7 @@ def zone(at, interval, margin):
 def description():
     origin = lonlat(CX,CY)
     section=lambda pair: [dict(s0=pair[0],s1=pair[1])]
-    return dict(id='deosai',title='Deosai Plains',title_ur='میدان دیوسائی',subtitle='Sheosar Lake',
+    return dict(id='deosai',title='Deosai Plains',subtitle='Sheosar Lake',
                 base=BASE,length=length,half_width=3.5,difficulty='Difficult',day=DAY,power_scale=.82,
                 latitude=origin[1],longitude=origin[0],crests=sorted(jumps+[2530,4850,5840]),
                 bumps=[wash[0]],washboard=section(wash),

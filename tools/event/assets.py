@@ -16,32 +16,11 @@ icons=read('b78f').resize((1200,1200))
 for i,name in enumerate('weather_clear weather_rain weather_snow settings jeep pickup suv car camera gearbox ghost volume gold silver bronze stopwatch'.split()):
  x,y=i%4,i//4
  icons.crop(([0,322,612,899][x],[0,315,595,885][y],[322,612,899,1200][x],[315,595,885,1200][y])).resize((96,96)).save('out/ui/icon_'+name+'.webp',lossless=True)
-for key,en,ur in [('tea','DUNE TEA','ٹیلہ چائے'),('gate','SARFARANGA RALLY','سرفرنگا ریلی'),('wool','SNOW WOOL','برف اون')]:
+for key,en in [('tea','DUNE TEA'),('gate','SARFARANGA RALLY'),('wool','SNOW WOOL')]:
  im=read('3846').resize((1024,320))
  d=ImageDraw.Draw(im)
- for line,font,size,y in [(en,'Plex',62,115),(ur,'Naskh',76,209)]:
-  if font=="Naskh" and not ImageFont.core.HAVE_RAQM:
-   import uharfbuzz as hb,freetype
-   file='input/Naskh.ttf'
-   face=freetype.Face(file)
-   face.set_pixel_sizes(0,size)
-   ff=hb.Font(hb.Face(open(file,'rb').read()))
-   ff.scale=(size*64,size*64)
-   buf=hb.Buffer()
-   buf.add_str(line)
-   buf.guess_segment_properties()
-   hb.shape(ff,buf)
-   x=622-sum(p.x_advance for p in buf.glyph_positions)/128
-   for info,p in zip(buf.glyph_infos,buf.glyph_positions):
-    face.load_glyph(info.codepoint,freetype.FT_LOAD_RENDER)
-    glyph=face.glyph
-    b=glyph.bitmap
-    if b.width:
-     mask=Image.frombytes("L",(b.width,b.rows),bytes(b.buffer))
-     im.paste('#143942',(round(x+p.x_offset/64)+glyph.bitmap_left,round(y+18-p.y_offset/64)-glyph.bitmap_top,round(x+p.x_offset/64)+glyph.bitmap_left+b.width,round(y+18-p.y_offset/64)-glyph.bitmap_top+b.rows),mask)
-    x+=p.x_advance/64
-   continue
-  d.text((622,y),line,font=ImageFont.truetype('input/'+font+'.ttf',size),anchor='mm',fill='#143942',stroke_width=1)
+ size=76 if key=='gate' else 104
+ d.text((622,156),en,font=ImageFont.truetype('input/Plex.ttf',size),anchor='mm',fill='#143942',stroke_width=2)
  im.save('out/event/'+key+'.webp',quality=90)
 if '--images' in sys.argv:sys.exit()
 import numpy as np,subprocess as sp
