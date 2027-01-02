@@ -29,10 +29,10 @@ Use the arrows and Enter or the mouse in menus. The game pauses when the window 
 | Key | Action |
 |---|---|
 | W / S or ↑ / ↓ | Accelerate / brake and reverse |
-| A / D or ← / → | Steer |
-| Tap Space or S while steering at speed, then hold W | Drift. Steer the other way to tighten or end it |
+| A / D or ← / → | Steer without drifting |
+| Space + left or right (A / D or arrow keys) | Drift |
 | W / S and A / D in the air | Tilt and turn the car before landing |
-| Hold W + A or D from low speed | Spin 360° |
+| W + Space + A or D at low speed | Spin in place |
 | Space or Shift | Handbrake |
 | C | Switch between chase, far, driver's seat, bonnet and over the shoulder |
 | X | Look back |
@@ -54,7 +54,7 @@ Press **M** in the main menu or choose **Change map**.
 | Lap | 5.0 km | 6.48 km around Sheosar Lake |
 | Track | 10 m wide, sand and dunes | 7 m wide jeep track, three hairpins, climbs up to 17% |
 | Hazards | Deep sand, jumps | Three fords, peat mud, washboard, boulders, an exposed shelf |
-| Engine | Full power | 82%, for the thin air |
+| Engine | Full power | 97%, for the thin air |
 
 Deosai downloads only when you first choose it (about 29 MB). Fords slow the car and leave the brakes wet for a few seconds, so brake early on the far bank. The co-driver and a sign on the screen announce each hazard. Each map keeps its own best times and ghosts.
 
@@ -64,8 +64,9 @@ Choose from four 4×4s and clear, rainy or snowy weather. Race 1 to 5 rivals ove
 
 - Moving before GO costs 5 seconds.
 - Pass between every pair of flags. If you miss a checkpoint, go back through it or the lap won't count.
-- You can drive anywhere. Sand has less grip and slows you down by about 10%.
-- Hard hits reduce health and engine power. At zero health, restart or, on Easy, return to the last checkpoint (+10 seconds).
+- Rivals race for position. They block, lean on your car and ram it, rarely on Easy. On Hard two can attack at once. They leave you alone in the tightest bends, fords and boulder fields.
+- You can drive anywhere, but open ground away from the road holds the car to about 100 km/h.
+- Hard hits reduce health and engine power. A crash above 115 km/h wrecks the car. At zero health, restart or, on Easy, return to the last checkpoint (+10 seconds).
 
 The browser saves best times by car, weather, laps and difficulty, separately for races and time trials.
 
