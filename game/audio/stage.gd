@@ -15,7 +15,7 @@ func _ready():
 	add_child(voice)
 	add_child(cue)
 	if r.testing: return
-	var names="theme crowd cheer2 cheer3 good_pace keep_pushing on_track well_done last_sector murmur flags river rain snow wind beep go get_ready tay_yaar shah_baash checkpoint new_record stage_complete crest bumps tightens".split(" ")
+	var names="theme crowd cheer2 cheer3 good_pace keep_pushing on_track well_done last_sector murmur flags river rain snow wind beep go get_ready checkpoint new_record stage_complete crest bumps tightens".split(" ")
 	if World.deosai: names.append_array(["ford","mud","rocks","hairpin_left","hairpin_right","narrow"])
 	for side in ["left_","right_"]:
 		for i in range(1,7): names.append(side+str(i))
@@ -57,7 +57,7 @@ func reset():
 	voice.stop()
 
 func play(key,speech=false):
-	if World.deosai and speech and key in ["checkpoint","good_pace","keep_pushing","shah_baash","on_track","well_done","last_sector"]:
+	if World.deosai and speech and key in ["checkpoint","good_pace","keep_pushing","on_track","well_done","last_sector"]:
 		if hazard or voice.playing: return
 	if not clips.has(key) or (speech and not r.prefs[7]): return
 	var p=voice if speech else cue
