@@ -229,8 +229,8 @@ func _process(dt: float) -> void:
 		if measured:
 			slip=car.wheel_slip[i]
 			surfaces[i]=car.wheel_surface[i]
-			if has_scrub and car.guided and car.rotation_help>0.:
-				# Front wheels cut a furrow even under automatic countersteer.
+			if i>=2 and has_scrub and car.guided and car.rotation_help>0.:
+				# The powered rear axle throws the plume during countersteer.
 				var shear: Vector3 = car.wheel_scrub[i]
 				var cut := smoothstep(0.,Settings.DRIVE_SIDE_REF,shear.length())
 				slip=maxf(slip,car.rotation_help*maxf(cut,car.slip))

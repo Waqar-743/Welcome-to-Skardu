@@ -23,16 +23,14 @@ var wheel_scrub := PackedVector3Array()
 var keys := Controls.new()
 var demand_input := Vector3.ZERO
 var guided := false
+var extra_grip := 1. # rivals only, by difficulty
 var guidance := 0.
 var turn_grip := 0.
 var drift_side := 0.
 var drift_target := 0.
 var drift_tail := 0.
-var drift_entry := 0.
 var drift_exit := 0.
-var full_lock := 0.
-var lift_time := 0.
-var lift_side := 0.
+var opposite_time := 0.
 var spin_ready := true
 var landing_time := 0.
 var landing_loss := 0.
@@ -60,6 +58,7 @@ var command: Variant = null
 var audio := preload("car_audio.gd").new()
 var wheel_spin := PackedFloat32Array([0,0,0,0])
 var normals := PackedVector3Array()
+var launch := 0.
 var spring := 0.
 var damper := 0.
 var rotation_help := 0.
@@ -117,6 +116,7 @@ func setup(key: StringName) -> void:
 	half = Vector2(float(spec[9])+.16,spec[11])
 	mass = spec[7]
 	var index: int = DATA.find(spec)
+	launch = Settings.DRIVE_LAUNCH[index]
 	spring = Settings.SPRING_RATE[index]
 	damper = Settings.SPRING_DAMP[index]
 	normals.resize(4)
@@ -131,6 +131,7 @@ func _ready() -> void:
 	if effects_level<2: set_process_input(false)
 	if wheels.is_empty(): setup(id)
 	can_sleep = false
+	continuous_cd = true
 	collision_layer = 4
 	collision_mask = 6 if racing else 2
 	linear_damp_mode = DAMP_MODE_REPLACE
@@ -228,8 +229,7 @@ func shift(g: int) -> void:
 	shift_timer = Settings.DRIVE_SHIFT
 
 func jump_marks() -> Variant:
-	if "jumps" in Track: return Track.get("jumps")
-	return World.map_data.crests
+	return Track.baked_jumps
 
 func pilot(v: float) -> Vector3:
 	var ahead := Track.preview(maxf(v,0))
@@ -250,8 +250,9 @@ func pilot(v: float) -> Vector3:
 		var gap := wrapf(crest-s,-Track.length*.5,Track.length*.5)
 		if gap>Settings.DRIVE_APPROACH or gap < -Settings.DRIVE_RUNOUT: continue
 		var jump_limit := Settings.DRIVE_SHORT_JUMP if id==&"compact" else Settings.DRIVE_JUMP
-		if absf(crest-World.map_data.tight_crest)<Settings.DRIVE_APPROACH: jump_limit = Settings.DRIVE_TIGHT_JUMP
 		target = minf(target,jump_limit)
+	var tight: float = World.map_data.tight_crest-s
+	if tight> -Settings.DRIVE_RUNOUT and tight<Settings.DRIVE_APPROACH: target = minf(target,Settings.DRIVE_TIGHT_JUMP)
 	for j in range(0,Settings.DRIVE_PLAN+1,Settings.DRIVE_STRIDE):
 		var curve := absf(Track.curvature_at(s+j))
 		var limit := (Settings.DRIVE_CORNER+Settings.DRIVE_ICE_CORNER*Weather.snow)*grip/maxf(curve,.001)
@@ -305,11 +306,9 @@ func drive(v: float,dt: float) -> float:
 	if is_zero_approx(input.x): rate = Settings.DRIVE_CENTER
 	if guided:
 		rate = lerpf(Settings.DRIVE_BITE,Settings.DRIVE_BUILD,absf(steer))
+		rate *= 1.-Settings.DRIVE_SOFTEN*smoothstep(Settings.DRIVE_GUIDE,Settings.DRIVE_CRUISE,absf(v))
 		if input.x*steer<0.: rate = Settings.DRIVE_CHANGE
 		elif absf(input.x)<absf(steer): rate = Settings.DRIVE_RETURN
-		if throttle>Settings.DRIFT_FULL_KEY and demand_input.y<Settings.DRIVE_AUTO_GAS and gear>0:
-			lift_time = Settings.DRIFT_FLICK
-			lift_side = steer
 	steer = move_toward(steer,input.x,dt*rate)
 	throttle = move_toward(throttle,input.y,dt*Settings.DRIVE_GAS)
 	brake_amount = move_toward(brake_amount,input.z,dt*Settings.DRIVE_BRAKE_RATE)
@@ -327,9 +326,9 @@ func drive(v: float,dt: float) -> float:
 		revs += flare*throttle*Settings.DRIVE_FLARE
 	rpm = lerpf(rpm,clampf(revs,Settings.DRIVE_IDLE,redline),dt*Settings.DRIVE_RESPONSE)
 	var torque := float(spec[5])*Settings.DRIVE_TORQUE*(1.-Settings.DRIVE_TAPER*pow((rpm-Settings.DRIVE_PEAK)/Settings.DRIVE_BAND,2))
-	var power := torque*ratio*Settings.DRIVE_FINAL*clutch*throttle*lerpf(Settings.DRIVE_LAUNCH,1.,smoothstep(Settings.DRIVE_LOW,Settings.DRIVE_HIGH,absf(v)))
+	var power := torque*ratio*Settings.DRIVE_FINAL*clutch*throttle*lerpf(launch,1.,smoothstep(Settings.DRIVE_LOW,Settings.DRIVE_HIGH,absf(v)))
 	power *= 1.-smoothstep(redline-Settings.DRIVE_LIMIT_BAND,redline,coupled)
-	if World.deosai: power *= World.map_data.power_scale
+	if World.deosai: power *= lerpf(1.,World.map_data.power_scale,Settings.DRIVE_ALTITUDE)
 	return power*maxf(0.,power_scale)-signf(v)*clutch*mass*(1.-throttle)*absf(ratio)*Settings.DRIVE_OVERRUN
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -347,80 +346,72 @@ func _reset_drift() -> void:
 	drift_side = 0.
 	drift_target = 0.
 	drift_tail = 0.
-	drift_entry = 0.
 	drift_exit = 0.
-	full_lock = 0.
-	lift_time = 0.
-	lift_side = 0.
+	opposite_time = 0.
 	guidance = 0.
 
-func _drift(v: float,speed: float,beta: float,dt: float) -> void:
+func _drift(speed: float,beta: float,dt: float) -> void:
 	var key := demand_input.x
-	var gas := demand_input.y
-	var braking := demand_input.z>Settings.DRIVE_AUTO_BRAKE
-	var full := absf(key)>=Settings.DRIFT_FULL_KEY and gas>=Settings.DRIFT_FULL_KEY
-	var soft := surface>=Settings.DRIFT_DIRT or Weather.wetness>0. or Weather.snow>0.
-	full_lock = full_lock+dt if full and soft and drift_side==0. and on_ground else 0.
-	lift_time = maxf(0.,lift_time-dt)
-	drift_entry = maxf(0.,drift_entry-dt)
-	var flick := lift_time>0. and lift_side*key < -Settings.DRIFT_TRIGGER
-	if on_ground and v>Settings.DRIFT_START and absf(key)>Settings.DRIFT_TRIGGER and (hand or braking or flick or full_lock>=Settings.DRIFT_COMMIT):
-		drift_side = signf(key)
-		drift_entry = Settings.DRIFT_TAP
-		lift_time = 0.
-	var powered := gas>Settings.DRIVE_AUTO_GAS and power_scale>0.
-	if drift_side==0. and powered and key!=0. and drift_exit>Settings.DRIFT_EXIT-Settings.DRIFT_SWAP:
-		drift_side = signf(drift_tail)
-	if drift_side!=0. and key!=0. and (drift_entry>0. or powered or braking or hand) and speed>Settings.DRIFT_START-Settings.DRIFT_KEEP:
-		drift_exit = Settings.DRIFT_EXIT
-		var trim := Settings.DRIFT_TRIM if drift_side*key<0. else absf(key)
-		var angle := Settings.DRIFT_HAND if hand or braking else Settings.DRIFT_BASE+Settings.DRIFT_POWER*throttle
-		drift_target = drift_side*trim*(angle+Settings.DRIFT_SAND*surface)
+	var soft := maxf(surface,maxf(Weather.wetness,Weather.snow))
+	var minimum := Settings.DRIFT_START-Settings.DRIFT_KEEP if drift_side!=0. else Settings.DRIFT_START
+	if hand and absf(key)>Settings.DRIFT_TRIGGER and speed>minimum and (on_ground or drift_side!=0.):
+		# A short countersteer trims the slide. Hold it to change sides.
+		opposite_time = opposite_time+dt if key*drift_side<0. else 0.
+		if drift_side==0. or opposite_time>=Settings.DRIFT_SWAP:
+			drift_side = signf(key)
+			opposite_time = 0.
+		var trim := Settings.DRIFT_TRIM if opposite_time>0. else absf(key)
+		drift_target = drift_side*trim*(Settings.DRIFT_BASE+Settings.DRIFT_POWER*throttle+Settings.DRIFT_SAND*soft)
+		drift_exit = Settings.DRIFT_EXIT+Settings.DRIFT_WET_EXIT*soft
 	else:
 		if drift_side!=0.: drift_tail = beta
 		drift_side = 0.
+		opposite_time = 0.
 		drift_exit = maxf(0.,drift_exit-dt)
 		drift_target = drift_tail*smoothstep(Settings.DRIFT_EXIT-Settings.DRIFT_UNWIND,Settings.DRIFT_EXIT,drift_exit)
-	rotation_help = smoothstep(0.,Settings.DRIFT_EXIT*.25,drift_exit)*(1.-donut)
+	rotation_help = smoothstep(0.,Settings.DRIFT_UNWIND,drift_exit)*(1.-donut)
 
 func _slide_inputs(v: float,speed: float,side: float,beta: float,grip: float,dt: float) -> void:
-	var active: bool = controls_enabled and not wading and (not autopilot or command != null)
-	var braking := brake_amount*smoothstep(Settings.DRIFT_TRIGGER,1.,absf(steer))*smoothstep(Settings.DRIFT_START,Settings.DRIFT_FULL,v+loose*Settings.DRIFT_KEEP)
-	if not active: braking = 0.
+	# Only a rival command can deliberately upset the rear axle on the foot brake.
+	var braking := 0.
+	if command!=null and controls_enabled and not wading:
+		braking = brake_amount*smoothstep(Settings.DRIFT_TRIGGER,1.,absf(steer))*smoothstep(Settings.DRIFT_START,Settings.DRIFT_FULL,v+loose*Settings.DRIFT_KEEP)
 	loose = move_toward(loose,braking,dt*(Settings.DRIFT_ATTACK if braking>loose else Settings.DRIFT_RELEASE))
-	lock_amount = move_toward(lock_amount,1. if hand else 0.,dt*(Settings.DRIFT_ATTACK if hand else Settings.DRIFT_RELEASE))
-	var spin_key := smoothstep(Settings.DRIFT_DONUT_KEY,1.,minf(absf(steer),throttle))
-	spin_key *= (1.-smoothstep(Settings.DRIFT_DONUT_LOW,Settings.DRIFT_DONUT_HIGH,speed))*(1.-brake_amount)
-	if not active or gear<=0 or hand or power_scale<=0.: spin_key = 0.
-	if guided:
-		# A sustained fast bend must not become a donut as the car slows.
-		if minf(absf(demand_input.x),demand_input.y)<Settings.DRIFT_DONUT_KEY:
-			spin_ready = true
-		elif speed>=Settings.DRIFT_DONUT_HIGH or drift_exit>0.:
-			spin_ready = false
-		if not spin_ready: spin_key = 0.
+	var active := guided and not wading and gear>0
+	if active:
+		_drift(speed,beta,dt)
+	elif guidance>0. or drift_exit>0.:
+		_reset_drift()
+	var spin_key := 0.
+	if not hand or minf(absf(demand_input.x),demand_input.y)<Settings.DRIFT_DONUT_KEY:
+		spin_ready = true
+	elif speed>=Settings.DRIFT_DONUT_HIGH or drift_exit>0.:
+		spin_ready = false
+	elif active and spin_ready and power_scale>0.:
+		spin_key = smoothstep(Settings.DRIFT_DONUT_KEY,1.,minf(absf(steer),throttle))
+		spin_key *= (1.-smoothstep(Settings.DRIFT_DONUT_LOW,Settings.DRIFT_DONUT_HIGH,speed))*(1.-brake_amount)
 	donut = move_toward(donut,spin_key,dt*(Settings.DRIFT_DONUT_IN if spin_key>donut else Settings.DRIFT_DONUT_OUT))
-	if guided and active and gear>0:
-		_drift(v,speed,beta,dt)
+	# A straight handbrake locks the axle. A powered drift lets it spin instead.
+	var lock_rear := hand and drift_side==0. and spin_key==0.
+	lock_amount = move_toward(lock_amount,1. if lock_rear else 0.,dt*(Settings.DRIFT_ATTACK if lock_rear else Settings.DRIFT_RELEASE))
+	if active:
 		guidance = smoothstep(Settings.DRIVE_WALK,Settings.DRIVE_GUIDE,v)*(1.-donut)
 		turn_grip = grip*(1.-Settings.DRIVE_SAND_LOSS*surface)
-		# Slip is relative to the moving front axle. At zero input the
-		# rolling direction follows that axle even during a large slide.
+		# Use slip relative to the moving front axle when turning. Centre
+		# the wheels on release unless we are countersteering a slide.
 		var yaw := -angular_velocity.dot(global_basis.y)
 		var flow := atan2(side+yaw*float(spec[10]),maxf(v,Settings.DRIVE_SIDE_REF))
 		# At 1.8 widths past the knee the exponential reaches 95% of grip.
 		var peak := turn_grip*(Settings.DRIVE_KNEE+(1.-Settings.DRIVE_KNEE)*Settings.DRIVE_SLIP_PEAK)/Settings.DRIVE_FRONT
-		var aim := lerpf(steer*Settings.DRIVE_LOCK,flow+steer*peak,guidance)
+		var aim := lerpf(steer*Settings.DRIVE_LOCK,flow*maxf(absf(steer),rotation_help)+steer*peak,guidance)
 		road_angle = clampf(aim,-Settings.DRIVE_LOCK,Settings.DRIVE_LOCK)
 		return
-	if guidance>0. or drift_exit>0. or lift_time>0.: _reset_drift()
 	# Pilot and rival commands already encode a wheel angle via steer_angle.
-	var intent := maxf(loose,lock_amount if active else 0.)
-	rotation_help = maxf(intent,move_toward(rotation_help,0.,dt*Settings.DRIFT_FADE))
+	rotation_help = maxf(loose,move_toward(rotation_help,0.,dt*Settings.DRIFT_FADE))
 	var counter := clampf(beta*Settings.DRIFT_COUNTER*rotation_help,-steer_angle,steer_angle)
 	road_angle = clampf(steer*steer_angle-counter,-steer_angle,steer_angle)
 
-func _balance(b: Basis,v: float,side: float,beta: float,support: float,traction: Vector3,moment: float,work: float) -> void:
+func _balance(b: Basis,v: float,side: float,beta: float,support: float,traction: Vector3,moment: float) -> void:
 	var yaw := -angular_velocity.dot(b.y)
 	var damping := lerpf(Settings.DRIFT_YAW,Settings.DRIFT_HAND_YAW,lock_amount)
 	var twist := -yaw*damping*mass
@@ -439,24 +430,38 @@ func _balance(b: Basis,v: float,side: float,beta: float,support: float,traction:
 		apply_central_force(-pull*mass*donut*planted)
 		twist = lerpf(twist,(steer*Settings.DRIFT_DONUT_RATE-yaw)*inertia.y*Settings.DRIFT_RESPONSE,donut)
 	if guidance>0. and planted>0.:
-		var speed := sqrt(v*v+side*side)
-		var rate := steer*turn_grip*9.81*Settings.DRIVE_TURN/speed
-		var rear_slip := beta+yaw*float(spec[10])/speed
-		rate -= (rear_slip-steer*turn_grip/Settings.DRIVE_REAR)*Settings.DRIVE_ALIGN
+		var speed := maxf(Settings.DRIVE_SIDE_REF,sqrt(v*v+side*side))
+		# Follow the turn actually made by the tyres. At the grip limit the
+		# path opens up instead of the body continuing to rotate on its own.
+		var path := (v*traction.dot(b.x)+side*traction.dot(b.z))/(mass*speed*speed)
+		# With the wheels straight, following lateral tyre noise would
+		# amplify tiny left/right load differences during launch.
+		path *= maxf(rotation_help,smoothstep(0.,Settings.DRIFT_TRIGGER,absf(steer)))
+		var target := lerpf(steer*Settings.DRIVE_SLIP,drift_target,rotation_help)
+		var follow := lerpf(Settings.DRIVE_ALIGN,Settings.DRIFT_FOLLOW,rotation_help)
+		var rate := path+clampf((target-beta)*follow,-Settings.DRIFT_RATE,Settings.DRIFT_RATE)
 		var correction := (rate-yaw)*Settings.DRIVE_YAW
-		if rotation_help>0.:
-			# Beta changes by body yaw minus the rotation of the velocity.
-			# Feed that rotation forward so power can sustain a curved slide.
-			var path := (v*traction.dot(b.x)+side*traction.dot(b.z))/(mass*speed*speed)
-			rate = path+clampf((drift_target-beta)*Settings.DRIFT_FOLLOW,-Settings.DRIFT_RATE,Settings.DRIFT_RATE)
-			correction = lerpf(correction,(rate-yaw)*Settings.DRIFT_CONTROL,rotation_help)
-			var carry := rotation_help*throttle*Settings.DRIFT_CARRY*work/(speed*speed)
-			apply_central_force((b.x*side-b.z*v)*carry*planted*minf(power_scale,1.))
+		if drift_side!=0. and throttle>0.:
+			# Feed power along the path to offset scrub, keeping drag and braking.
+			var direction := (b.x*side-b.z*v)/speed
+			var carry := -mass*speed*Settings.DRIFT_DRAG-traction.dot(direction)
+			apply_central_force(direction*carry*planted*throttle*minf(power_scale,1.)*(1.-brake_amount))
 		# Blend the measured tyre moment towards the requested yaw acceleration.
 		twist = lerpf(twist,correction*inertia.y-moment,guidance*(1.-Settings.DRIVE_NATURAL*(1.-rotation_help)))
 	if guided and planted>0. and not wading:
-		var lever := Settings.SPRING_TRANSFER+rotation_help*Settings.SPRING_SLIDE
-		apply_torque((-b.y*lever).cross(traction))
+		# At walking speed, turn around the rear axle without letting full
+		# parking lock pull the body sideways as the clutch takes up.
+		if gear>0 and v>=0. and v<Settings.DRIVE_SIDE_REF and not hand and donut==0.:
+			var parking := 1.-smoothstep(Settings.DRIVE_GUIDE,Settings.DRIVE_SIDE_REF,v)
+			var rate := v*tan(steer*Settings.DRIVE_LOCK)/(2.*float(spec[10]))
+			var force := mass*(v*yaw-side*Settings.DRIVE_PARK_ALIGN)-traction.dot(b.x)
+			apply_central_force(b.x*force*parking*planted)
+			twist = lerpf(twist,(rate-yaw)*inertia.y*Settings.DRIVE_YAW-moment,parking)
+		# Raise the effective roll centre while preserving pitch on the brakes.
+		apply_torque(-b.z*traction.dot(b.x)*Settings.SPRING_STABILITY-b.x*traction.dot(b.z)*Settings.SPRING_TRANSFER)
+	elif extra_grip>1.:
+		# A rival with extra grip would otherwise roll over on landing.
+		apply_torque(-b.z*traction.dot(b.x)*Settings.SPRING_STABILITY)
 	apply_torque(-b.y*twist*planted-b.z*angular_velocity.dot(b.z)*mass*Settings.SPRING_ROLL_DAMP*planted)
 	if support<mass*Settings.SPRING_LIGHT and not wading:
 		var ahead := global_position+linear_velocity*Settings.SPRING_AHEAD
@@ -485,7 +490,7 @@ func _physics_process(dt: float) -> void:
 	var rival := effects_level<2
 	var tangent := Vector3.ZERO
 	if rival:
-		# Each tick moves at most 0.58 m. Project from the last known point.
+		# At 178 km/h each 60 Hz tick covers 0.83 m, below either map's 2 m step. Project from the last known point.
 		tangent = Track.dir_at(s)
 		var offset := global_position-Track.pos_at(s)
 		s = fposmod(s+clampf(offset.x*tangent.x+offset.z*tangent.z,-Track.step,Track.step),Track.length)
@@ -552,6 +557,9 @@ func _physics_process(dt: float) -> void:
 	if World.deosai:
 		resistance = Settings.DRIVE_ROLL+Settings.MAP_GRAVEL_ROLL+surface*Settings.MAP_TURF_ROLL+wet_sample*Settings.DRIVE_WATER
 		if mud: resistance += Settings.MAP_MUD_DRAG*(1.+Weather.wetness)
+	if not rival:
+		var limit := Settings.DRIVE_WILD_SPEED/3.6
+		resistance += Settings.DRIVE_WILD*smoothstep(Settings.DRIVE_WILD_EDGE.x,Settings.DRIVE_WILD_EDGE.y,absf(road_side)-Track.half_width)*smoothstep(limit.x,limit.y,speed)
 	var rated := float(spec[8])/3.6
 	var scale_factor := maxf(power_scale,Settings.DRIVE_MIN_SCALE)
 	var coefficient := Settings.DRIVE_DRAG+Settings.DRIVE_EXTRA_DRAG*smoothstep(Settings.DRIVE_DRAG_START,1.,speed/(rated*scale_factor))
@@ -563,11 +571,13 @@ func _physics_process(dt: float) -> void:
 	var skid := 0.
 	var grip := ground_grip()*float(spec[6])*Settings.DRIVE_MU
 	if mud: grip *= 1.-Settings.MAP_MUD_LOSS
+	grip *= extra_grip
 	if guided: grip *= 1.+Settings.DRIVE_KEEN*absf(steer)*(1.-maxf(rotation_help,loose))*(1.-lock_amount)*(1.-donut)
 	_slide_inputs(v,speed,lateral,beta,grip,dt)
+	if guided and drift_side==0.:
+		force *= 1.-Settings.DRIVE_SHED*steer*steer*smoothstep(Settings.DRIVE_GUIDE,Settings.DRIVE_PUSH,v)
 	var traction := Vector3.ZERO
 	var moment := 0.
-	var work := 0.
 	var scrub := Settings.DRIVE_SCRUB-Settings.DRIVE_WET_SCRUB*Weather.wetness-Settings.DRIVE_ICE_SCRUB*Weather.snow
 	var com := b*center_of_mass
 	var front := (-b.z).rotated(b.y,-road_angle)
@@ -631,13 +641,21 @@ func _physics_process(dt: float) -> void:
 		if ratio>0.: flare = maxf(flare,spinning)
 		var sliding := smoothstep(Settings.DRIFT_SKID_START,Settings.DRIFT_SKID_FULL,absf(angle))
 		wheel_slip[i] = maxf(sliding,spinning*smoothstep(Settings.DRIFT_SKID_LOW,Settings.DRIFT_SKID_HIGH,speed))
+		if guided and donut==0.:
+			wheel_slip[i] *= rotation_help
 		skid = maxf(skid,wheel_slip[i])
 		if guided:
+			# At parking speed avoid spending launch torque scrubbing the
+			# steered tyres across the ground while the body pivots.
+			if not rear and not hand and v>=0. and v<Settings.DRIVE_SIDE_REF:
+				var scrub_drag := maxf(0.,right.dot(b.z)*tyre.y*load)
+				var assist := 1.-smoothstep(Settings.DRIVE_WALK,Settings.DRIVE_SIDE_REF,v)
+				apply_central_force(-b.z*scrub_drag*assist*throttle*minf(power_scale,1.))
 			var contact := (forward*tyre.x+right*tyre.y)*load
 			wheel_scrub[i] = right*side+forward*(along-wheel_speed[i])
 			traction += contact
 			moment -= (arm-com).cross(contact).dot(b.y)
-			work -= load*tyre.y*side
+		elif extra_grip>1.: traction += right*tyre.y*load
 		apply_force((n+forward*tyre.x+right*tyre.y)*load,arm)
 	if support>0.:
 		apply_central_force(-linear_velocity*mass*resistance/maxf(Settings.DRIVE_ROLL_REF,speed)*minf(1.,support/(mass*9.81)))
@@ -661,7 +679,9 @@ func _physics_process(dt: float) -> void:
 	# Integrate lost support as vertical impulse, including near-weightless crests.
 	if support<mass*Settings.SPRING_LIGHT:
 		air += dt*(1.-support/(mass*9.81))
-		if guided and support<=0. and not wading: apply_central_force(Vector3.UP*mass*9.81*Settings.SPRING_FLOAT)
+		if guided and support<=0. and not wading:
+			var down := Settings.SPRING_DOWN*smoothstep(Settings.DRIVE_JUMP,Settings.DRIVE_CRUISE,speed)
+			apply_central_force(Vector3.UP*mass*9.81*(Settings.SPRING_FLOAT-down))
 	elif support>mass*Settings.SPRING_HEAVY:
 		if air>=Settings.SPRING_AIR:
 			var strength := air*9.81
@@ -677,8 +697,8 @@ func _physics_process(dt: float) -> void:
 		if on_ground and landing_loss>0.:
 			apply_central_force(-linear_velocity.slide(Vector3.UP)*mass*landing_loss/Settings.SPRING_SETTLE)
 		landing_time = maxf(0.,landing_time-dt)
-	_balance(b,v,lateral,beta,support,traction,moment,work)
-	if on_ground and speed<Settings.DRIVE_STOP and ((staging and not launched) or hand or throttle<Settings.DRIVE_IDLE_PEDAL or brake_amount>Settings.DRIVE_PARK_BRAKE):
+	_balance(b,v,lateral,beta,support,traction,moment)
+	if on_ground and speed<Settings.DRIVE_STOP and ((staging and not launched) or (hand and donut==0.) or throttle<Settings.DRIVE_IDLE_PEDAL or brake_amount>Settings.DRIVE_PARK_BRAKE):
 		if not was_held: rest_pose = global_transform
 		hold = true
 	spin = fmod(spin-v*dt/Settings.SPRING_RADIUS,TAU)

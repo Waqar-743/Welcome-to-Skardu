@@ -110,7 +110,10 @@ func _process(dt: float) -> void:
 	var p := t.origin
 	var y := 2.15 if mode==0 else 3.8
 	var bump := 0.
-	if shake_enabled and "roughness" in target: bump = sin(time*Settings.CAM_DRIVE_RIPPLE)*minf(Settings.CAM_DRIVE_CAP,target.roughness*Settings.CAM_DRIVE_ROAD)
+	var rush := smoothstep(Settings.CAM_DRIVE_HIGH,Settings.DRIVE_CRUISE,v)
+	if shake_enabled and "roughness" in target:
+		var ripple: float = Settings.CAM_DRIVE_VIBRATE+target.roughness*Settings.CAM_DRIVE_ROAD
+		bump = rush*sin(time*Settings.CAM_DRIVE_RIPPLE)*minf(Settings.CAM_DRIVE_CAP,ripple)
 	var lift := 0.
 	if shake_enabled and target is RallyCar:
 		lift = Settings.CAM_DRIVE_FLOAT*smoothstep(0.,Settings.SPRING_AIR,(target as RallyCar).air)
@@ -118,10 +121,10 @@ func _process(dt: float) -> void:
 	float_height = lerpf(float_height,lift,1.-exp(-dt*Settings.CAM_DRIVE_SPRING))
 	# Single compression and release, sampled continuously even at 20 fps.
 	if landing: kick = -impact*Settings.CAM_DRIVE_DIP*sin(PI*envelope)*envelope
-	global_transform = chase_pose(p,d,mode!=0,y+bump+float_height+kick)
+	global_transform = chase_pose(p,d,mode!=0,y+bump+float_height+kick,Settings.CAM_DRIVE_PULL*smoothstep(0.,Settings.DRIVE_CRUISE,v))
 
-func chase_pose(p: Vector3,d: Vector3,far_view := false,rise := 2.15) -> Transform3D:
-	var wanted := p+d*(9.5 if far_view else 6.4)+Vector3.UP*rise
+func chase_pose(p: Vector3,d: Vector3,far_view := false,rise := 2.15,pull := 0.) -> Transform3D:
+	var wanted := p+d*((9.5 if far_view else 6.4)+pull)+Vector3.UP*rise
 	for f: float in [.4,.7,1.]:
 		var point := p.lerp(wanted,f)
 		wanted.y += maxf(0,World.height_at(point.x,point.z)+.48-point.y)/f
