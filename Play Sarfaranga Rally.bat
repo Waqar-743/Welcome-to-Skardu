@@ -1,8 +1,8 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if not exist "build\web\index.html" (
-  echo This copy has no browser build. Git does not include build\web.
+if not exist "app\dist\index.html" (
+  echo This copy has no browser build yet. In the folder app run: npm ci, then npm run build
   echo Play online at https://waqar-743.github.io/Welcome-to-Skardu/
   echo Or follow the build steps in README.md, then open this file again.
   pause
@@ -19,7 +19,7 @@ if not defined PYTHON (
   pause
   exit /b 1
 )
-start "Sarfaranga Rally server - close this window to stop" /min "%PYTHON%" -m http.server 8070 --bind 127.0.0.1 --directory "build\web"
+start "Sarfaranga Rally server - close this window to stop" /min "%PYTHON%" -m http.server 8070 --bind 127.0.0.1 --directory "app\dist"
 timeout /t 2 /nobreak >nul
 :play
 start "" http://127.0.0.1:8070/
