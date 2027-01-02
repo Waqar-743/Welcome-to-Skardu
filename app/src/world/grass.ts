@@ -1,0 +1,34 @@
+import { InstancedBufferGeometry, BufferAttribute, InstancedBufferAttribute, Mesh, ShaderMaterial, Sphere, type Texture, Vector2, Vector3, type PerspectiveCamera } from 'three';
+import type { Quality } from '../core/types.ts';
+import { FAR, NEAR, type Ground } from '../map/ground.ts';
+import { random } from '../core/types.ts';
+import { COMMON, U, shared } from '../gfx/shared.ts';
+import { type Baked, HEIGHTS, ROAD } from './bake.ts';
+/** Real blades around the eye in one draw call. A fixed square of tufts wraps around as the eye moves: place, height and colour come from the map in the vertex shader, so the processor does nothing. */
+export class Grass {
+  readonly mesh: Mesh; private readonly m: ShaderMaterial; private readonly side: Record<Quality, number>; private readonly cell: number; private readonly dir = new Vector3();
+  constructor(g: Ground, baked: Baked, noise: Texture, satellite: Texture, land: Texture) {
+    const lush = g.id === 'deosai', rnd = random(9), geo = new InstancedBufferGeometry(), pos: number[] = [], tone: number[] = [], idx: number[] = []; this.cell = lush ? .82 : 2.3; this.side = lush ? { low: 44, medium: 66, high: 104 } : { low: 30, medium: 44, high: 64 };
+    const blades = lush ? 12 : 15; for (let b = 0; b < blades; b++) { const a = rnd() * 6.283, r = rnd() * (lush ? .36 : .16), lean = .15 + rnd() * .5, h = .55 + rnd() * .45, w = lush ? .030 : .024, turn = a + (rnd() - .5) * 1.5, x = Math.cos(a) * r, z = Math.sin(a) * r, cx = -Math.sin(turn) * w, cz = Math.cos(turn) * w, lx = Math.cos(turn) * lean * h, lz = Math.sin(turn) * lean * h, o = pos.length / 3;
+      pos.push(x - cx, 0, z - cz, x + cx, 0, z + cz, x + lx * .35 - cx * .8, h * .55, z + lz * .35 - cz * .8, x + lx * .35 + cx * .8, h * .55, z + lz * .35 + cz * .8, x + lx, h, z + lz); for (let k = 0; k < 5; k++) tone.push(rnd() * .25 + b / blades * .75); idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3, o + 2, o + 3, o + 4); }
+    geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('tone', new BufferAttribute(new Float32Array(tone), 1)); geo.setIndex(idx); const n = this.side.high ** 2, id = new Float32Array(n); for (let i = 0; i < n; i++) id[i] = i; geo.setAttribute('slot', new InstancedBufferAttribute(id, 1)); geo.boundingSphere = new Sphere(new Vector3(), 1e6);
+    this.m = new ShaderMaterial({ side: 2, uniforms: { ...shared(), uNear: { value: baked.near }, uFar: { value: baked.far }, uRoad: { value: baked.road }, uNoise: { value: noise }, uSatellite: { value: satellite }, uLand: { value: land }, uSide: { value: 48 }, uCell: { value: this.cell }, uOrigin: { value: new Vector2() }, uCar: { value: new Vector3() } },
+      vertexShader: `${HEIGHTS}${COMMON} attribute float slot; attribute float tone; uniform sampler2D uShade; uniform sampler2D uRoad; uniform sampler2D uNoise; uniform sampler2D uSatellite; uniform sampler2D uLand; uniform float uSide; uniform float uCell; uniform vec2 uOrigin; uniform vec3 uCar; varying vec3 vC; varying vec3 vRay;
+void main() {
+  vec2 k = vec2(mod(slot,uSide),floor(slot/uSide)); vec2 base = floor(uOrigin/uCell); vec2 id = base+mod(k-base,uSide)-uSide*.5; vec3 h = fract(sin(vec3(dot(id,vec2(127.1,311.7)),dot(id,vec2(269.5,183.3)),dot(id,vec2(419.2,371.9))))*43758.5453);
+  vec2 w = (id+.1+.8*h.xy)*uCell; vec2 q = w-NEAR0; float r = length(w-uOrigin)/(uCell*uSide*.5); float keep = 1.-smoothstep(.72,1.,r);
+  vec4 big = textureLod(uNoise,w/1900.,0.), mid = textureLod(uNoise,w/211.+.3,0.), small = textureLod(uNoise,w/23.,0.); vec4 road = textureLod(uRoad,(q/${ROAD.cell}.+.5)/${ROAD.n}.,0.); vec4 sh = textureLod(uShade,(q*.5+.5)/${NEAR.n}.,0.); vec2 n2 = sh.rg*2.-1.; float ny = sqrt(max(.01,1.-dot(n2,n2))); vec2 us = (w+${FAR.half}.)/16384.; vec4 land = textureLod(uLand,us,0.); float y = groundY(w); float side = abs(road.x);
+${lush ? `  float green = smoothstep(.06,.55,land.r+(mid.r-.5)*.35+(small.g-.5)*.2), damp = smoothstep(.15,.7,land.g+(mid.g-.5)*.3), stony = smoothstep(.34,.8,land.b+(mid.b-.5)*.55+(small.r-.5)*.35+(1.-ny)*2.2); float straw = smoothstep(.25,.85,.62-.45*green+(big.g-.5)*.9+(mid.r-.5)*.7-.3*damp);
+  float dens = (.6+.5*green)*(1.-stony)*smoothstep(${(g.track.halfWidth + .6).toFixed(1)},${(g.track.halfWidth + 2.2).toFixed(1)},side+(small.b-.5)*2.)*smoothstep(.3,.7,y-road.y); float size = dens < .004 ? 0. : keep*step(h.z,dens)*(.20+.24*mid.g+.16*h.x); vec3 sat = textureLod(uSatellite,us,0.).rgb; vec3 c = mix(vec3(.140,.165,.062),vec3(.370,.305,.145),clamp(straw+(h.y-.5)*.5,0.,1.)); c = mix(c,sat*1.1,.2)*(.8+.42*mid.b);`
+    : `  float clump = smoothstep(.50,.70,mid.r*.55+small.r*.45+(big.b-.5)*.35); float dens = clump*.75*smoothstep(8.5,12.,side)*step(.93,ny)*smoothstep(.4,1.,y-road.y); float size = dens < .004 ? 0. : keep*step(h.z,dens)*(.30+.42*h.x); vec3 c = mix(vec3(.40,.33,.185),vec3(.21,.215,.095),step(.66,h.y)*.9)*(.8+.4*h.z);`}
+  float a = h.z*40.; vec3 v = position*size*vec3(${lush ? '1.5,1.,1.5' : '1.9,1.,1.9'}); v.xz = mat2(cos(a),sin(a),-sin(a),cos(a))*v.xz; v.x *= 1.+step(.0,size)*0.;
+  float gust = sin(uTime*1.7+w.x*.21+w.y*.13)+.5*sin(uTime*3.9+w.x*.9+h.x*6.); float bend = position.y*position.y*size; v.xz += vec2(.86,.51)*(.16+.15*gust)*bend; vec2 away = w-uCar.xy; float near_ = (1.-smoothstep(.7,2.1,length(away)))*uCar.z; v.xz += normalize(away+1e-3)*near_*bend*1.2; v.y *= 1.-.65*near_;
+  vec3 p = vec3(w.x+v.x,y+v.y-.015,w.y+v.z); vec3 n = normalize(vec3(n2.x,ny,n2.y)); vec3 toEye = normalize(cameraPosition-p); float through = pow(max(dot(-toEye,uSun),0.),2.5)*position.y;
+  float sun = sh.a*mix(.5,1.,smoothstep(.34,.66,textureLod(uNoise,w/6100.+uTime*vec2(.00042,.0002),0.).r)); c *= mix(.5,1.22,position.y)*(.82+.36*tone); c = mix(c,vec3(.72,.75,.8),uSnow*smoothstep(.35,.9,position.y)*.75)*(1.-.35*uWet);
+  vC = c*(uSunColor*sun*(.25+.75*max(dot(n,uSun),0.)+through*1.5)+skyLight(n)*mix(.35,1.,position.y)*sh.b); vRay = p-cameraPosition; gl_Position = size > .01 ? projectionMatrix*viewMatrix*vec4(p,1.) : vec4(0.,0.,-9.,1.);
+}`, fragmentShader: `${COMMON} varying vec3 vC; varying vec3 vRay; void main() { gl_FragColor = vec4(grade(haze(vC,vRay,cameraPosition.y)),1.); }` });
+    this.mesh = new Mesh(geo, this.m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10; void U;
+  }
+  setQuality(q: Quality): void { const s = this.side[q]; this.m.uniforms['uSide']!.value = s; (this.mesh.geometry as InstancedBufferGeometry).instanceCount = s * s; }
+  update(camera: PerspectiveCamera, car: Vector3 | null): void { camera.getWorldDirection(this.dir); this.dir.y = 0; this.dir.normalize(); const s = this.m.uniforms['uSide']!.value as number, k = this.cell * s * .5 * .72; (this.m.uniforms['uOrigin']!.value as Vector2).set(camera.position.x + this.dir.x * k, camera.position.z + this.dir.z * k); const c = this.m.uniforms['uCar']!.value as Vector3; if (car) c.set(car.x, car.z, 1); else c.z = 0; }
+}
